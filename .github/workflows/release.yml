@@ -113,12 +113,33 @@ jobs:
             echo "::error::could not create or find the release for $TAG"
             exit 1
           fi
+          # The asset upload is the one release call that does not live on the API
+          # host. The release response carries an upload_url pointing at
+          # uploads.github.com, and the API host answers 404 for it - not 403, so a
+          # wrong host is indistinguishable from a token without permission. That is
+          # what happened the first time this ran: the release appeared with nothing
+          # on it, and every step reported success.
+          UPLOAD="https://uploads.github.com/repos/$REPO/releases/$ID/assets"
+          up=0
           for f in pi-electron/dist/*.AppImage pi-electron/dist/*.deb pi-electron/dist/*.exe dist-webui/*.tar.gz dist-webui/*.zip bin/pi-webui bin/pi-webui.exe; do
-            [ -e "$f" ] || continue
+            # A glob that matches nothing expands to itself, so an unmatched pattern
+            # has to be skipped rather than treated as a file.
+            [ -f "$f" ] || continue
             name=$(basename "$f")
             echo "uploading $name"
-            curl -sS -X POST -H "$AUTH" -H 'Content-Type: application/octet-stream' \
-              --data-binary "@$f" \
-              "$API/repos/$REPO/releases/$ID/assets?name=$name" > /dev/null
+            # -f, and the response kept rather than sent to /dev/null: without these
+            # a rejected upload looks exactly like a successful one.
+            if ! curl -sS -f -X POST -H "$AUTH" -H 'Accept: application/vnd.github+json' \
+                  -H 'Content-Type: application/octet-stream' \
+                  --data-binary "@$f" \
+                  "$UPLOAD?name=$name"; then
+              echo "::error::upload of $name failed"
+              exit 1
+            fi
+            up=$((up+1))
           done
-          echo "release $TAG published with the Linux and Windows artifacts"
+          if [ "$up" -eq 0 ]; then
+            echo "::error::nothing to upload - the build steps produced no artifacts"
+            exit 1
+          fi
+          echo "release $TAG published with $up artifacts"
