@@ -265,7 +265,7 @@ const getJson = (port, p) => new Promise((res, rej) => {
       res.folderDialogFits = !!ask && ask.scrollWidth <= ask.clientWidth + 1;
       res.folderRowAligned = !!row && getComputedStyle(row).display === 'grid';
       const askButtons = ask && ask.querySelector(':scope > .dialog-buttons');
-      res.folderButtonsRight = !!askButtons && getComputedStyle(askButtons).justifyContent === 'flex-end';
+      res.folderButtonsRight = !!askButtons && ['flex-end', 'flow-end'].includes(getComputedStyle(askButtons).justifyContent);
       res.folderButtonsRuled = !!askButtons && parseFloat(getComputedStyle(askButtons).borderTopWidth) > 0;
       const askCheck = body && body.querySelector('.ask-check input[type=checkbox]');
       res.folderCheckboxThemed = !!askCheck && getComputedStyle(askCheck).width !== 'auto';

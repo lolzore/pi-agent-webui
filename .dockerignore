@@ -18,3 +18,13 @@ agent-source.txt
 .env.*
 bridge/whisper
 README.md
+# Source-only/test-only trees: none are copied into the runtime image.
+tools
+docs
+verify
+pi-electron
+.gitea
+
+# Build output copied from the host is never used in the image.
+web/dist
+web/dist-test

@@ -125,6 +125,14 @@ const getJson = (p) => new Promise((res, rej) => {
     if (await evalJs("typeof $ === 'function' && $('setup-dialog') && $('setup-dialog').open ? 1 : 0")) break;
     await sleep(250);
   }
+  /* Said out loud, because the checks below read the steps inside the dialog and
+   * the markup already has the packages step visible with the preferences step
+   * hidden - so on a page where maybeShowSetup() never ran at all, they would
+   * still report the right step and this file would pass on a screen nobody saw.
+   * test-setup-pi-choice.js covers the same ground from the other side. */
+  if (!await evalJs("$('setup-dialog') && $('setup-dialog').open ? 1 : 0")) {
+    fail('the first-run dialog never opened, so everything below would be reading markup rather than the screen');
+  }
 
   const out = JSON.parse(await evalJs(`(async () => JSON.stringify(await (async () => {
     const res = {};

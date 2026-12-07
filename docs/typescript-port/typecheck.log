@@ -1,0 +1,3 @@
+
+> pi-agent-webui@0.0.0 typecheck
+> tsc -p web/tsconfig.json --noEmit && tsc -p bridge/tsconfig.json --noEmit && tsc -p pi-electron/tsconfig.json --noEmit

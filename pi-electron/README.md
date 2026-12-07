@@ -44,12 +44,14 @@ app exists; everything else is the WebUI you already know.
 ## Running it
 
 ```sh
-cd pi-electron
-npm install        # first run only (downloads Electron)
-npm start
+# from the repository root
+npm install                 # Vite + TypeScript toolchain
+npm --prefix pi-electron ci # first run only (downloads Electron)
+npm --prefix pi-electron start
 ```
 
-`npm start` starts the bridge too, unless one is already up on the port
+`npm start` builds the web bundle, bridge and Electron output first. It starts
+the bridge too, unless one is already up on the port
 (`PI_WEBUI_PORT`, `PORT`, or 3080).
 
 ## Testing
@@ -57,6 +59,9 @@ npm start
 ```sh
 npm test
 ```
+
+The `pretest` hook builds the web bundle, bridge and Electron output first, so
+this works from a clean checkout after the root `npm install` above.
 
 It launches the real app with a **hidden** window, points the feed at the
 bridge's own page (so no internet is needed) and asserts: the WebUI loads, the
@@ -73,6 +78,12 @@ npm run dist:win        # portable .exe (buildable from Linux, no wine needed)
 npm run dist:win:nsis   # NSIS installer - needs wine on Linux
 npm run dist            # the release set (Linux + the portable exe)
 ```
+
+The version in `package.json` is **0.1.4**, the same number used by the previous
+release; the release workflow overwrites it from the pushed tag when publishing.
+For a bridge-only native executable without the Electron window, the root
+`npm run build:webui-bin` script builds standalone WebUI binaries for Linux and
+Windows in `dist-webui/`.
 
 The NSIS installer is the one target that needs wine (electron-builder runs
 rcedit/the uninstaller step through it), which is why the release ships the

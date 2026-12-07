@@ -186,6 +186,37 @@ process.on('exit', cleanup);
   if (follow.layout.gap > 8) fail(`the view did not re-pin after a layout-induced scroll (gap ${follow.layout.gap}px)`);
   if (follow.user.stick) fail('a real wheel-up did not stop following (issue #266 guard is too strict)');
   console.log(`  layout scroll re-pinned (gap ${follow.layout.gap}px); a wheel-up unfollowed`);
+  /* A precision-touchpad scroll is many tiny deltas. A 3 px upward nudge used to
+   * stay inside the old 60 px "bottom" window, so the idle timeout re-enabled
+   * following and the next streamed line pulled the view back down. Any upward
+   * movement must unfollow until the reader actually reaches the bottom. */
+  const slow = JSON.parse(await evalJs(`(async () => {
+    const sc = chatScroller();
+    const chatEl = document.getElementById('chat');
+    S.stickToBottom = true; S.userScrolling = false; scrollbarIntent = false; lastProgrammaticScroll = 0;
+    sc.scrollTop = sc.scrollHeight;
+    await new Promise((r) => setTimeout(r, 80));
+    sc.dispatchEvent(new WheelEvent('wheel', { deltaY: -3, bubbles: true }));
+    sc.scrollTop = sc.scrollHeight - sc.clientHeight - 3;
+    await new Promise((r) => setTimeout(r, 260));
+    const idle = { stick: S.stickToBottom, gap: Math.round(sc.scrollHeight - sc.scrollTop - sc.clientHeight) };
+    const filler = document.createElement('div');
+    filler.style.height = '300px';
+    chatEl.appendChild(filler);
+    scrollBottom();
+    await new Promise((r) => setTimeout(r, 60));
+    const grown = { stick: S.stickToBottom, gap: Math.round(sc.scrollHeight - sc.scrollTop - sc.clientHeight) };
+    filler.remove();
+    sc.scrollTop = sc.scrollHeight;
+    sc.dispatchEvent(new WheelEvent('wheel', { deltaY: 3, bubbles: true }));
+    await new Promise((r) => setTimeout(r, 60));
+    const back = { stick: S.stickToBottom, gap: Math.round(sc.scrollHeight - sc.scrollTop - sc.clientHeight) };
+    return JSON.stringify({ idle, grown, back });
+  })()`));
+  if (slow.idle.stick) fail('a slow 3px wheel-up re-enabled following after the idle timeout: ' + JSON.stringify(slow));
+  if (slow.grown.gap < 250) fail(`content growth pulled a slow-scrolled reader back to the bottom (gap ${slow.grown.gap}px)`);
+  if (!slow.back.stick) fail('scrolling back to the bottom did not re-enable following: ' + JSON.stringify(slow));
+  console.log(`  a 3px wheel-up stays put after the idle timeout (gap ${slow.grown.gap}px); reaching the bottom follows again`);
   /* The other way a reader scrolls: dragging the native scrollbar. That has no
    * wheel/touch event, so the pointerdown on the scroller has to mark intent -
    * the strict guard above must not fight it. A synthetic pointerdown keeps

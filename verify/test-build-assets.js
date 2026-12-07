@@ -94,11 +94,27 @@ const getJson = (p) => get(p).then((r) => { try { return JSON.parse(r.body); } c
   if (!new RegExp(`<meta name="build" content="${build}">`).test(html)) {
     fail('index.html does not carry the build in a meta tag');
   }
-  const css = await get(`/style.css?v=${build}`);
+  const cssRef = refs.find((m) => /\.css$/.test(m[1]));
+  if (!cssRef) fail('index.html references no stylesheet');
+  const cssPath = '/' + cssRef[1].replace(/^\.?\//, '');
+  const css = await get(cssPath + (cssRef[2] || ''));
   if (css.status !== 200 || !/text\/css/.test(css.headers['content-type'] || '')) {
     fail('a versioned asset does not serve: HTTP ' + css.status + ' ' + css.headers['content-type']);
   }
-  console.log(`  ${refs.length} asset URLs versioned with build ${build}; the meta tag and a versioned fetch agree`);
+  if (!/immutable/.test(css.headers['cache-control'] || '')) {
+    fail('a content-hashed CSS asset is not immutable: ' + (css.headers['cache-control'] || 'no cache-control'));
+  }
+  const jsRef = refs.find((m) => /\.js$/.test(m[1]));
+  if (!jsRef) fail('index.html references no script');
+  const jsPath = '/' + jsRef[1].replace(/^\.?\//, '');
+  const js = await get(jsPath + (jsRef[2] || ''));
+  if (!/immutable/.test(js.headers['cache-control'] || '')) {
+    fail('a content-hashed JS asset is not immutable: ' + (js.headers['cache-control'] || 'no cache-control'));
+  }
+  if (!/no-cache/.test(page.headers['cache-control'] || '')) {
+    fail('index.html is cacheable and could keep stale asset URLs: ' + (page.headers['cache-control'] || 'no cache-control'));
+  }
+  console.log(`  ${refs.length} asset URLs versioned with build ${build}; the meta tag and a versioned fetch agree; hashed JS/CSS are immutable`);
 
   /* ── the page at the width from the issue screenshot ───────────────── */
   const userDir = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-build-browser-'));

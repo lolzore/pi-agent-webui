@@ -1,0 +1,31 @@
+{
+  "name": "pi-agent-webui",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pi Agent WebUI - browser UI, bridge and desktop shell",
+  "scripts": {
+    "build": "npm run build:web && npm run build:bridge",
+    "build:desktop": "npm run build:web && npm run build:bridge && npm run build:electron",
+    "build:web": "node web/build.mjs",
+    "build:web:test": "node web/build.mjs --test",
+    "build:server": "npm run build:bridge",
+    "build:bridge": "tsc -p bridge/tsconfig.json",
+    "build:electron": "tsc -p pi-electron/tsconfig.json",
+    "build:webui-bin": "node scripts/build-webui-binary.mjs",
+    "build:webui-launcher": "node scripts/build-webui-launcher.mjs",
+    "typecheck": "npm run typecheck:core",
+    "typecheck:core": "tsc -p web/tsconfig.json --noEmit && tsc -p bridge/tsconfig.json --noEmit",
+    "typecheck:desktop": "tsc -p pi-electron/tsconfig.json --noEmit",
+    "typecheck:all": "npm run typecheck:core && npm run typecheck:desktop",
+    "verify": "./verify-matrix.sh",
+    "lint": "oxlint web/src bridge scripts verify/test-bash-timeout.js verify/test-open-issues.js verify/test-duplicate-live-rows.js verify/test-live-row-duplicate-adopt.js verify/test-pending-dots.js verify/test-provider-advanced.js verify/test-prov-adv-style.js verify/test-setup-pi-choice.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/ws": "^8.5.13",
+    "esbuild": "^0.25.12",
+    "oxlint": "1.96.0",
+    "postject": "^1.0.0-alpha.6",
+    "typescript": "^5.7.2"
+  }
+}

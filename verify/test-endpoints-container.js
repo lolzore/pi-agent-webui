@@ -30,7 +30,10 @@ function get(p) {
   if (page.status !== 200) fail(`GET / returned ${page.status}`);
   if (!page.body.includes('id="session-list"')) fail('the page has no #session-list element');
 
-  for (const asset of ['/app.js', '/style.css']) {
+  const assets = [...page.body.matchAll(/(?:src|href)="([^"]+\.(?:js|css))(?:\?[^"]*)?"/g)]
+    .map((m) => m[1]).filter((u) => !/^(?:https?:|data:)/.test(u));
+  if (assets.length < 2) fail('the page references no script and stylesheet: ' + JSON.stringify(assets));
+  for (const asset of assets) {
     const r = await get(asset);
     if (r.status !== 200) fail(`GET ${asset} returned ${r.status}`);
     if (r.body.length < 1000) fail(`GET ${asset} is suspiciously small (${r.body.length} bytes)`);

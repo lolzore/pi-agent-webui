@@ -12,7 +12,15 @@
   --red: #e5534b;
   --yellow: #d9a53f;
   --radius: 10px;
-  --mono: ui-monospace, "Cascadia Code", Consolas, "Courier New", monospace;
+  /* Issue #293: Concrete Windows fonts come first. `ui-monospace` follows the
+     browser's own monospace preference, so a machine whose preference points at
+     a font with no usable Latin glyphs rendered every code block, tool body and
+     counter as LastResort code-point boxes (00/63, 00/65, ...). Consolas is
+     installed everywhere this page runs and cannot be re-pointed by a profile.
+     The rest cover macOS/Linux and a machine without Consolas. */
+  --mono: Consolas, "Cascadia Mono", "Cascadia Code", "Segoe UI Mono",
+    "DejaVu Sans Mono", "Liberation Mono", Menlo, Monaco, "Courier New",
+    ui-monospace, monospace;
   /* The emoji families are part of the chat stack itself, not something bolted
      onto <body>: #chat, the markdown blocks, the composer and the banner all set
      var(--chat-font) directly, so a fallback only on body left AI output - the
@@ -93,7 +101,11 @@ body {
  * emoji can render it as a monochrome text glyph (issue #201). */
 body { font-family: var(--chat-font); }
 
-#app { display: flex; height: 100vh; }
+/* Mobile browsers measure 100vh against the largest viewport (URL bar hidden).
+ * With the bar showing, the bottom of the app - including the model and
+ * thinking controls - sat below the visible edge. 100dvh follows the viewport
+ * that is actually on screen. */
+#app { display: flex; height: 100vh; height: 100dvh; }
 
 /* ───────────────────────── sidebar ───────────────────────── */
 #sidebar {
@@ -222,7 +234,7 @@ body.sidebar-hidden #sidebar { display: none; }
 #main { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
 #topbar {
   display: flex; align-items: center; gap: 8px;
-  padding: 8px 12px; border-bottom: 1px solid var(--border);
+  padding: 8px 12px; padding-top: calc(8px + env(safe-area-inset-top, 0px)); border-bottom: 1px solid var(--border);
   background: color-mix(in srgb, var(--bg-panel) calc(var(--ui-alpha) * 100%), transparent);
 }
 .session-name {
@@ -364,19 +376,43 @@ select, #ext-dialog input, #ext-dialog textarea, #ext-dialog select {
   max-width: 170px;
 }
 
-/* dark inputs with accent focus glow (settings, dialogs) */
-input[type="text"], input[type="password"], input[type="search"], input[type="color"], textarea {
+/* dark inputs with accent focus glow (settings, dialogs)
+ *
+ * `number` belongs in this list. It was left out while the only numeric field on
+ * the page was the compaction threshold, which carried its own styling by id -
+ * so a second number input arrived unstyled and rendered as a white box with
+ * native spinners in the middle of a dark form. Listing the type here means the
+ * next numeric field inherits the same look as the ones beside it. */
+input[type="text"], input[type="password"], input[type="search"], input[type="color"],
+input[type="number"], textarea {
   background: var(--bg-elev); border: 1px solid var(--border);
   border-radius: 6px; color: var(--text); padding: 5px 8px;
   font-size: 12.5px; font-family: inherit;
 }
 input[type="text"]:focus, input[type="password"]:focus, input[type="search"]:focus,
-textarea:focus, select:focus {
+input[type="number"]:focus, textarea:focus, select:focus {
   outline: none; border-color: var(--accent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 input[type="color"] { width: 44px; height: 30px; padding: 2px; cursor: pointer; }
 input::placeholder { color: var(--text-dim); opacity: .75; }
+
+/* No spinners on the number fields.
+ *
+ * They sit inside the box, over the end of the value, in a form where nothing
+ * steps by one: a context window is 200000 and a token count is 4096, so clicking
+ * a two-pixel arrow forty thousand times is not a thing anyone does. What they
+ * leave is a field that reads as a stepper and then behaves like a text box.
+ *
+ * The webkit pair hides the buttons Chromium and Edge draw; the appearance on the
+ * element itself is Firefox's, where the same control is part of the widget.
+ * Both are needed, because neither engine answers to the other's spelling. */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 
 /* avatars: the media sits inside a clipping wrap so a manual crop can pan
  * (object-position) and zoom (scale) it without scaling the round frame. */
@@ -770,7 +806,8 @@ dialog#notice-detail-dialog[open] { display: flex; flex-direction: column; }
 .settings-grid > .check-label,
 .settings-grid > :not(label) { grid-column: 2; }
 .settings-grid label { font-size: 12.5px; color: var(--text-dim); }
-.settings-grid input[type="text"], .settings-grid input[type="password"], .settings-grid select {
+.settings-grid input[type="text"], .settings-grid input[type="password"],
+.settings-grid input[type="number"], .settings-grid select {
   width: 100%; max-width: none;
 }
 .settings-grid textarea {
@@ -783,12 +820,11 @@ dialog#notice-detail-dialog[open] { display: flex; flex-direction: column; }
   background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 8px;
 }
 .avatar-row { display: flex; align-items: center; gap: 8px; }
-/* The profile row is one unit: its label belongs beside the picture and buttons,
- * not in a separate grid column with the controls parked on the far right. */
-.settings-grid > .avatar-settings-row { grid-column: 1 / -1; gap: 16px; }
-.settings-grid > .avatar-settings-row > label { flex: 0 0 auto; margin-right: 8px; white-space: nowrap; }
-/* An empty preview is kept for a chosen picture, but it must not leave a 64px
- * hole between the label and the upload/crop/clear buttons before one exists. */
+/* The profile controls sit in the same column as every other setting, so the
+ * upload/crop/clear buttons line up with the text fields and sliders instead of
+ * floating in the middle of the dialog. The label stays in the normal label
+ * column; with no picture the row simply starts with its first button. */
+.avatar-settings-row { gap: 8px; flex-wrap: wrap; }
 .avatar-settings-row .avatar-wrap:empty { display: none; }
 .rate-row { display: flex; align-items: center; gap: 8px; }
 .rate-row input[type="range"] { flex: 1; }
@@ -949,6 +985,25 @@ dialog#setup-dialog h3 { margin: 0 0 2px; }
 }
 .prov-empty { font-size: 12px; color: var(--text-dim); }
 .prov-actions { margin-top: 10px; }
+
+/* Advanced provider settings, collapsed by default. A wrong context window is
+   worse than no context window - it overrides whatever pi would have chosen - so
+   the panel stays shut unless the person opens it. */
+.prov-adv { margin: 4px 0 0; }
+.prov-adv > summary {
+  cursor: pointer; font-size: 12.5px; color: var(--text-dim);
+  list-style: none; display: inline-flex; align-items: center; gap: 7px;
+  padding: 3px 0;
+}
+.prov-adv > summary::-webkit-details-marker { display: none; }
+.prov-adv > summary::before {
+  content: '\25B8';   /* ▸ */
+  display: inline-block; transition: transform .12s ease;
+}
+.prov-adv[open] > summary::before { transform: rotate(90deg); }
+.prov-adv > summary:hover { color: var(--text); }
+.prov-adv-note { font-size: 11px; color: var(--text-dim); font-weight: 400; }
+.prov-adv > .hint { margin: 6px 0 8px; }
 
 /* State of the provider picked in the /login picker. */
 .auth-status { font-size: 12px; color: var(--text-dim); margin: 8px 0 0; min-height: 15px; }
@@ -1184,6 +1239,16 @@ details.thinking .th-body { white-space: pre-wrap; margin-top: 6px; }
 .msg .who .streaming-dots .dot:nth-child(3) { animation-delay: .32s; }
 .tool-card .tool-state .streaming-dots { display: inline-flex; color: var(--accent); margin-left: 1px; }
 .tool-card .tool-state .streaming-dots .dot { animation: bob 1.1s ease-in-out infinite; }
+/* The same three-dot rhythm for a status line that is waiting on the bridge
+ * (the statistics dialog is the first user). The text stays still; only the
+ * dots move, exactly like the agent's own live label. */
+.loading-dots { display: inline-flex; color: var(--accent); margin-left: 1px; }
+.loading-dots .dot { animation: bob 1.1s ease-in-out infinite; }
+.loading-dots .dot:nth-child(2) { animation-delay: .16s; }
+.loading-dots .dot:nth-child(3) { animation-delay: .32s; }
+@media (prefers-reduced-motion: reduce) {
+  .loading-dots .dot { animation: none; }
+}
 .tool-card .tool-state .streaming-dots .dot:nth-child(2) { animation-delay: .16s; }
 .tool-card .tool-state .streaming-dots .dot:nth-child(3) { animation-delay: .32s; }
 .tool-card .tool-body {
@@ -1193,12 +1258,16 @@ details.thinking .th-body { white-space: pre-wrap; margin-top: 6px; }
 }
 .bash-card .tool-name { color: var(--green); }
 
-/* streaming caret */
-.streaming-caret {
-  display: inline-block; width: 8px; height: 15px;
-  background: var(--accent); vertical-align: text-bottom;
-  animation: pulse 0.8s infinite; border-radius: 2px;
+/* The one block left while both thinking and tool cards are hidden (issue
+ * #290). It sits inside the live bubble and is removed as soon as the message
+ * has text of its own, so a finished turn with nothing visible is still marked
+ * hollow and hidden. */
+.live-working {
+  display: flex; align-items: center; gap: 8px;
+  color: var(--text-dim); font-size: calc(12px * var(--chat-scale));
+  padding: 1px 0;
 }
+.live-working .live-working-label { letter-spacing: .02em; }
 .agent-stats { color: var(--text-dim); font-weight: 400; font-size: calc(10.5px * var(--chat-scale)); letter-spacing: 0; text-transform: none; }
 
 /* The message header carries numbers that grow while it streams (tokens read and
@@ -1382,7 +1451,7 @@ body.run-active .status-bar.hidden[data-had-content] {
 /* No slab behind the whole composer strip: only the actual controls carry a
  * background, so typing more (or adding attachments) never stretches a dark bar
  * past the elements themselves. */
-#composer { padding: 4px var(--composer-pad-x) 10px; }
+#composer { padding: 4px var(--composer-pad-x) calc(10px + env(safe-area-inset-bottom, 0px)); }
 #stats-bar {
   padding: 3px 8px;
   border-radius: var(--radius);

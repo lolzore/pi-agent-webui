@@ -81,3 +81,23 @@ pi-desktop/.bundle/
 .pi/
 pi-electron/node_modules/
 pi-electron/dist/
+
+# TypeScript build output (source is .ts/.cts)
+/web/dist/
+/web/dist-test/
+/bridge/**/*.js
+/bridge/**/*.js.map
+/pi-electron/*.js
+/pi-electron/*.js.map
+/pi-electron/*.cjs
+/pi-electron/*.cjs.map
+
+# Root toolchain dependencies
+/node_modules/
+
+# Standalone WebUI binaries and their downloaded Node runtimes
+/dist-webui/
+/bin/
+
+# Evidence logs for the TypeScript port report
+!/docs/typescript-port/**/*.log

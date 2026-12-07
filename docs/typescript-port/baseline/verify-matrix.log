@@ -1,0 +1,600 @@
+
+[2m== 1. syntax ==[0m
+  [32mPASS[0m bridge/server.js parses
+  [32mPASS[0m bridge/goals.js parses
+  [32mPASS[0m bridge/routes/instances.js parses
+  [32mPASS[0m bridge/routes/llama.js parses
+  [32mPASS[0m bridge/routes/mcp.js parses
+  [32mPASS[0m bridge/routes/media.js parses
+  [32mPASS[0m bridge/routes/pets.js parses
+  [32mPASS[0m bridge/routes/pi.js parses
+  [32mPASS[0m bridge/routes/sessions.js parses
+  [32mPASS[0m bridge/routes/source.js parses
+  [32mPASS[0m bridge/routes/statistics.js parses
+  [32mPASS[0m bridge/routes/subagents.js parses
+  [32mPASS[0m bridge/routes/system.js parses
+  [32mPASS[0m bridge/routes/uploads.js parses
+  [32mPASS[0m bridge/routes/websearch.js parses
+  [32mPASS[0m web/agent-source.js parses
+  [32mPASS[0m web/appearance.js parses
+  [32mPASS[0m web/app.js parses
+  [32mPASS[0m web/attachments.js parses
+  [32mPASS[0m web/clock.js parses
+  [32mPASS[0m web/code-preview.js parses
+  [32mPASS[0m web/composer.js parses
+  [32mPASS[0m web/context-menu.js parses
+  [32mPASS[0m web/extension-ui.js parses
+  [32mPASS[0m web/goals.js parses
+  [32mPASS[0m web/instances.js parses
+  [32mPASS[0m web/keyboard.js parses
+  [32mPASS[0m web/markdown.js parses
+  [32mPASS[0m web/media.js parses
+  [32mPASS[0m web/menus.js parses
+  [32mPASS[0m web/model-menu.js parses
+  [32mPASS[0m web/models.js parses
+  [32mPASS[0m web/party.js parses
+  [32mPASS[0m web/pet.js parses
+  [32mPASS[0m web/pi-panel.js parses
+  [32mPASS[0m web/sessions.js parses
+  [32mPASS[0m web/settings.js parses
+  [32mPASS[0m web/settings-pi.js parses
+  [32mPASS[0m web/settings-state.js parses
+  [32mPASS[0m web/settings-tools.js parses
+  [32mPASS[0m web/settings-ui.js parses
+  [32mPASS[0m web/shorts.js parses
+  [32mPASS[0m web/slash.js parses
+  [32mPASS[0m web/statistics.js parses
+  [32mPASS[0m web/stream.js parses
+  [32mPASS[0m web/subagents.js parses
+  [32mPASS[0m web/terminals.js parses
+  [32mPASS[0m web/toasts.js parses
+  [32mPASS[0m web/transcript.js parses
+  [32mPASS[0m web/util.js parses
+  [32mPASS[0m web/voice.js parses
+  [32mPASS[0m bridge/mock_agent.js parses
+  [32mPASS[0m verify/bench-session-load.js parses
+  [32mPASS[0m verify/extract.js parses
+  [32mPASS[0m verify/native-smoke.js parses
+  [32mPASS[0m verify/probe-settings.js parses
+  [32mPASS[0m verify/probe-settings-open.js parses
+  [32mPASS[0m verify/profile-perf.js parses
+  [32mPASS[0m verify/test-agent-source.js parses
+  [32mPASS[0m verify/test-atomic-write.js parses
+  [32mPASS[0m verify/test-bash-stream.js parses
+  [32mPASS[0m verify/test-big-image.js parses
+  [32mPASS[0m verify/test-bridge-hardening.js parses
+  [32mPASS[0m verify/test-browser.js parses
+  [32mPASS[0m verify/test-browser-pane.js parses
+  [32mPASS[0m verify/test-build-assets.js parses
+  [32mPASS[0m verify/test-camoufox-install.js parses
+  [32mPASS[0m verify/test-code-preview.js parses
+  [32mPASS[0m verify/test-compaction-continue.js parses
+  [32mPASS[0m verify/test-compaction.js parses
+  [32mPASS[0m verify/test-compaction-live.js parses
+  [32mPASS[0m verify/test-compaction-noop.js parses
+  [32mPASS[0m verify/test-composer-jitter.js parses
+  [32mPASS[0m verify/test-ctx-ring.js parses
+  [32mPASS[0m verify/test-ctx-sessions.js parses
+  [32mPASS[0m verify/test-default-model.js parses
+  [32mPASS[0m verify/test-docker-mode.js parses
+  [32mPASS[0m verify/test-electron-bridge.js parses
+  [32mPASS[0m verify/test-emoji-images.js parses
+  [32mPASS[0m verify/test-endpoints-container.js parses
+  [32mPASS[0m verify/test-endpoints.js parses
+  [32mPASS[0m verify/test-error-detail.js parses
+  [32mPASS[0m verify/test-ext-dialog-ids.js parses
+  [32mPASS[0m verify/test-ext-dialog-page.js parses
+  [32mPASS[0m verify/test-ext-dialog-wedge.js parses
+  [32mPASS[0m verify/test-extension-errors.js parses
+  [32mPASS[0m verify/test-extensions.js parses
+  [32mPASS[0m verify/test-favourites.js parses
+  [32mPASS[0m verify/test-fork-edit.js parses
+  [32mPASS[0m verify/test-goal-controls.js parses
+  [32mPASS[0m verify/test-goals.js parses
+  [32mPASS[0m verify/test-goals-session-cwd.js parses
+  [32mPASS[0m verify/test-injection.js parses
+  [32mPASS[0m verify/test-instances.js parses
+  [32mPASS[0m verify/test-large-session.js parses
+  [32mPASS[0m verify/test-llama-probe.js parses
+  [32mPASS[0m verify/test-markdown-escape.js parses
+  [32mPASS[0m verify/test-markdown-tables.js parses
+  [32mPASS[0m verify/test-mcp-config.js parses
+  [32mPASS[0m verify/test-media-observers.js parses
+  [32mPASS[0m verify/test-menu-position.js parses
+  [32mPASS[0m verify/test-model-filter.js parses
+  [32mPASS[0m verify/test-new-chat.js parses
+  [32mPASS[0m verify/test-pending-row-session.js parses
+  [32mPASS[0m verify/test-pet-frames.js parses
+  [32mPASS[0m verify/test-pet.js parses
+  [32mPASS[0m verify/test-pet-library.js parses
+  [32mPASS[0m verify/test-pi-config.js parses
+  [32mPASS[0m verify/test-pill-stability.js parses
+  [32mPASS[0m verify/test-plain-chat.js parses
+  [32mPASS[0m verify/test-plain-models.js parses
+  [32mPASS[0m verify/test-provider-add.js parses
+  [32mPASS[0m verify/test-providers-tab.js parses
+  [32mPASS[0m verify/test-rapid-switch.js parses
+  [32mPASS[0m verify/test-reload-running-tool.js parses
+  [32mPASS[0m verify/test-reload-session.js parses
+  [32mPASS[0m verify/test-resume-at-start.js parses
+  [32mPASS[0m verify/test-retry-bar.js parses
+  [32mPASS[0m verify/test-rpc-ids.js parses
+  [32mPASS[0m verify/test-run-clock.js parses
+  [32mPASS[0m verify/test-run-dir.js parses
+  [32mPASS[0m verify/test-scan-error.js parses
+  [32mPASS[0m verify/test-scan-missing.js parses
+  [32mPASS[0m verify/test-scrollbar.js parses
+  [32mPASS[0m verify/test-searxng.js parses
+  [32mPASS[0m verify/test-searxng-native.js parses
+  [32mPASS[0m verify/test-session-folders.js parses
+  [32mPASS[0m verify/test-session-lines.js parses
+  [32mPASS[0m verify/test-session-scan-cache.js parses
+  [32mPASS[0m verify/test-session-title.js parses
+  [32mPASS[0m verify/test-settings-broadcast.js parses
+  [32mPASS[0m verify/test-settings-grid.js parses
+  [32mPASS[0m verify/test-settings-open.js parses
+  [32mPASS[0m verify/test-settings-paint.js parses
+  [32mPASS[0m verify/test-settings-voices.js parses
+  [32mPASS[0m verify/test-setup-packages.js parses
+  [32mPASS[0m verify/test-sidebar-anchor.js parses
+  [32mPASS[0m verify/test-skills-linux.js parses
+  [32mPASS[0m verify/test-slash-menu.js parses
+  [32mPASS[0m verify/test-stale-session-cwd.js parses
+  [32mPASS[0m verify/test-start-instance.js parses
+  [32mPASS[0m verify/test-start-webui-firstrun.js parses
+  [32mPASS[0m verify/test-statistics.js parses
+  [32mPASS[0m verify/test-steer-order.js parses
+  [32mPASS[0m verify/test-stop-clears-queue.js parses
+  [32mPASS[0m verify/test-stray-one.js parses
+  [32mPASS[0m verify/test-stream-scroll.js parses
+  [32mPASS[0m verify/test-subagent-model.js parses
+  [32mPASS[0m verify/test-terminals.js parses
+  [32mPASS[0m verify/test-tool-card.js parses
+  [32mPASS[0m verify/test-tool-preview.js parses
+  [32mPASS[0m verify/test-tts-fish.js parses
+  [32mPASS[0m verify/test-tts-key.js parses
+  [32mPASS[0m verify/test-tts-key-page.js parses
+  [32mPASS[0m verify/test-tts-playback.js parses
+  [32mPASS[0m verify/test-tts-settings.js parses
+  [32mPASS[0m verify/test-ui-issues.js parses
+  [32mPASS[0m verify/test-ui-tweaks.js parses
+  [32mPASS[0m verify/test-ui-uniformity.js parses
+  [32mPASS[0m verify/test-upload-video.js parses
+  [32mPASS[0m verify/test-video-attach.js parses
+  [32mPASS[0m verify/test-video-frames.js parses
+  [32mPASS[0m verify/test-websearch-setup.js parses
+  [32mPASS[0m verify/ws-min.js parses
+  [33mSKIP[0m desktop app (Electron): the WebUI and a top-level shorts feed
+
+[2m== 2. unit ==[0m
+  [32mPASS[0m built verify.jsonl (6001 lines, multi-byte on every line)
+  [32mPASS[0m sessionLines: byte-identical, in order, all valid JSON, lazy (6001)
+  [32mPASS[0m writeJsonAtomic: whole file, no litter, failure-safe (4
+2 endpoints)
+  [32mPASS[0m electron bridge: a spawn error is reported, not timed out (  a spawn error rejects at once with the real error (424 ms)
+PASS #241 electron bridge spawn failure is reported, not timed out)
+  [32mPASS[0m run-dir validation: genuine run dir readable, '..' and metacharacters refused (4 passed, 0 failed)
+  [33mSKIP[0m injection (set PI_TEST_CONTAINER=<running container> to check it)
+
+[2m== 3. integration — live bridge on :3999 ==[0m
+  [32mPASS[0m bridge is up
+  [32mPASS[0m second bridge for the extensions tab is up (agent dir: /home/thebluechips/Documents/pi-agent-webui-baseline/.verify-tmp.2493652/agent)
+  [32mPASS[0m endpoints: page, assets, session list, messages, raw JSONL, traversal ({"sessions":1,"messageKeys":4,"rawLines":6001})
+  [32mPASS[0m large session: a 100MB transcript streams and the bridge keeps answering (  98MB / 20000 messages: transcript 98MB in 501ms, health polls 25, worst gap 21ms
+  PASS #196 a 100MB session streams without freezing the bridge)
+  [32mPASS[0m uploads: a video goes in through both routes and is served back with ranges (  uploaded a 739-byte clip through /api/upload
+  uploaded a 12 MB clip through /api/upload-raw
+  the clip is served back whole with video/webm and Accept-Ranges
+  ranges work (206 with Content-Range, suffix ranges, 416 when unsatisfiable)
+  bg-file ranges handle suffix and open-ended forms
+  HEAD describes the file without sending it
+  outside paths and traversal are refused, a missing file is a 404
+  PASS #62 both upload routes store a video and the page can play it back)
+  [32mPASS[0m rpc ids: two clients with the same id each get their own response (  two clients with the same request id each received their own response, twice
+{"rounds":2,"id":"req-1","clients":2})
+  [32mPASS[0m bash stream: updates carry the caller's id and arrive before the response (  bash updates carried the caller's id and arrived before the response, twice
+{"updates":2,"order":"update<response"})
+  [32mPASS[0m settings: a save broadcasts settings_changed and persists (  settings save broadcast {bridge:settings_changed, from} and persisted the change
+{"from":"probe-tab","signals":2})
+  [32mPASS[0m tts key: bridge-owned, absent from GET, survives a save (  the TTS key is bridge-only: absent from GET, survives a save, set and clear work
+{"exposed":false,"survivesSave":true,"cleared":true})
+  [32mPASS[0m scan error: an unreadable session directory is reported, not hidden (  an unreadable session directory answers 200 with sessions:[] and a scanError, and the bridge stays up
+{"scanError":"could not read /tmp/verify-scan-error-EkaTi5/not-a-directory: ENOTDIR: not a directory, scandir '/tmp/verify-scan-error-","sessions":0})
+  [32mPASS[0m scan missing: a session directory that does not exist yet is empty (  a missing session directory answers 200 with sessions:[] and no scanError
+{"scanError":null,"sessions":0})
+  [32mPASS[0m pet library: Petdex search is proxied and downloads are persisted (  search -> verify-pet; download -> 70 bytes; library lists it
+  PASS #267 Petdex search and download are proxied and persisted)
+  [32mPASS[0m bridge hardening: handler failure, upload limit, image MIME (  #237 a failed async handler answers 500 and the bridge keeps running
+  #240 an oversized upload answers a JSON 413 and cleans up its temp file
+  #244 a non-image MIME is refused and a real image is served with nosniff
+PASS bridge hardening: handler failure, upload limit and image MIME)
+  [32mPASS[0m session scan cache: warm scan reads 0 bytes (  cold scan read 209770 bytes; warm scan read 0 and returned the same 20 sessions
+{"coldBytes":209770,"warmBytes":0,"sessions":20})
+  [32mPASS[0m resume: a session whose folder is gone does not take the agent down (  stale record: skipped before the start, agent is up, page told why
+  failed start: the record was dropped, the retry came up in a new session
+  PASS a session whose folder is gone no longer turns into "the agent is not running")
+  [32mPASS[0m browser: page boots, sessions render, no console errors (2 session rows, no console errors)
+  [32mPASS[0m context label: text node reused when unchanged, box does not move (label stable: same value reuses the text node, top 558px over 105.625..118.828px of width, height 16px, line-height 16px)
+  [32mPASS[0m context sessions: ring follows idle and read-only session switches (  PASS session contexts: 22.2K idle, 7.0K read-only, poll did not overwrite, 11.1K back)
+  [32mPASS[0m new chat: the sent message survives the user's own message_end (sent message survives: 1 row after send, 1 after the user's own message_end)
+  [32mPASS[0m emoji/images: emoji fallback, party confetti, blocked-image placeholders (  emoji stacks: chat= sans-serif, "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji" | md ok, custom font keeps it; confetti=true (reduced motion=false); images render, blocking is pi's setting
+  PASS #201/#214 emoji keep their colour in the transcript, and pi owns image blocking)
+  [32mPASS[0m stray glyph: a bare 1 or | in a status/widget bar is not rendered (  bare 1/| bars: dropped per key; "2 running"/"1 widget running": shown; an emptied widget releases its space
+  PASS #205 a lone digit/pipe in a status or widget bar is not rendered as a stray glyph)
+  [32mPASS[0m session title: the tab follows new, switched and renamed sessions (  initial: "Mock session — pi"
+  switched: "beta.jsonl — pi"
+  new session: "New session — pi"
+  PASS #206 the tab title follows a real session switch, a real + New, and a rename)
+  [32mPASS[0m ui: settings tabs share one size, pre-tool narration hidden with the cards (  #35 dialog height per tab : general=504  voice=504  appearance=504  fun=504  shorts=504  providers=504  extensions=504
+  PASS #35 one dialog height (504px) and a fixed Done button across 7 tabs; the panel is what varies
+       (scrolling inside the panel: general, appearance, providers, extensions)
+  #36 tools off -> message shown: false  text: "readdone/tmp/x{\n  \"path\": \"/tmp/x\"\n}"
+  #36 tools on  -> message shown: true  card: true  text: "Let me check that file for you.readdone/tmp/"
+  PASS #36 narration hidden with the tool calls, kept when they are shown)
+  [32mPASS[0m tool cards: empty progress does not blank the card, diffs survive (  after start           {"text":"{\n  \"command\": \"npm run build\",\n  \"timeout\": 600\n}","kind":"args","hidden":fal
+  after empty updates   {"text":"{\n  \"command\": \"npm run build\",\n  \"timeout\": 600\n}","kind":"args","hidden":fal
+  after real update     {"text":"building…","kind":"output","hidden":false}
+  after end             {"text":"built in 4.2s","kind":"result","hidden":false}
+  PASS #37 the command stays visible while running; empty progress cannot blank it
+  edit after start      {"text":"/tmp/f.txt+1 −1onetwoTWO","kind":"diff","hidden":false}
+  edit after end        {"text":"/tmp/f.txt+1 −1onetwoTWO","kind":"diff","hidden":false}
+  PASS an edit diff is still preserved against the result)
+  [32mPASS[0m tool preview: a long stream keeps its beginning, names what it hides, finishes whole (  mid-stream has start      true
+  after stream has marker   true
+  after stream has end      true
+  literal backslash-n kept  true
+  scrolled-up sticky flag   false
+  after end kind / length   "args / 86446"
+  PASS #67 a long stream keeps its beginning, names what it hides, and finishes whole)
+  [32mPASS[0m sidebar: stays anchored on its row across a rebuild (  scrolled to 500, anchored on tmp/sess-7.jsonl
+  same list     -> scroll 500, anchor tmp/sess-7.jsonl
+  row inserted  -> scroll 557, anchor tmp/sess-7.jsonl
+  row removed   -> scroll 500, anchor tmp/sess-7.jsonl
+  anchor gone   -> scroll 500 (fell back, must not be 0)
+  PASS #34 the list stays on the row the reader was on, whatever is inserted or removed above it)
+  [32mPASS[0m images: a picture on a line over 8 MB is served whole (  session: 4 lines, 9437686 bytes, image line 9437184 base64 chars
+  transcript points at line=3 part=1 (content index, not picture count)
+  fetch it: HTTP 200, 7077888 bytes, image/png
+  PASS #38 a picture on a line larger than 8 MB is served whole
+  PASS #38 a line with no picture still reports 404)
+  [32mPASS[0m video: a clip attaches with a playing preview and appears in the transcript (  attachment: kind=video path=true
+  composer player: present=true ready=4 width=32 controls=true
+  transcript player: ready=4 width=32 name="clip.webm"
+  bubble text: "clip.webmlook at this"
+  PASS #62 a video attaches with a playing preview and appears in the transcript)
+  [32mPASS[0m rapid switching: heartbeat asks the bridge, clicks coalesce
+  [33mSKIP[0m stopping: the agent's pending queue is cleared, not left to be delivered
+  [32mPASS[0m reload: the agent stays in its own session, no silent switch to the newest (PASS  a reload keeps the agent in the session it is in, and sends no switch_session)
+  [32mPASS[0m pending rows: kept in their own session, never shown in another (  sent while in A            : ["you · 02:32 AMcopyeditSTEERED MESSAGE SENT WHILE IN A"]
+  rebuild, still in A        : ["you · 02:32 AMcopyeditSTEERED MESSAGE SENT WHILE IN A"]
+  now in B (a new chat)      : []
+  back in A                  : []
+  PASS #1 a row sent to this session is still carried across a rebuild
+  PASS #52 a row sent to another session is not shown in this one
+  back in A: the row is no longer carried from the DOM (0 pending row(s), 0 mention(s) of the text) - the file is the source of truth once it is dropped
+  PASS #52 returning to a session does not duplicate the message)
+  [32mPASS[0m slash menu: an outside click closes it, using the box brings it back (  typed "/"                    : open=true menus=1
+  then clicked the transcript  : open=false menus=0
+  then clicked back into the box: open=true menus=1
+  PASS #51 an outside click closes the menu, and using the box again brings it back
+  PASS #51 pressing a row does not remove the menu before the press is handled
+  PASS #51 Escape still closes it, and a query with no matches shows nothing)
+  [32mPASS[0m markdown: tables render, with alignment and inline markdown (  the screenshot's table: 1 table, 3 columns, 5 rows
+    header: ["RPC","sent id","source table"]
+    row 1 : ["ClientBuyMaterial (bAll=1 推荐)","posID","shop.csv port 1"]
+  PASS #60 the table renders as a table, with its header, 5 rows and inline markdown
+  alignment: ["left","center","right"] (left, centre, right)
+  PASS #60 :--, :-: and --: set the column alignment
+  PASS #60 a table renders between other blocks without swallowing them
+  PASS #60 a line with pipes but no delimiter row stays text
+  PASS #60 a table inside a code fence is left as code
+  PASS #60 headings, lists, quotes, code, bold and italic all still work)
+  [32mPASS[0m errors: a failed turn shows the provider's reason, not (empty message) (  network_error      rendered=true open=true hollow=false copy=true body="Provider finish_reason: network_error"… where="schizodev-router · cyankiwi/Qwen3.8-27B-AWQ-INT4"
+  rate limit         rendered=true open=true hollow=false copy=true body="429: {\"message\":\"Concurrent request limit exce"… where="llama.cpp · Qwen3.6-35B-A3B-IQ4_XS"
+  html gateway page  rendered=true open=false hollow=false copy=true body="502 <html>\r\n<head><title>502 Bad Gateway</titl"… where="llama.cpp · Qwen3.8-27B-UD-IQ3_XXS"
+  PASS every real failure renders its reason, with the provider and model that failed
+  PASS the reason is shown verbatim, not summarised
+  PASS short reasons are expanded and long ones start folded
+  PASS it survives a re-render from the session file, which is where pi keeps it)
+  [32mPASS[0m composer: the dock does not shift while the transcript grows (  as shipped           position=sticky bottom=1px    1 distinct top value(s): [518]
+  bottom: 1px (forced) position=sticky bottom=1px    1 distinct top value(s): [518]
+  bottom: 0 (the old one) position=sticky bottom=0px    6 distinct top value(s): [519,518.688,518.797,518.5,518.891]
+  PASS the composer dock never moved (top 518 in all 150 frames) while the transcript grew
+  PASS the dock is still pinned while scrolling (518 at the top of the transcript, 518 at the bottom))
+  [32mPASS[0m scrollbar: Firefox gets `thin`, this browser is not caught by the guard (  this browser supports ::-webkit-scrollbar: true
+  computed scrollbar-width on <body>: auto, on a plain div: auto (reserved 15px)
+  @supports rules seen: [{"condition":"not selector(::-webkit-scrollbar)","setsThin":true}]
+  bare '*' rules setting thin/auto: 0/1
+  PASS this browser keeps scrollbar-width: auto and is not caught by the Firefox guard
+  PASS the Firefox-only `thin` lives inside an @supports guard and nowhere else)
+  [32mPASS[0m settings: opening the dialog builds no font list, the font box still works
+  [32mPASS[0m tts key page: a legacy key is purged from localStorage on load (  a legacy ttsApiKey is gone from localStorage and SET after load; other cached settings survive
+{"rawHasKey":false,"setHasKey":false,"agentName":"Legacy Name"})
+  [32mPASS[0m media observers: session-switch rebuilds release detached media (  two renderSessionFromDisk + one refresh: observe 30, unobserve 30, net 0 for 5 images
+PASS #256 session-switch rebuilds do not retain detached media)
+  [32mPASS[0m compaction live: the live marker keeps the after-count (  live marker: conversation compacted · 833.3K tok → 24.4K tok · manual
+PASS #260 the live compaction marker matches the rebuilt one, including the after-count)
+  [32mPASS[0m tts playback: a refused play() settles and revokes the blob (  play() rejected: settled, 1 blob URL(s) revoked, S.speaking false, button off
+PASS #238 a refused play() settles the batch and releases the blob)
+  [32mPASS[0m extensions: list, enable/disable writes pi's own format, paths stay inside (  PASS #46 the tab lists loose extensions, skills and packages with their state
+  PASS #46 disabling writes "-skills/x" into settings.json and the list follows it
+  PASS #46 toggling repeatedly replaces the entry instead of accumulating it
+  PASS #46 every path-shaped name is refused, and nothing was written
+  PASS #46 an unknown resource type is refused
+  PASS #46 cross-origin writes to the new endpoints are refused
+  PASS #46 packages can be listed, added and removed, and a flag-shaped source is refused
+  PASS #46 the global AGENTS.md can be read, saved and deleted, and is the only writable one
+  PASS #46 uninstall removes the file or the whole directory, and only that one
+  tab rendered: 1 extension(s), 4 skill(s), 2 package(s), 2 AGENTS.md row(s); height 504px
+  PASS #46 the tab renders its sections through the same dialog as the other tabs)
+  [32mPASS[0m skills: agent dir and ~/.agents are listed, toggles write pi's own pattern (  skills listed: verify-agents-skill, verify-local-skill, verify-project-skill
+  sources: agent dir + ~/.agents + project, and a non-skill directory is ignored
+  roots reported: agent dir=1 ~/.agents=1 project · .pi/skills=1 project · .agents/skills=0 verify-skills-WqXjZt · .pi/skills=0 verify-skills-WqXjZt · .agents/skills=0 tmp · .pi/skills=0 tmp · .agents/skills=0 / · .pi/skills=0 / · .agents/skills=0
+  disable wrote "skills/verify-agents-skill" and the list reports it disabled
+  ~/.agents and project skills cannot be deleted from the tab
+  page rows: [{"name":"verify-agents-skill","meta":"directory · ~/.agents · disabled","buttons":["enable"]},{"name":"verify-local-skill","meta":"directory · agent dir · enabled","buttons":["disable","uninstall"]},{"name":"verify-project-skill","meta":"directory · project · .pi/skills · read-only here (project skills are enabled in the project settings)","buttons":[]}]
+  PASS #64 skills load from the agent dir and ~/.agents; toggling writes pi's own pattern)
+  [32mPASS[0m build: assets are versioned, the 510px settings layout holds, a new build offers a reload (  37 asset URLs versioned with build 1795311027922-963481; the meta tag and a versioned fetch agree
+  510px: one grid track, no overlap, label widths 414/414/414/414/414/414/414/414/414/414/414/414/414/414/414/414/414/414/414/414/414/414/414/414/414/414/414/414/414/414
+  screenshot: /tmp/89-settings-510.png
+  a changed build shows the reload hint; an unchanged one stays quiet
+  PASS #89 assets are build-versioned, the 510px layout is single-column, a stale build offers a reload)
+  [32mPASS[0m settings grid: labels and controls stay in their columns at 1200px and 525px (  1200px: 7 grids, 96 rows - labels col 1, controls col 2, pi auto-compaction 537px
+  1200px: 7 settings tabs fit inside the wider dialog
+  screenshot: /tmp/105-settings-grid.png
+  525px: 7 grids, every row full width
+  700px: dialog x=28 width=644 in 700px viewport (centered)
+  360px: 7 settings tabs fit without horizontal cut-off
+  PASS #105/#200/#269 settings rows are pinned, centered, and fit a narrow phone)
+  [32mPASS[0m fun: gamer/confetti live in Fun and the desk pet follows the agent (  Fun: gamer/confetti/pet controls; whale 96px, click state click, agent state inferring
+  PASS #267 the Fun tab and the DeepSeek desk pet are wired up)
+  [32mPASS[0m fun: pet frames are whole native cells, not resampled across the grid (  cell 160.00x173.33px at size 160, frames 8, grid-aligned
+  PASS pet frames are whole cells drawn at their native aspect, not resampled across the grid)
+  [32mPASS[0m pill stability: the model/thinking pills keep their height and arrow when the label changes (  text node kept: true; height 24px for "max" and 24px for the long name; arrow baseline; thinking 24px
+  PASS #118 the picker pills keep their height and their arrow when the label changes)
+  [32mPASS[0m run clock: the task total is visible at every width and keeps counting mid-turn (  kept the clock through busy:false, counted total 5s → total 6s; visible at 1200/700/360px
+  PASS #270 the task clock is visible at every width and never freezes mid-turn)
+  [32mPASS[0m reload: a running tool card stays running, with its timer, across a reload (  rebuilt card: running · 2m 0s; finished run: interrupted
+  PASS a tool that is still running survives a reload as running, with its timer)
+  [32mPASS[0m settings paint: the dialog reaches its first frame quickly over a heavy transcript (  3761 nodes: click 16ms, first frame 29ms (S.settingsOpenMs 23); messages skip off-screen layout (auto, auto 800px); live paint deferred behind the dialog and flushed on close
+  PASS #117/#150 the settings dialog opens without re-laying out the whole transcript)
+  [32mPASS[0m setup packages: the wizard recommends, installs the ticked ones and finishes (  wizard: packages first (4 rows, goal-x locked), next -> preferences, done -> pi-subagents written
+  PASS #121 the first-run wizard recommends packages, installs the ticked ones and finishes)
+  [32mPASS[0m menu position: dropdowns inside the settings dialog sit next to their anchors (  dialog {"x":220,"y":120,"w":760,"h":660}: instance menu {"x":12,"y":60,"w":360,"h":192} next to {"x":12,"y":10,"w":165,"h":44}; in-dialog anchor {"x":299,"y":763,"w":300,"h":80}; contain "none"
+  PASS dropdowns opened while the settings dialog is up sit next to their anchors)
+  [32mPASS[0m terminals: the button counts the running bash tools and can close them (  terminals: 2 running -> {"hidden":false,"count":"2"}, rows 2, close sent ["abort_bash","get_commands","get_session_stats","get_fork_messages"], after end {"hidden":true,"count":"0"}
+  PASS #124 the terminals button counts the running bash tools and can close them)
+  [32mPASS[0m browser pane: the split pane hosts a browser that navigates and goes back (  browser pane: blank start, loaded http://127.0.0.1:24729/, navigated to http://127.0.0.1:24729/index.html, back to http://127.0.0.1:24729/
+  PASS #123 the split pane hosts a browser that navigates and goes back)
+  [32mPASS[0m compaction noop: a summary-less compaction keeps its marker (  no-result compaction keeps "compaction finished · manual · pi reported no summary (the context was left as it was)" (and after a rebuild); a result compaction renders its summary
+  PASS #137 a compaction that ends without a summary no longer vanishes)
+  [32mPASS[0m steer order: a steered message stays below the reply it steered (  before finalize: ["pi · ... (↓ ~5 write)copyspeakstreaming the answer","you · 02:33 AMcopyeditSTEER WHILE STREAMING"]
+  after finalize : ["pi · 02:33 AM (↓ ~5 write)copyspeakstreaming the answer (final)","you · 02:33 AMcopyeditSTEER WHILE STREAMING"]
+  PASS #149 a steer stays below the message it steered, without a reload)
+  [32mPASS[0m markdown escape: message text cannot put HTML into the page (  html in messages, by place: paragraph, list, ordered, heading, quote, table, inline - none became an element; base still http://127.0.0.1:29188/
+  PASS a message can no longer put real HTML into the page)
+  [32mPASS[0m fork edit: editing a sent message forks and resends (  forkable: ["hello fork"]; edit started: true; rpcs: fork, get_messages, get_messages, get_fork_messages, prompt, get_session_stats, get_commands, get_session_stats, get_fork_messages
+  agent rpcs: get_state, get_state, get_commands, get_available_models, get_available_thinking_levels, get_session_stats, get_commands, get_available_models, get_available_thinking_levels, get_session_stats, get_available_thinking_levels, get_messages, get_available_models, get_available_thinking_levels, get_commands, get_session_stats, get_messages, get_fork_messages, prompt, get_state, get_session_stats, get_commands, get_session_stats, get_fork_messages, get_available_thinking_levels, get_tree, fork, get_state, get_messages, get_messages, get_fork_messages, prompt, get_state, get_session_stats, get_commands, get_session_stats, get_fork_messages
+  PASS editing a message forks and resends, and the tree is only asked for when forking)
+  [32mPASS[0m code preview: html and svg blocks preview, copy, close, and follow live code (  blocks: html=true svg=true js=false; sandboxed=true; copy="<h1>Hello preview</h"
+  live svg preview: 134 -> 269 chars as the code streamed
+  PASS #175 html and svg blocks can be previewed, copied, closed - and follow live code)
+  [32mPASS[0m default model: a new chat switches to it, and nothing changes when unset (  choices: Same as the last used model | gpt-5 | gemma-3-12b
+  new chat rpcs with a default: new_session, set_model, get_state, get_messages, get_available_models, get_available_thinking_levels, get_commands, get_session_stats, get_fork_messages, get_available_thinking_levels; without: new_session, get_state, get_messages, get_available_models, get_available_thinking_levels, get_commands, get_session_stats, get_fork_messages
+  PASS #176 a new chat starts on the default model, and nothing changes when unset)
+  [32mPASS[0m model filter: llama.cpp models are hidden, llama-server stays (  listed: ☆gemma-3-12b | ☆qwen2.5-coder | ☆gpt-5 | ☆gpt-5-mini
+  while on a llama.cpp model: ☆Qwen3-24B | ☆gemma-3-12b | ☆qwen2.5-coder | ☆gpt-5 | ☆gpt-5-mini
+  PASS #174 llama.cpp models are not offered; llama-server and the rest are)
+  [32mPASS[0m resume: the agent is started in the last session, not switched to it (  agent started with: --session /tmp/verify-resume-4x1mAR/sessions/2026-01-01T00-00-00-000Z_abc.jsonl
+  rpcs seen: get_state
+  PASS the bridge resumes by starting in the last session, with no switch)
+  [32mPASS[0m ui tweaks: pi location last, no Open with, desktop-only Shorts, whole-second timers (  General: pi location is the last row; Fun owns gamer/confetti; "Open with" gone; Shorts tab hidden in the browser, shown with Electron; timers 1s / 16s / 59s / 1m 0s / 2m 5s / 1h 2m
+  PASS the General/Shorts/timer tweaks behave as asked)
+  [31mFAIL[0m ui issues: settings help, compact notifications, folder menu, single resume
+       [2mFAIL: the new-folder dialog still has browser-default button/checkbox formatting: {"notes":22,"tips":22,"notesInSink":true,"notesHidden":true,"notesHaveIcons":true,"iconAfterLabel":true,"ttsBackendHasNoHelp":true,"fishHelpOnFishModel":true,"cursorNoteHidden":true,"helpShown":true,"helpText":"How many messages keep a moving profile picture. The slider runs none of them → 1 … 8 → all of them, with no hidden ceiling behind that last one. Each animated message is a live video decoder, so on a very long transcript the numbers are cheaper; they all pause while this tab is in the background.","helpHiddenAgain":true,"helpClosedWithDialog":true,"helpNotResurrected":true,"noticeRows":2,"noticeClamped":true,"noticeHasArrow":true,"detailCollapsed":true,"shortHasNoArrow":true,"noticeDetailOpen":true,"noticeDetailFull":true,"noticeDetailFormatted":true,"toastDetailOpen":true,"compactionLiveBack":true,"compactionMarkBack":true,"compactionPinnedBack":false,"compactionLiveBefore":true,"menuLabels":["refresh the list","new folder…"],"newFolderLast":true,"folderDialogOpen":true,"folderDialogFits":true,"folderRowAligned":true,"folderButtonsRight":false,"folderButtonsRuled":true,"folderCheckboxThemed":true,"folderBottomOption":true,"createBottomOption":true,"bottomFolderLast":true,"folderMenuCanMove":true,"resumingField":true,"resumeInFlight":{"calls":[],"view":"/tmp/ui-issues-b.jsonl","state":"/tmp/ui-issues-a.jsonl"},"resumeJustFinished":{"calls":["get_state"],"view":null,"state":"/tmp/ui-issues-b.jsonl"},"resumeFallback":{"calls":["get_state"],"view":null,"state":"/tmp/ui-issues-a.jsonl"},"compactionView":{"switched":0,"view":"/tmp/ui-issues-compaction-view.jsonl"}} [0m
+  [32mPASS[0m plain chat: a merged catalogue of all configured model providers (  providers: custom, ext-only, llama-server=http://127.0.0.1:8080, schizodev
+  temporary agent dir: /tmp/pi-webui-plain-IpFD6Z
+  PASS plain chats receive the normal chat's accessible catalogue plus custom providers, without stale store-only entries)
+  [32mPASS[0m plain chat: no tools/extensions/skills/AGENTS.md, with a banner and a way out (  plain start: --no-tools --no-extensions --no-skills --no-context-files --no-mcp
+  plain row: {"path":"/tmp/verify-plain-xzosyg/sessions/2026-01-02T00-00-00-000Z_bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb.jsonl","cls":"session-item plain active","text":"2026-01-02T00-00-00-000Z_bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb11/22/2026, 2:33:47 AM · 111 B"}
+  plain resume: --no-tools --no-extensions --no-skills --no-context-files --no-mcp --session /tmp/verify-plain-xzosyg/sessions/2026-01-02T00-00-00-000Z_bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb.jsonl
+  PASS plain chat starts without tools/extensions/skills/AGENTS.md and exits cleanly)
+  [32mPASS[0m statistics: /statistics renders per-model and total usage from all sessions (  statistics: {"totals":{"requests":3,"input":180,"output":35,"cacheRead":5,"cacheWrite":0,"reasoning":3,"totalTokens":220,"cost":0.034999999999999996,"sessions":2,"unreadable":0},"models":2}
+  dialog: {"open":true,"rows":3}
+  PASS /statistics renders per-model and overall token usage from all sessions)
+  [32mPASS[0m launcher: first run saves the pi location and starts the bridge (  first run: asked once, saved native, and started the bridge
+  PASS start-webui.sh survives its own first-run prompt)
+  [32mPASS[0m agent source: the pi location is asked in the WebUI (  api: refused "a docker container name is required"; saved docker:pi-box; UI options native/docker, hint "PI_COMMAND is set for this bridge, so it wins here; the save…"
+  PASS #157 the pi location is asked in the WebUI and saved for the scripts)
+  [32mPASS[0m stream scroll: a long answer stays pinned at the bottom (  after a 600px tool card grew in place: gap to bottom 0px
+  finalized in place: same .md element, vertical shift 1px
+  layout scroll re-pinned (gap 0px); a wheel-up unfollowed
+  a scrollbar pointerdown marks reader intent and unfollows
+  a PageUp keydown marks reader intent and unfollows
+  120 chunks: worst gap to the bottom 0px, message grew to 3485px; streaming content-visibility visible, finished auto
+  PASS #160/#195/#199 a long answer stays pinned, growth re-pins, and the final frame does not replace the row)
+  [32mPASS[0m settings voices: a slow speech service does not delay the settings dialog (  slow getVoices (1200ms each): open 9ms (0 calls), close 2ms, dropdown click 1ms then 1 call(s)
+  PASS #150 the voice list loads when its dropdown is opened, never with the dialog)
+  [32mPASS[0m subagent model: a run's row names the model it used (  hint: "2 tools · anthropic/claude-x · took 5s"
+  PASS #129 a subagent run shows which model it used)
+  [32mPASS[0m mcp: list/add/toggle/remove in pi's mcp.json, project entries read-only (  listed: filesystem (stdio, user), docs (http, user), internal-tools (project override, read-only)
+  add: written atomically, unrelated keys and existing servers kept
+  rejected: bad names, command+url, neither, non-string args, the -/_ collision - file untouched
+  toggle writes enabled:false and drops it on re-enable; remove works; project entries refuse both
+  a file that does not parse is refused, not replaced
+  tab: 3 rows, count "4", file shown; the dialog added, edited (env kept) and rejected a bad name
+  PASS #92 MCP servers list, add, edit and remove in pi's own mcp.json; project entries stay read-only)
+  [32mPASS[0m video frames: a clip reaches the model as images, and says so when ffmpeg is absent (  ffmpeg here: 3 frames from a 3s clip, 76 KB total, also on disk
+  PI_WEBUI_FFMPEG=off: no frames, note: "video frames are switched off on this bridge - the model gets the path, not pictures from it"
+  page: 3 thumbnails, prompt carried 3 image(s) plus the path reference
+  PASS #72 an uploaded video reaches the model as frames when ffmpeg is there, and says so when it is not)
+  [32mPASS[0m instances: the menu starts a second agent, finds it, and stops what it started (  started instance 2 on port 23011: healthy, discovered, recorded
+  menu: "start another agent" present; the started instance carries a stop control
+  the stop control stopped it; the record stays (running: false) so it can be started again
+  the start control brought instance 2 back on port 23011
+  the menu item started instance 2 on port 23011
+  two starts at once: instance 2 on 23011 and 3 on 23012
+  a record with a reused pid is marked stopped, not killed
+  forget removes the record (and only that one)
+  stopping the main bridge also stopped the instance it started
+  PASS #79 the UI starts a second local agent, finds it, and stops only what it started)
+  [32mPASS[0m goal controls: pause/resume/focus as commands, task gates, evidence dialog (  gates: evidence for contracts, immutable completed tasks, reopen only skipped, resolved children, active goal only, no path escape
+  bar: pause control, done/reopen per task, completed task without a button, children gating shown
+  pause/resume: sent as goal-x commands, applied by the agent, reflected in the bar
+  task controls: reopen, complete, and the in-app evidence dialog all wrote the file; /goal-refresh sent
+  focus: sent /goal-focus for a goal that is not the focused one
+  PASS #81 goal-x controls act on the file and the agent through goal-x's own commands)
+  [32mPASS[0m retry bar: a provider retry is a state with a cancel, cleared on end or settle (  retry bar: "retrying (2/5) in 8s — provider 503cancel retry…", cancel sent abort_retry, end/settle hide it
+  PASS retry: a provider retry is a state with a cancel, and it clears on end or settle)
+  [32mPASS[0m providers: custom rows render, a late llama server appears, the picker opens on click (  custom providers render while /api/llama-models is still pending
+  the tab says it is looking while no server has answered
+  a server that answers later appears on the probe retry
+  a pasted /v1/chat/completions URL is trimmed, the key kept, models discovered and saved
+  the row has edit and no thinking control; edit loads its models
+  the provider picker opens on click (39 providers), filters, picks, closes
+  PASS #68 providers tab renders and the picker opens on click)
+  [32mPASS[0m provider add: full endpoint is trimmed, key is saved, models.json stays an object (  full endpoint trimmed to http://127.0.0.1:29022/v1; key forwarded for discovery
+  models.json stays an object; a second add and a blank-key update work
+  a legacy double-encoded file is readable and is repaired on the next write
+  PASS custom providers can be added from the WebUI)
+  [32mPASS[0m llama probe: one probe on open, an empty answer cached, retries only on the providers tab
+  [32mPASS[0m favourites: a starred model is pinned at the top and survives a reload (  groups at first: [] stars: 0
+  after starring A: ["favourites"] Model A on=true favs=["mock-a||model-a"]
+  favourites order: ["Model A","Model B"] filtered: ["Model A"]
+  after reload: keys=["mock-a||model-a","mock-b||model-b"] groups=["favourites"] rows=[{"label":"model-a","on":true,"missing":true},{"label":"model-b","on":true,"missing":true},{"label":"MiniCPM5-2B-Q4_K_M","on":false,"missing":false},{"label":"qwen3.8-flash-next-unsloth-ud-q4_k_xl","on":false,"missing":false}]
+  after unstarring everything: []
+  PASS #61 a starred model is pinned, survives a reload, and unstars cleanly)
+  [32mPASS[0m instances: a second local bridge is found, switched to and left without leaks (  A discovers: ["http://127.0.0.1:3080","http://127.0.0.1:3086"]
+  the page found ["http://127.0.0.1:3080","http://127.0.0.1:3086"] with an empty instance list
+  the discovered row was in the instance menu and was clicked
+  the remote sidebar now lists B's session
+  while looking at B: {"remote":"http://127.0.0.1:3086","sessions":["mock-session.jsonl","B-session.jsonl"]}
+  back on A: {"remote":null,"sessions":["mock-session.jsonl","A-session.jsonl"]}
+  PASS #57 a second local bridge is discovered, added, switched to and left cleanly)
+  [32mPASS[0m goals: the focused goal renders natively, refreshes, and hides when absent (  api: present=true focused=goaltest1 goals=2
+  api: objective, counts (1/3 + 1 skipped), evidence and origin session parsed
+  the bar reads: "activeShip the native goal panel1/3 taskspause✓Design the bar○Wire the polldone–Write the "
+  clicking the bar shows 3 tasks, 1 marked done
+  after the widget event, the bar reads: "activeShip the native goal panel2/3 taskspause✓Design the bar✓Wire the"
+  goal status stays in the native bar; no duplicate status line
+  duplicate goal select: one dialog, both responses, and the goal's origin session opened
+  goal bar and goal menu stay on the session that owns the goal
+  a goal written after the no-goal snapshot was picked up without an event
+  PASS #55/#204 the goal bar renders goal-x state, updates live, recovers after a miss, and hides cleanly)
+  [32mPASS[0m goals: state follows the resumed session project and keeps its origin session (  goals dir: /tmp/verify-goals-cwd-fwnrQk/project/.pi/goals goal: {
+  id: 'cwd-goal-1',
+  sessionId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+  sessionPath: '/tmp/verify-goals-cwd-fwnrQk/sessions/2026-01-01T00-00-00-000Z_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.jsonl'
+}
+  PASS goal state follows the resumed session project and keeps its origin session)
+  [32mPASS[0m extension dialogs: an answer reaches the agent that asked (  dialog 1: confirm "Confirm action"
+  dialog 2: input "Reason for approving" - the answer reached the agent
+  notify: Noted: "because the tests pass"
+  the whole two-step dialog round-trip completed
+  bridge still answers requests after the dialog
+{"dialogs":2,"responses":1})
+  [32mPASS[0m extension dialogs: accepting in the page continues the conversation (  dialog 1: "Confirm action" with a "Confirm" button
+  dialog 2: "Reason for approving" - the answer reached the agent
+  the transcript shows the agent completing the two-step dialog
+  a message sent afterwards is answered: nothing is wedged
+{"dialogs":2,"answered":true})
+  [32mPASS[0m extension dialogs: a session waiting on a dialog starts answering again (  menu: "Focus open goal" -> 2 options
+  answer reached the agent: goal focused: g1 | active | goal | Ship the native goal panel
+  the session answered a later prompt: not wedged
+{"menuOptions":2,"gateOpened":true})
+  [32mPASS[0m compaction: marks are per-session, facts survive a reload, ring shows the estimate (  mark after compaction_end: {"session":"C:/sessions/A.jsonl","reason":"manual","after":24400}
+  PASS #40 a compaction mark records the session and the reason
+  rendering session …sessions/A.jsonl: 0 marker(s) with only a foreign one, 1 with its own
+  PASS #40 a foreign marker is not drawn, and this session's own still is
+  late compaction from A while B is shown: drawn=false, tagged "C:/sessions/A.jsonl"
+  PASS a late compaction from another session is recorded, not drawn
+  stored 181 bytes for two compactions whose summaries total 30009 bytes
+  PASS #47 the after-count and reason survive a reload, without storing the summary
+  rebuilt marker reads: "conversation compacted · 833.3K tok → 24.4K tok · manual"
+  PASS #47 the rebuilt marker shows both counts and the reason
+  peak 656000 -> 25600 (streaming: true); ring before "–" -> after "2.6" "[25.6K/1.0Mctx]"
+  PASS #48 the ring shows the post-compaction estimate, and the old peak is gone
+  text node reused - tokens: true, turn: true
+  PASS #42 the counters rewrite only when the value changed
+  running in : ["C:/sessions/A.jsonl"]  after switching to B: ["C:/sessions/A.jsonl"]
+  PASS #41 the green running dot stays on the agent's session
+  send refused: drawn 1 row(s), left 0, composer holds "A MESSAGE THAT FAILS TO SEND"
+  PASS #49 a refused send leaves no row and gives the text back
+  send accepted: 1 row(s) drawn
+  PASS #49 an accepted send still draws its row straight away
+  four chances to continue -> 3 prompt(s) sent, streak 3
+  PASS #38 the automatic continuation stops after a few in a row)
+  [32mPASS[0m compaction nudge: a finished agent is not told to continue, a stalled one is (  finished turn     {"sendPrompt":0,"rpcPrompt":0,"streak":0}
+  stalled turn      {"sendPrompt":1,"rpcPrompt":1,"streak":1}
+  resumed turn      {"sendPrompt":0,"rpcPrompt":0,"streak":0}
+  manual            {"sendPrompt":0,"rpcPrompt":0,"streak":0}
+  user stopped      {"sendPrompt":0,"rpcPrompt":0,"streak":0}
+  overflow retry    {"sendPrompt":0,"rpcPrompt":0,"streak":0}
+  aborted           {"sendPrompt":0,"rpcPrompt":0,"streak":0}
+  PASS #63 a finished, resumed, manual or stopped turn is not nudged; a stalled one still is)
+  [32mPASS[0m pi settings: the auto-compaction toggle reads, changes over RPC, and persists (  /api/pi-config reads pi's compaction.enabled (and defaults to on)
+  /api/pi-config writes and validates compaction.reserveTokens
+  /api/pi-config writes and validates images.blockImages
+  checkbox before: {"checked":true,"disabled":false} after unchecking: {"sent":[{"type":"set_auto_compaction","enabled":false,"id":"req-18"}],"readBack":false}
+  threshold before: {"value":"3","label":"16,384 tokens free","max":"9","disabled":false} after: {"value":"4","label":"32,768 tokens free","disabled":false} read back: { value: '4', label: '32,768 tokens free' }
+  threshold above the old 131k ceiling: {"value":"7","label":"262,144 tokens free","max":9,"readBack":{"value":"7","label":"262,144 tokens free"}}
+  manual threshold: {"opened":{"manualVisible":true,"value":"262144","focused":true},"after":{"label":"48,000 tokens free","hidden":true,"slider":"4","readBack":"48,000 tokens free"}}
+  image row before: {"checked":true,"disabled":false,"own":false} after unchecking: {"checked":false}
+  without /api/pi-config: {"disabled":true,"imgDisabled":true,"note":"this bridge is running an older build — restart it to use this setting"}
+  PASS #56 pi's auto-compaction is shown, changed over RPC, persisted and read back; an old bridge says so (#91))
+  [32mPASS[0m searxng: the URL is saved, tested and read back in settings (  config: {"searxngUrl":"http://127.0.0.1:3098","timeoutMs":30000,"maxResults":10} test: {"ok":true,"results":2}
+  settings row loaded and tested: "saved — SearXNG answered (2 results)"
+  PASS #198 SearXNG config is saved, tested and surfaced in settings; Camoufox is not required for search)
+  [32mPASS[0m tts: Fish Audio uses the s2.1-pro model header and current payload (  Fish request: {"url":"/v1/tts","model":"s2.1-pro","body":{"text":"Hello from the test.","format":"mp3","reference_id":"ref-voice-123"}}
+  default Fish model: s2.1-pro
+  PASS #202 Fish Audio uses the s2.1-pro model header and the current payload)
+  [32mPASS[0m tts: Fish Audio has its own model list and fields (  fish: {"shown":true,"options":["s2.1-pro","s2.1-pro-free","s1","s2-pro","drama-3"],"selected":"s2.1-pro","textModelHidden":true,"keyLabel":"Fish Audio API key?","voiceLabel":"Fish Audio voice (reference id)","urlLabel":"Fish Audio service URL","voicePlaceholder":"a reference id from fish.audio (blank for the default)","hintShown":true,"hint":"Fish Audio has a model list of its own: s2.1-pro is the defau …
+  cold open: {"fishShown":true,"hintShown":true}
+  openai-compatible: {"fishHidden":true,"textModelShown":true,"keyLabel":"Cloud API key?","hintHidden":true}
+  other backends: {"browser":{"selectHidden":true,"labelHidden":true,"hintHidden":true,"keyLabel":"Cloud API key?"},"endpoint":{"selectHidden":true,"labelHidden":true,"hintHidden":true,"keyLabel":"Cloud API key?"},"openai":{"selectHidden":true,"labelHidden":true,"hintHidden":true,"keyLabel":"Cloud API key?"}}
+  PASS #211/#216 Fish Audio has its own model list and fields, and they are hidden for every other backend)
+  [32mPASS[0m websearch: first-run setup points pi-searxng at a working instance (  start without Docker: {"ok":false,"error":"Docker: Docker is not answering: spawn /tmp/verify-websearch-JtylF5/no-such-docker ENOENT. A local SearXNG install also failed: git clone failed: spawn /tmp/verify-websearch-JtylF5/no-such-git ENOENT
+  explicit URL: {"ok":true,"url":"http://127.0.0.1:45067","test":{"ok":true,"results":2},"camoufox":{"available":true,"version":"v22.23.3","via":"/home/thebluechips/.local/share/pi-node/node-v22.23.3-linux-x64/bin/no
+  wizard: {"boxExists":true,"boxChecked":true,"pkgInitiallyUnchecked":true,"status":"SearXNG answers at http://127.0.0.1:45067 (2 results for a test query). Camoufox is ready (v22.23.3).","pkgSelected":true,"camoufoxReady":true,"prefsShown":true}
+  PASS #218 first-run setup points pi-searxng at a working instance and says so)
+  [32mPASS[0m camoufox: a failed SearXNG still installs it, and uv installs report their version (  no Docker, failed SearXNG, uv install + fetch, Camoufox available at camoufox 9.9.9
+  PASS Camoufox installs in the background and survives a failed SearXNG)
+  [32mPASS[0m searxng native: without Docker it installs, starts and tests a private SearXNG (  start without Docker: {"ok":true,"url":"http://127.0.0.1:18467","test":{"ok":true,"results":1},"started":true,"native":true,"docker":{"ok":false,"version":"","error":"spawn /tmp/verify-searx-native-lmb8Hg/no-such-docker ENOENT"},"tried":[{"url":"http://127.0.0.1:18467","ok":false,"
+  native SearXNG installed, configured, started and tested at http://127.0.0.1:18467
+  PASS native SearXNG works without Docker)
+  [32mPASS[0m sessions: a new folder and a filed session show up without a refresh (  folders/rows: {"folderIcon":true,"beforeFolders":0,"afterCreate":1,"folderName":"probe folder","sessionPath":"/tmp/verify-folders-WW2hwU/sessions/alpha.jsonl","rowsAfter":["/tmp/verify-folders-WW2hwU/sessions/alpha.jsonl","/root/.pi/agent/sessions/mock-session.jsonl","/tmp/verify-folders-WW2hwU/sessions/beta.jsonl"],"kidsUnderFolder":"/tmp/verify-folders-WW2hwU/sessions/alpha.jsonl","countText":"1","caretOpen":"▾","rowsOpen":3,"caretClosed":"▸","rowsClosed":2,"rowsReopened":3,"caretReopened":"▾","unfiledPath":"/root/.pi/agent/sessions/mock-session.jsonl","rowsAfterOut":["/root/.pi/agent/sessions/mock-session.jsonl","/tmp/verify-folders-WW2hwU/sessions/alpha.jsonl","/tmp/verify-folders-WW2hwU/sessions/beta.jsonl"],"countAfterOut":"0"}
+  PASS #217 a folder and a filed session show up, fold/unfold and drag out without a refresh)
+  [32mPASS[0m extension errors: one named toast per error, a stale context replaces the agent (  toasts: ["Extension error (pi): turn_end could not resolve the persisted assistant entry ID","Extension error (goal.ts): This extension ctx is stale after session replacement or reload. Do not use a captured pi or command ctx after ctx.newSession(), ctx.fork(), ctx.switchSession(), or ctx.reload()."]
+  agent replaced (starts: 2)
+  PASS #215 a stale extension context is reported once, named, and cleared by replacing the agent
+  PASS #215 a repeated ordinary extension error stays one named toast and does not restart the agent)
+
+[2m== 4. docker — image from docker-compose.yml ==[0m
+       [2mcontainer host port: 3090[0m
+  [32mPASS[0m image builds
+  [32mPASS[0m container starts
+  [32mPASS[0m container serves /api/health
+  [32mPASS[0m container: page, assets, session list (0 sessions)
+       [2mthrowaway container from pi-agent-webui-baseline-pi-webui for the container-facing checks[0m
+  [32mPASS[0m container: session-name and ?dir= payloads do not execute (  PASS dotted session dir is scanned (the sanitiser no longer eats ".pi") (1 session, path intact)
+  PASS GET /api/sessions did NOT run the command in the file name
+  PASS a second GET /api/sessions is also clean
+  PASS the odd-named session still gets a name ("pwn")
+  PASS GET /api/subagent-output?dir=… did NOT execute (container mode) (status 200)
+  PASS a genuine run directory is still readable (the fix did not break it)
+  PASS traversal out of the run dir is refused (no secret in the response)
+
+7 passed, 0 failed)
+  [32mPASS[0m container: docker session mode - list, transcript, image, download, delete (  PASS lists both sessions through docker exec (2 found)
+  PASS a session whose name contains an apostrophe survives the scan
+  PASS transcript streams out of the container (2 messages)
+  PASS the image was named rather than shipped (imagesOut=1)
+  PASS the image is served by reference from the container (15000 bytes)
+  PASS session download works (20398 bytes)
+  PASS session delete removes it inside the container
+  PASS a path outside the session dir is refused (400)
+  PASS tail reads a file whose name contains an apostrophe (argv, no shell)
+
+9 passed, 0 failed)
+
+[32m273 passed[0m, [31m1 failed[0m, 3 skipped, 0 not affected

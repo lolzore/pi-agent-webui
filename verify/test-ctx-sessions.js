@@ -58,7 +58,7 @@ const mock = mockSrc.replace(
   "contextUsage: { tokens: 180, contextWindow: 200000, percent: 0.09 },",
   "contextUsage: { tokens: (state.sessionFile || '').includes('alpha.jsonl') ? 11111 : (state.sessionFile || '').includes('beta.jsonl') ? 22222 : 33333, contextWindow: 200000, percent: 0.1 },");
 if (mock === mockSrc) fail('the mock has no fixed contextUsage line to patch');
-const mockFile = path.join(scratch, 'mock-stats.js');
+const mockFile = path.join(scratch, 'mock-stats.mjs');
 fs.writeFileSync(mockFile, mock);
 
 const PORT = 3180 + (process.pid % 100);

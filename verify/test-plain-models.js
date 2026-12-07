@@ -15,9 +15,11 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const plainModels = require('../bridge/plain-models');
 
 const fail = (m) => { console.error('FAIL: ' + m); process.exit(1); };
+
+(async () => {
+const plainModels = await import('../bridge/plain-models.js');
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-plain-models-'));
 const agentDir = path.join(scratch, 'agent');
 fs.mkdirSync(agentDir, { recursive: true });
@@ -72,3 +74,4 @@ try {
 }
 try { fs.rmSync(scratch, { recursive: true, force: true }); } catch { /* gone */ }
 console.log('  PASS plain chats receive the normal chat\'s accessible catalogue plus custom providers, without stale store-only entries');
+})().catch((e) => { console.error('FAIL: ' + (e && e.stack || e)); process.exit(1); });

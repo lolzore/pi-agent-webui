@@ -1,0 +1,285 @@
+{
+  "meta": {
+    "label": "baseline-rerun",
+    "root": "/home/thebluechips/Documents/pi-agent-webui-baseline",
+    "commit": "41196615c2ba7e3ec208bff331977676df7eccbe",
+    "node": "v22.23.3",
+    "platform": "linux x64",
+    "cpus": 8,
+    "totalMemMB": 23753,
+    "browser": "/home/thebluechips/Documents/.browsers/chrome-headless-shell/linux-158.0.8127.36/chrome-headless-shell-linux64/chrome-headless-shell",
+    "fixture": {
+      "sessions": 41,
+      "smallMessagesEach": 12,
+      "largeMessages": 8000,
+      "sessionBytes": 3799365,
+      "largeSessionBytes": 3578015
+    },
+    "runs": 9,
+    "startRuns": 9,
+    "at": "2026-11-22T03:03:21.157Z"
+  },
+  "coldStart": {
+    "medianMs": 80.73,
+    "p95Ms": 85.204,
+    "rssMB": [
+      60,
+      60,
+      60,
+      60,
+      60,
+      61,
+      60.4,
+      60,
+      60
+    ],
+    "runs": [
+      {
+        "readyMs": 85.204,
+        "rssMB": 60
+      },
+      {
+        "readyMs": 80.809,
+        "rssMB": 60
+      },
+      {
+        "readyMs": 80.628,
+        "rssMB": 60
+      },
+      {
+        "readyMs": 80.45,
+        "rssMB": 60
+      },
+      {
+        "readyMs": 80.787,
+        "rssMB": 60
+      },
+      {
+        "readyMs": 80.73,
+        "rssMB": 61
+      },
+      {
+        "readyMs": 79.458,
+        "rssMB": 60.4
+      },
+      {
+        "readyMs": 81.784,
+        "rssMB": 60
+      },
+      {
+        "readyMs": 80.546,
+        "rssMB": 60
+      }
+    ]
+  },
+  "api": {
+    "health": {
+      "medianMs": 0.434,
+      "p95Ms": 0.748
+    },
+    "sessions": {
+      "medianMs": 2.362,
+      "p95Ms": 3.43,
+      "bytes": 14679
+    },
+    "transcript": {
+      "medianMs": 32.427,
+      "p95Ms": 47.905,
+      "bytes": 3385934,
+      "status": 200,
+      "runs": [
+        {
+          "ms": 36.764,
+          "status": 200,
+          "bytes": 3385934
+        },
+        {
+          "ms": 47.905,
+          "status": 200,
+          "bytes": 3385934
+        },
+        {
+          "ms": 34.231,
+          "status": 200,
+          "bytes": 3385934
+        },
+        {
+          "ms": 32.427,
+          "status": 200,
+          "bytes": 3385934
+        },
+        {
+          "ms": 30.036,
+          "status": 200,
+          "bytes": 3385934
+        },
+        {
+          "ms": 27.499,
+          "status": 200,
+          "bytes": 3385934
+        },
+        {
+          "ms": 35.638,
+          "status": 200,
+          "bytes": 3385934
+        },
+        {
+          "ms": 30.597,
+          "status": 200,
+          "bytes": 3385934
+        },
+        {
+          "ms": 29.658,
+          "status": 200,
+          "bytes": 3385934
+        }
+      ]
+    },
+    "rssMB": 98.9
+  },
+  "browser": {
+    "version": "HeadlessChrome/158.0.8127.36",
+    "rows": [
+      {
+        "run": 0,
+        "wallMs": 187.964,
+        "responseEndMs": 13.3,
+        "domContentLoadedMs": 81.9,
+        "loadEventEndMs": 82,
+        "resources": 61,
+        "scripts": 36,
+        "styles": 1,
+        "transferBytes": 1001088,
+        "encodedBytes": 983388,
+        "decodedBytes": 983388,
+        "maxResourceMs": 93.4
+      },
+      {
+        "run": 1,
+        "wallMs": 64.702,
+        "responseEndMs": 1.8,
+        "domContentLoadedMs": 36.4,
+        "loadEventEndMs": 37.9,
+        "resources": 55,
+        "scripts": 36,
+        "styles": 1,
+        "transferBytes": 988222,
+        "encodedBytes": 971722,
+        "decodedBytes": 971722,
+        "maxResourceMs": 23.8
+      },
+      {
+        "run": 2,
+        "wallMs": 61.883,
+        "responseEndMs": 1.7,
+        "domContentLoadedMs": 37.3,
+        "loadEventEndMs": 38.9,
+        "resources": 55,
+        "scripts": 36,
+        "styles": 1,
+        "transferBytes": 983054,
+        "encodedBytes": 966554,
+        "decodedBytes": 966554,
+        "maxResourceMs": 22.3
+      },
+      {
+        "run": 3,
+        "wallMs": 65.197,
+        "responseEndMs": 1.3,
+        "domContentLoadedMs": 35.8,
+        "loadEventEndMs": 38.6,
+        "resources": 55,
+        "scripts": 36,
+        "styles": 1,
+        "transferBytes": 982754,
+        "encodedBytes": 966554,
+        "decodedBytes": 966554,
+        "maxResourceMs": 21.4
+      },
+      {
+        "run": 4,
+        "wallMs": 69.339,
+        "responseEndMs": 1.4,
+        "domContentLoadedMs": 37,
+        "loadEventEndMs": 40,
+        "resources": 55,
+        "scripts": 36,
+        "styles": 1,
+        "transferBytes": 988222,
+        "encodedBytes": 971722,
+        "decodedBytes": 971722,
+        "maxResourceMs": 20.6
+      },
+      {
+        "run": 5,
+        "wallMs": 63.119,
+        "responseEndMs": 1.6,
+        "domContentLoadedMs": 37.8,
+        "loadEventEndMs": 40.7,
+        "resources": 55,
+        "scripts": 36,
+        "styles": 1,
+        "transferBytes": 983054,
+        "encodedBytes": 966554,
+        "decodedBytes": 966554,
+        "maxResourceMs": 23
+      },
+      {
+        "run": 6,
+        "wallMs": 114.866,
+        "responseEndMs": 1.7,
+        "domContentLoadedMs": 42.8,
+        "loadEventEndMs": 45.8,
+        "resources": 55,
+        "scripts": 36,
+        "styles": 1,
+        "transferBytes": 982754,
+        "encodedBytes": 966554,
+        "decodedBytes": 966554,
+        "maxResourceMs": 20
+      },
+      {
+        "run": 7,
+        "wallMs": 111.52,
+        "responseEndMs": 1.5,
+        "domContentLoadedMs": 42.3,
+        "loadEventEndMs": 42.3,
+        "resources": 55,
+        "scripts": 36,
+        "styles": 1,
+        "transferBytes": 988222,
+        "encodedBytes": 971722,
+        "decodedBytes": 971722,
+        "maxResourceMs": 23
+      },
+      {
+        "run": 8,
+        "wallMs": 64.101,
+        "responseEndMs": 1.7,
+        "domContentLoadedMs": 35.6,
+        "loadEventEndMs": 37.2,
+        "resources": 55,
+        "scripts": 36,
+        "styles": 1,
+        "transferBytes": 988222,
+        "encodedBytes": 971722,
+        "decodedBytes": 971722,
+        "maxResourceMs": 20.7
+      }
+    ],
+    "median": {
+      "wallMs": 65.197,
+      "responseEndMs": 1.7,
+      "domContentLoadedMs": 37.3,
+      "loadEventEndMs": 40,
+      "resources": 55,
+      "scripts": 36,
+      "styles": 1,
+      "transferBytes": 988222,
+      "encodedBytes": 971722,
+      "decodedBytes": 971722,
+      "maxResourceMs": 22.3
+    },
+    "finalHeapMB": 8.5
+  }
+}

@@ -34,6 +34,11 @@ jobs:
       - name: Take the version from the tag
         run: npm --prefix pi-electron version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
 
+      # The root toolchain builds web/dist and the TypeScript bridge; the
+      # desktop app's own dependencies are needed for electron-builder.
+      - name: Install build dependencies
+        run: npm ci --no-audit --no-fund
+
       - name: Install the desktop app's dependencies
         run: npm --prefix pi-electron ci --no-audit --no-fund
 
@@ -46,6 +51,17 @@ jobs:
         run: |
           rm -rf pi-electron/dist
           npm --prefix pi-electron run dist
+
+      # Bridge-only executables for people who want the WebUI without the
+      # Electron window. Each archive carries its own web/dist folder.
+      - name: Build standalone WebUI binaries
+        run: npm run build:webui-bin
+
+      # The kilobyte launchers: they start an existing checkout's bridge and
+      # need Node (unlike the SEA archives above). The Windows one is linked
+      # without the C runtime, so both stay in single-digit kilobytes.
+      - name: Build WebUI launcher binaries
+        run: npm run build:webui-launcher
 
       - name: Publish the release
         env:
@@ -61,15 +77,17 @@ jobs:
 
           **Linux** - AppImage (chmod +x, run) or .deb
           **Windows** - portable .exe (run it anywhere, nothing to install) or the setup .exe
+          **WebUI only** - pi-webui-*.tar.gz (Linux) or .zip (Windows): a native bridge executable plus web/dist, no Electron window and no separate Node install
+          **Single-file WebUI** - pi-webui (Linux) and pi-webui.exe (Windows): the whole browser UI and bridge in one ~0.9 MB executable. Node and pi are still needed, but there is no checkout or npm install; the first run extracts the UI to a cache next to the user's data.
 
-          The app starts its own bridge and needs nothing installed: no node, no npm, no separate WebUI."
+          The desktop app starts its own bridge and needs nothing installed: no node, no npm, no separate WebUI. The standalone binaries still need pi (or a docker exec command) because they are the bridge, not the agent."
           JSON=$(BODY="$BODY" node -e 'process.stdout.write(JSON.stringify({tag_name: process.env.TAG, name: "Pi Agent " + process.env.TAG, body: process.env.BODY, draft: false}))')
           ID=$(curl -sS -H "$AUTH" -H 'Content-Type: application/json' -d "$JSON" "$API/releases" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).id||"")}catch{console.log("")}})')
           if [ -z "$ID" ]; then
             # the release already exists (a re-run of the same tag): reuse it
             ID=$(curl -sS -H "$AUTH" "$API/releases/tags/$TAG" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).id))')
           fi
-          for f in pi-electron/dist/*.AppImage pi-electron/dist/*.deb pi-electron/dist/*.exe; do
+          for f in pi-electron/dist/*.AppImage pi-electron/dist/*.deb pi-electron/dist/*.exe dist-webui/*.tar.gz dist-webui/*.zip bin/pi-webui bin/pi-webui.exe; do
             echo "uploading $(basename "$f")"
             curl -sS -H "$AUTH" -F "attachment=@$f" "$API/releases/$ID/assets?name=$(basename "$f")" > /dev/null
           done

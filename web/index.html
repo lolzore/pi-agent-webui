@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Pi Agent</title>
 <link rel="stylesheet" href="style.css">
 <meta name="build" content="__BUILD__">
@@ -51,7 +51,7 @@
       <button id="btn-terminals" class="btn small hidden" title="No terminals running">terminals <span id="terminals-count">0</span></button>
       <button id="btn-reels" class="btn hidden">Reels</button>
       <button id="reels-pill" class="reels-pill hidden" title="Close the split feed panel"><span>◧ Reels</span></button>
-      <button id="btn-settings" class="btn icon" title="Settings: agent name, avatar, TTS voice, voice input, thinking, theme">⚙</button>
+      <button id="btn-settings" class="btn icon" title="Settings: agent name, avatar, TTS voice, voice input, thinking, theme" aria-label="Settings"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg></button>
       <button id="btn-tts" class="btn toggle" title="Speak agent replies out loud (TTS)">TTS off</button>
       <!-- Everything the app said and everything that went wrong, with the time
            it happened: toasts vanish after five seconds, and an error that came
@@ -252,7 +252,7 @@
 <!-- First-launch setup (one-time) -->
 <dialog id="setup-dialog">
   <h3>Welcome to Pi Agent</h3>
-  <p class="setup-sub">One-time setup — everything here can be changed later in ⚙ Settings.</p>
+  <p class="setup-sub">One-time setup — everything here can be changed later in Settings.</p>
   <div class="settings-grid" id="setup-pi-grid">
     <label>Pi location</label>
     <div class="rate-row">
@@ -393,8 +393,8 @@
     <div class="settings-grid">
       <label>Agent name</label>
       <input id="set-agent-name" type="text" placeholder="pi">
+      <label for="avatar-input">Profile image</label>
       <div class="avatar-row avatar-settings-row">
-        <label for="avatar-input">Profile image</label>
         <span id="set-avatar-preview" class="avatar-wrap avatar-big"></span>
         <button id="btn-avatar-upload" class="btn small">upload…</button>
         <button id="btn-avatar-crop" class="btn small">crop…</button>
@@ -415,12 +415,19 @@
       <div class="hint" data-note-help data-help-target="#label-avatar-animate">How many messages keep a moving profile picture. The slider runs <b>none of them</b> → 1 … 8 → <b>all of them</b>, with no hidden ceiling behind that last one. Each animated message is a live video decoder, so on a very long transcript the numbers are cheaper; they all pause while this tab is in the background.</div>
       <label>Thinking</label>
       <label class="check-label"><input id="set-show-thinking" type="checkbox"> show thinking blocks</label>
-      <label></label>
-      <label class="check-label"><input id="set-expand-thinking" type="checkbox"> auto-expand thinking blocks</label>
+      <label id="row-expand-thinking-label"></label>
+      <label id="row-expand-thinking" class="check-label"><input id="set-expand-thinking" type="checkbox"> auto-expand thinking blocks</label>
       <label>Tool calls</label>
       <label class="check-label"><input id="set-show-tools" type="checkbox"> show tool call cards</label>
+      <label id="row-expand-tools-label"></label>
+      <label id="row-expand-tools" class="check-label"><input id="set-expand-tools" type="checkbox"> auto-expand tool call output</label>
+      <label id="label-bash-timeout">Bash timeout</label>
+      <div class="rate-row">
+        <input id="set-bash-timeout" type="range" min="0" max="480" step="30" value="300">
+        <span id="set-bash-timeout-val">5 min</span>
+      </div>
       <label></label>
-      <label class="check-label"><input id="set-expand-tools" type="checkbox"> auto-expand tool call output</label>
+      <div class="hint">When a bash call does not specify its own timeout, stop it after this long. <b>Off</b> leaves the command unlimited.</div>
       <label id="label-web-search">Web search</label>
       <div class="rate-row">
         <input id="set-searxng-url" type="text" placeholder="http://localhost:8080" style="flex:1;min-width:0">
@@ -431,6 +438,9 @@
       <div class="hint" id="set-searxng-note" data-note-help data-help-target="#label-web-search">pi-searxng reads ~/.pi/searxng.json. Camoufox is only for browsing, not search; give it a running SearXNG instance.</div>
       <label>Compaction</label>
       <label class="check-label"><input id="set-auto-continue" type="checkbox"> auto-continue the task after compaction</label>
+      <label id="label-compaction-thinking" class="check-label"><input id="set-compaction-thinking" type="checkbox"> use thinking for /compact<span id="set-compaction-thinking-note" class="hint"></span></label>
+      <label></label>
+      <div class="hint" data-note-help data-help-target="#label-compaction-thinking">when unchecked, /compact and pi's automatic threshold compaction run with thinking off; your level is restored afterwards.</div>
       <label class="check-label"><input id="set-pi-compaction" type="checkbox"> pi auto-compaction (pi's own threshold compaction)<span id="set-pi-compaction-note"></span></label>
       <label id="label-compaction-threshold">Compaction threshold</label>
       <div class="rate-row" id="row-compaction-threshold">
@@ -708,7 +718,32 @@
       <input id="prov-api-key" type="password" placeholder="sk-… (blank keeps existing key)" autocomplete="off">
       <label>Models</label>
       <textarea id="prov-models" rows="4" placeholder="one model id per line (optional)" spellcheck="false"></textarea>
+      <label></label>
+      <label class="check-label"><input id="prov-vision" type="checkbox"> these models can see images — without this pi refuses to send a picture to them<span class="prov-vision-note"></span></label>
     </div>
+    <!-- Advanced per-model settings, behind a disclosure. Most people never need
+         them and a wrong number here is worse than none, so they stay collapsed.
+         Every field is optional and blank means "write nothing": the bridge copies
+         only the fields that are defined, so an empty box leaves the value absent
+         and pi decides it. That is the rule this panel follows. -->
+    <details class="prov-adv" id="prov-adv">
+      <summary>Advanced settings <span class="prov-adv-note">optional — blank leaves it to pi</span></summary>
+      <p class="hint">These apply to <b>every</b> model in the list above. A blank box writes nothing at all, so pi uses its own value — which is what you want unless you know better. Model discovery cannot fill these: an OpenAI-style <code>/v1/models</code> answer carries model ids only, never a context length.</p>
+      <div class="settings-grid">
+        <label for="prov-adv-name">Display name</label>
+        <input id="prov-adv-name" type="text" placeholder="blank — use the model id" autocomplete="off">
+        <label for="prov-adv-ctx">Context window</label>
+        <input id="prov-adv-ctx" type="number" min="1" step="1" placeholder="blank — pi decides" autocomplete="off">
+        <label for="prov-adv-max">Max output tokens</label>
+        <input id="prov-adv-max" type="number" min="1" step="1" placeholder="blank — pi decides" autocomplete="off">
+        <label for="prov-adv-reasoning">Thinking support</label>
+        <select id="prov-adv-reasoning">
+          <option value="">leave as it is (new models default to on)</option>
+          <option value="on">supports thinking</option>
+          <option value="off">no thinking</option>
+        </select>
+      </div>
+    </details>
     <div class="rate-row prov-actions">
       <button id="btn-prov-discover" class="btn small" title="Fetch the model list from the base URL above and fill the Models field">discover models</button>
       <button id="btn-prov-test" class="btn small" title="Send a minimal completion to verify the URL + API + key actually work (catches misconfigured endpoints that return empty replies)">test connection</button>
@@ -850,41 +885,6 @@
 
 
 
-    <script src="util.js"></script>
-<script src="settings-state.js"></script>
-<script src="clock.js"></script>
-<script src="media.js"></script>
-<script src="pet.js"></script>
-<script src="markdown.js"></script>
-<script src="party.js"></script>
-<script src="toasts.js"></script>
-<script src="voice.js"></script>
-<script src="attachments.js"></script>
-<script src="subagents.js"></script>
-<script src="goals.js"></script>
-<script src="settings.js"></script>
-<script src="instances.js"></script>
-<script src="composer.js"></script>
-<script src="slash.js"></script>
-<script src="keyboard.js"></script>
-<script src="sessions.js"></script>
-<script src="models.js"></script>
-<script src="extension-ui.js"></script>
-<script src="pi-panel.js"></script>
-<script src="shorts.js"></script>
-<script src="menus.js"></script>
-<script src="transcript.js"></script>
-<script src="stream.js"></script>
-<script src="settings-tools.js"></script>
-<script src="settings-pi.js"></script>
-<script src="settings-ui.js"></script>
-<script src="terminals.js"></script>
-<script src="model-menu.js"></script>
-<script src="context-menu.js"></script>
-<script src="appearance.js"></script>
-<script src="agent-source.js"></script>
-<script src="code-preview.js"></script>
-<script src="statistics.js"></script>
-<script src="app.js"></script>
+    <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

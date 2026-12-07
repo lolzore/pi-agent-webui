@@ -119,14 +119,20 @@ const getJson = (p) => new Promise((res, rej) => {
     partySeen.clear();
     document.querySelectorAll('.party-layer').forEach((n) => n.remove());
     const msg = { role: 'assistant', timestamp: 111222333, content: [{ type: 'text', text: 'Party time 🎉' }] };
+    // Issue #296: a message rendered from history (a session switch) must not
+    // replay its confetti. Only the live path celebrates.
     renderAssistantMessage(msg);
+    await wait(80);
+    const historyConfetti = !!document.querySelector('.party-layer');
+    document.querySelectorAll('.party-layer').forEach((n) => n.remove());
+    maybeCelebrate(msg);
     await wait(80);
     const confettiOn = !!document.querySelector('.party-layer');
     document.querySelectorAll('.party-layer').forEach((n) => n.remove());
 
     SET.partyConfetti = false;
     partySeen.clear();
-    renderAssistantMessage({ role: 'assistant', timestamp: 111222334, content: [{ type: 'text', text: 'Party time again 🎉' }] });
+    maybeCelebrate({ role: 'assistant', timestamp: 111222334, content: [{ type: 'text', text: 'Party time again 🎉' }] });
     await wait(80);
     const confettiOff = !!document.querySelector('.party-layer');
     SET.partyConfetti = true;
@@ -140,7 +146,7 @@ const getJson = (p) => new Promise((res, rej) => {
     const box = document.createElement('div');
     fillToolResultBody(box, { content: [{ type: 'image', mimeType: 'image/png', data: img }] });
     const allowedChip = !!box.querySelector('.img-chip');
-    return { font, reduced, confettiOn, confettiOff, ownToggle, piToggle, allowedMsg, allowedChip, stacks, customChat };
+    return { font, reduced, historyConfetti, confettiOn, confettiOff, ownToggle, piToggle, allowedMsg, allowedChip, stacks, customChat };
   })()))()`));
 
   const EMOJI = /Segoe UI Emoji|Apple Color Emoji|Noto Color Emoji/i;
@@ -150,7 +156,8 @@ const getJson = (p) => new Promise((res, rej) => {
   }
   if (!/georgia/i.test(out.customChat)) fail('setting a chat font did not reach #chat: ' + out.customChat);
   if (!EMOJI.test(out.customChat)) fail('a chosen chat font dropped the emoji fallback: ' + out.customChat);
-  if (!out.reduced && !out.confettiOn) fail('a 🎉 reply did not create the confetti layer');
+  if (out.historyConfetti) fail('re-rendering an old 🎉 reply replayed its confetti (issue #296)');
+  if (!out.reduced && !out.confettiOn) fail('a live 🎉 reply did not create the confetti layer');
   if (out.confettiOff) fail('confetti fired with the setting off');
   if (out.ownToggle) fail("the WebUI still has its own block-images toggle (issue #214: it is pi's setting now)");
   if (!out.piToggle) fail("pi's image setting has no row in the settings dialog");

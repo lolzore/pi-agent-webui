@@ -47,9 +47,16 @@ unset MSYS2_ARG_CONV_EXCL
 # real agent dir - sessions, skills, models and all. The suite owns its paths.
 unset PI_CODING_AGENT_DIR
 unset PI_CODING_AGENT_SESSION_DIR
+# The browser harness reads the old global surface; serve the test bundle for
+# every bridge this run starts. Production launchers leave this unset.
+export PI_WEBUI_TEST_BUILD=1
 
 cd "$(dirname "$0")"
 ROOT=$(pwd)
+# Git Bash hands us a POSIX path (/c/Users/...); the bridge passes PI_COMMAND to
+# a Windows shell, where node reads /c/... as a path on the current drive. The
+# mock-agent bridge below therefore needs the native spelling.
+ROOT_WIN=$(cygpath -w "$ROOT" 2>/dev/null || printf '%s' "$ROOT")
 # Scratch lives inside the repo: node on Windows resolves a POSIX /tmp against
 # the current drive, so files written by curl and read by node can disagree.
 #
@@ -69,6 +76,10 @@ SESSION_DIR="$TMP/sessions"
 V="$ROOT/verify"
 
 PORT=${BRIDGE_PORT:-3999}
+# The three checks that read the base URL from the environment rather than
+# an argument, so they follow whatever port this run is on. run() execs its
+# first argument, which will not carry an assignment of its own.
+export TEST_BASE="http://127.0.0.1:$PORT"
 PASS=0; FAIL=0; SKIP=0; UNCHANGED=0
 MODE_DOCKER=0; CHANGED_ONLY=0
 for arg in "$@"; do
@@ -119,40 +130,45 @@ if [ "$CHANGED_ONLY" = 1 ]; then
   for f in $CHANGED_FILES; do
     case "$f" in
       verify/test-*.js) add_targets "$(basename "$f")" ;;
-      bridge/server.js) add_targets "test-stale-session-cwd.js test-plain-chat.js test-statistics.js test-endpoints-container.js test-endpoints.js test-settings-broadcast.js test-tts-key.js test-bridge-hardening.js" ;;
-      bridge/session-modes.js) add_targets "test-plain-chat.js test-endpoints.js" ;;
-      bridge/plain-models.js) add_targets "test-plain-models.js test-plain-chat.js" ;;
-      bridge/goals.js) add_targets "test-goals.js test-goal-controls.js test-goals-session-cwd.js test-endpoints-container.js" ;;
-      bridge/agent.js) add_targets "test-stale-session-cwd.js test-plain-models.js test-goals.js test-goal-controls.js test-ui-issues.js test-resume-at-start.js test-plain-chat.js test-endpoints-container.js test-rpc-ids.js test-bash-stream.js test-settings-broadcast.js test-ext-dialog-ids.js test-ext-dialog-wedge.js test-ext-dialog-page.js" ;;
-      bridge/routes/pi.js) add_targets "test-goals.js test-goal-controls.js test-goals-session-cwd.js test-pi-config.js test-searxng.js test-providers-tab.js test-provider-add.js test-mcp-config.js test-endpoints-container.js" ;;
-      bridge/routes/sessions.js) add_targets "test-resume-at-start.js test-ui-issues.js test-pending-row-session.js test-endpoints.js test-endpoints-container.js test-docker-mode.js test-plain-chat.js test-session-scan-cache.js" ;;
-      bridge/routes/websearch.js) add_targets "test-websearch-setup.js test-camoufox-install.js test-searxng-native.js test-searxng.js" ;;
-      bridge/routes/statistics.js) add_targets "test-statistics.js" ;;
-      bridge/routes/pets.js) add_targets "test-pet-library.js test-pet.js" ;;
-      bridge/routes/*.js) add_targets "test-endpoints.js test-endpoints-container.js test-bridge-hardening.js" ;;
-      bridge/sessions.js) add_targets "test-session-lines.js test-sidebar-anchor.js test-pending-row-session.js test-statistics.js test-scan-error.js test-scan-missing.js test-session-scan-cache.js" ;;
-      bridge/llama.js) add_targets "test-providers-tab.js test-provider-add.js test-llama-probe.js" ;;
-      bridge/*.js) add_targets "test-endpoints.js test-endpoints-container.js" ;;
-      web/extension-ui.js) add_targets "test-goals.js test-ui-issues.js test-extension-errors.js test-ext-dialog-page.js" ;;
-      web/goals.js) add_targets "test-goals.js test-goal-controls.js" ;;
-      web/toasts.js) add_targets "test-ui-issues.js test-stray-one.js" ;;
-      web/stream.js) add_targets "test-stray-one.js test-ui-issues.js test-compaction.js test-compaction-noop.js test-tool-preview.js" ;;
-      web/sessions.js) add_targets "test-ui-issues.js test-resume-at-start.js test-session-folders.js test-rapid-switch.js test-sidebar-anchor.js test-pending-row-session.js test-session-title.js test-fork-edit.js test-plain-chat.js test-run-clock.js test-ctx-sessions.js test-reload-running-tool.js" ;;
-      web/style.css) add_targets "test-ui-issues.js test-stray-one.js test-goals.js test-settings-grid.js test-settings-paint.js test-pill-stability.js test-run-clock.js test-stream-scroll.js test-scrollbar.js test-ui-uniformity.js test-pet.js test-pet-frames.js" ;;
-      web/clock.js) add_targets "test-run-clock.js" ;;
-      web/pi-panel.js) add_targets "test-providers-tab.js test-provider-add.js test-mcp-config.js" ;;
-      web/settings-ui.js) add_targets "test-ui-issues.js test-settings-grid.js test-settings-open.js test-settings-voices.js test-tts-settings.js test-tts-key.js test-websearch-setup.js test-setup-packages.js test-agent-source.js test-pi-config.js" ;;
-      web/app.js|web/index.html) add_targets "test-providers-tab.js test-provider-add.js test-compaction.js test-compaction-noop.js test-ui-issues.js test-goals.js test-resume-at-start.js test-settings-open.js test-build-assets.js test-menu-position.js test-slash-menu.js test-pi-config.js test-plain-chat.js test-statistics.js test-rpc-ids.js test-bash-stream.js test-settings-broadcast.js test-tts-key.js test-pet.js test-pet-frames.js test-reload-running-tool.js test-ctx-sessions.js" ;;
-      web/statistics.js) add_targets "test-statistics.js" ;;
-      web/shorts.js) add_targets "test-browser-pane.js test-endpoints.js" ;;
-      web/composer.js|web/slash.js) add_targets "test-statistics.js test-slash-menu.js test-bash-stream.js" ;;
-      web/settings-state.js) add_targets "test-settings-open.js test-tts-key.js test-tts-key-page.js test-settings-grid.js test-pet.js" ;;
-      web/pet.js) add_targets "test-pet.js test-pet-frames.js" ;;
-      web/transcript.js) add_targets "test-compaction-live.js test-media-observers.js test-compaction.js test-compaction-noop.js test-reload-running-tool.js" ;;
-      web/sessions.js) add_targets "test-media-observers.js test-ui-issues.js test-resume-at-start.js test-session-folders.js" ;;
-      web/subagents.js) add_targets "test-media-observers.js" ;;
-      web/voice.js) add_targets "test-tts-playback.js test-tts-settings.js test-tts-fish.js" ;;
-      web/*) add_targets "test-endpoints.js" ;;
+      bridge/server.ts|bridge/server.js) add_targets "test-stale-session-cwd.js test-plain-chat.js test-statistics.js test-endpoints-container.js test-endpoints.js test-settings-broadcast.js test-tts-key.js test-bridge-hardening.js" ;;
+      bridge/session-modes.ts|bridge/session-modes.js) add_targets "test-plain-chat.js test-endpoints.js" ;;
+      bridge/plain-models.ts|bridge/plain-models.js) add_targets "test-plain-models.js test-plain-chat.js" ;;
+      bridge/goals.ts|bridge/goals.js) add_targets "test-goals.js test-goal-controls.js test-goals-session-cwd.js test-endpoints-container.js" ;;
+      bridge/agent.ts|bridge/agent.js) add_targets "test-agent-env.js test-stale-session-cwd.js test-plain-models.js test-goals.js test-goal-controls.js test-ui-issues.js test-resume-at-start.js test-plain-chat.js test-endpoints-container.js test-rpc-ids.js test-bash-stream.js test-settings-broadcast.js test-ext-dialog-ids.js test-ext-dialog-wedge.js test-ext-dialog-page.js" ;;
+      bridge/compaction-thinking.ts|bridge/compaction-thinking.js) add_targets "test-compaction-thinking-extension.js test-compaction-extension-loaded.js" ;;
+      bridge/routes/pi.ts|bridge/routes/pi.js) add_targets "test-goals.js test-goal-controls.js test-goals-session-cwd.js test-pi-config.js test-searxng.js test-providers-tab.js test-provider-add.js test-mcp-config.js test-endpoints-container.js" ;;
+      bridge/routes/sessions.ts|bridge/routes/sessions.js) add_targets "test-resume-at-start.js test-ui-issues.js test-pending-row-session.js test-endpoints.js test-endpoints-container.js test-docker-mode.js test-plain-chat.js test-session-scan-cache.js" ;;
+      bridge/routes/websearch.ts|bridge/routes/websearch.js) add_targets "test-websearch-setup.js test-camoufox-install.js test-searxng-native.js test-searxng.js" ;;
+      bridge/routes/statistics.ts|bridge/routes/statistics.js) add_targets "test-statistics.js" ;;
+      bridge/routes/pets.ts|bridge/routes/pets.js) add_targets "test-pet-library.js test-pet.js" ;;
+      bridge/routes/system.ts|bridge/routes/system.js) add_targets "test-system-fonts.js" ;;
+      bridge/routes/*.ts|bridge/routes/*.js) add_targets "test-endpoints.js test-endpoints-container.js test-bridge-hardening.js" ;;
+      bridge/sessions.ts|bridge/sessions.js) add_targets "test-session-lines.js test-sidebar-anchor.js test-pending-row-session.js test-statistics.js test-scan-error.js test-scan-missing.js test-session-scan-cache.js" ;;
+      bridge/llama.ts|bridge/llama.js) add_targets "test-providers-tab.js test-provider-add.js test-llama-probe.js" ;;
+      bridge/*.ts|bridge/*.js) add_targets "test-endpoints.js test-endpoints-container.js" ;;
+      web/src/extension-ui.ts) add_targets "test-goals.js test-ui-issues.js test-extension-errors.js test-ext-dialog-page.js" ;;
+      web/src/goals.ts) add_targets "test-goals.js test-goal-controls.js" ;;
+      web/src/toasts.ts) add_targets "test-ui-issues.js test-stray-one.js" ;;
+      web/src/markdown.ts) add_targets "test-markdown-escape.js test-markdown-tables.js" ;;
+      web/src/settings-pi.ts) add_targets "test-setup-pi-choice.js test-setup-packages.js test-websearch-setup.js" ;;
+      web/src/agent-source.ts) add_targets "test-setup-pi-choice.js test-agent-source.js" ;;
+      web/src/stream.ts) add_targets "test-stray-one.js test-ui-issues.js test-compaction.js test-compaction-noop.js test-tool-preview.js test-issues-284-292.js test-open-issues.js test-pending-dots.js" ;;
+      web/src/sessions.ts) add_targets "test-media-observers.js test-ui-issues.js test-resume-at-start.js test-session-folders.js test-rapid-switch.js test-sidebar-anchor.js test-pending-row-session.js test-session-title.js test-fork-edit.js test-plain-chat.js test-run-clock.js test-ctx-sessions.js test-reload-running-tool.js test-issues-284-292.js" ;;
+      web/style.css) add_targets "test-ui-issues.js test-stray-one.js test-goals.js test-settings-grid.js test-settings-paint.js test-pill-stability.js test-run-clock.js test-stream-scroll.js test-scrollbar.js test-ui-uniformity.js test-pet.js test-pet-frames.js test-issues-284-292.js test-prov-adv-style.js" ;;
+      web/src/clock.ts) add_targets "test-run-clock.js" ;;
+      web/src/pi-panel.ts) add_targets "test-providers-tab.js test-provider-add.js test-mcp-config.js test-provider-advanced.js test-prov-adv-style.js" ;;
+      web/src/settings-ui.ts) add_targets "test-ui-issues.js test-settings-grid.js test-settings-open.js test-settings-voices.js test-tts-settings.js test-tts-key.js test-websearch-setup.js test-setup-packages.js test-agent-source.js test-pi-config.js test-issues-284-292.js" ;;
+      web/src/settings-state.ts|web/src/settings-store.ts) add_targets "test-settings-open.js test-tts-key.js test-tts-key-page.js test-settings-grid.js test-pet.js test-issues-284-292.js" ;;
+      web/src/app.ts|web/index.html) add_targets "test-providers-tab.js test-provider-add.js test-compaction.js test-compaction-noop.js test-ui-issues.js test-goals.js test-resume-at-start.js test-settings-open.js test-build-assets.js test-menu-position.js test-slash-menu.js test-pi-config.js test-plain-chat.js test-statistics.js test-rpc-ids.js test-bash-stream.js test-settings-broadcast.js test-tts-key.js test-pet.js test-pet-frames.js test-reload-running-tool.js test-ctx-sessions.js test-issues-284-292.js" ;;
+      web/src/statistics.ts) add_targets "test-statistics.js" ;;
+      web/src/shorts.ts) add_targets "test-browser-pane.js test-endpoints.js" ;;
+      web/src/composer.ts|web/src/slash.ts) add_targets "test-statistics.js test-slash-menu.js test-bash-stream.js test-issues-284-292.js" ;;
+      web/src/pet.ts) add_targets "test-pet.js test-pet-frames.js test-issues-284-292.js" ;;
+      web/src/transcript.ts) add_targets "test-compaction-live.js test-media-observers.js test-compaction.js test-compaction-noop.js test-reload-running-tool.js test-issues-284-292.js test-live-row-duplicate-adopt.js test-duplicate-live-rows.js" ;;
+      web/src/subagents.ts) add_targets "test-media-observers.js" ;;
+      web/src/voice.ts) add_targets "test-tts-playback.js test-tts-settings.js test-tts-fish.js" ;;
+      web/src/*) add_targets "test-endpoints.js test-browser.js" ;;
+      scripts/webui-launcher.c|scripts/build-webui-launcher.mjs) add_targets "test-embedded-launcher.js" ;;
       pi-electron/bridge-manager.js) add_targets "test-electron-bridge.js" ;;
       start-webui.sh|start-webui.bat) add_targets "test-start-webui-firstrun.js test-start-instance.js" ;;
       Dockerfile|docker-compose.yml|package.json|package-lock.json) DOCKER_RELEVANT=1; add_targets "test-endpoints-container.js" ;;
@@ -193,8 +209,15 @@ run()  { local label=$1; shift
 
 # ───────────────────────────── 1. syntax ─────────────────────────────
 head_ "1. syntax"
-# Plain JS: node --check is the right tool.
-for f in bridge/server.js bridge/goals.js bridge/routes/*.js web/*.js bridge/mock_agent.js verify/*.js; do
+# The first-party runtime is TypeScript now. Build it before the checks, so a
+# clean checkout (and CI) runs exactly the emitted JavaScript the bridge serves.
+run "TypeScript typecheck: web + bridge" npm run typecheck:core
+run "production web bundle" npm run build:web
+run "test web bundle (compatibility globals)" npm run build:web:test
+run "bridge TypeScript build" npm run build:bridge
+# Plain JS: node --check is the right tool. web/ has no JS source any more; the
+# bundle is checked by the Vite build above and by the browser layer below.
+for f in bridge/server.js bridge/goals.js bridge/routes/*.js bridge/mock_agent.js verify/*.js; do
   [ -f "$f" ] || continue
   if [ "$CHANGED_ONLY" = 1 ] && ! is_changed_file "$f" && ! is_target_test "$f"; then
     UNCHANGED=$((UNCHANGED+1)); continue
@@ -224,8 +247,10 @@ skip_ok() {
 # The desktop app (Electron): loads the WebUI, starts its own bridge on
 # Electron's bundled node, and gives the shorts feed a top-level view with the
 # right user agent. Skips when electron is not installed or there is no display.
+# `npm test` runs the pretest hook first, so the Electron TypeScript is compiled
+# before the smoke test (a clean checkout has no emitted main.js).
 skip_ok "desktop app (Electron): the WebUI and a top-level shorts feed" \
-    node pi-electron/test/smoke.cjs
+    npm --prefix pi-electron test
 
 # ───────────────────────── 2. unit ─────────────────────────
 head_ "2. unit"
@@ -382,7 +407,7 @@ WORKSPACE_DIR="$TMP/workspace" \
 PI_SESSION_DIR="$SESSION_DIR" \
 PI_WEBUI_SETTINGS="$TMP/settings-ext.json" \
 PI_WEBUI_LAST_SESSION="$TMP/last-ext.json" \
-PI_COMMAND="node $ROOT/bridge/mock_agent.js" \
+PI_COMMAND="node \"$ROOT_WIN/bridge/mock_agent.js\"" \
 PORT=$((PORT + 1)) \
   node bridge/server.js >"$TMP/bridge-ext.log" 2>&1 &
 EXT_BRIDGE_PID=$!
@@ -440,6 +465,18 @@ if [ -n "$SPATH" ]; then
       node "$V/test-scan-missing.js"
   run "pet library: Petdex search is proxied and downloads are persisted" \
       node "$V/test-pet-library.js"
+  run "compaction thinking: automatic compaction can run with thinking off and restore it" \
+      node "$V/test-compaction-thinking-extension.js"
+  skip_ok "compaction thinking: the bridge loads the extension into a real pi command" \
+      node "$V/test-compaction-extension-loaded.js"
+  run "agent env: pi telemetry and version checks are off by default, opt-in still wins" \
+      node "$V/test-agent-env.js"
+  run "bash timeout: a missing timeout is filled in, an explicit one is kept, 0 is off" \
+      node "$V/test-bash-timeout.js"
+  run "system fonts: the picker offers CSS family names, not registry labels" \
+      node "$V/test-system-fonts.js"
+  skip_ok "embedded WebUI: one executable extracts and serves the whole UI" \
+      node "$V/test-embedded-launcher.js"
   run "bridge hardening: handler failure, upload limit, image MIME" \
       node "$V/test-bridge-hardening.js"
   run "session scan cache: warm scan reads 0 bytes" \
@@ -451,7 +488,7 @@ if [ -n "$SPATH" ]; then
   run "resume: a session whose folder is gone does not take the agent down" \
       node "$V/test-stale-session-cwd.js"
 
-  # The layer that can catch a mistake in web/app.js: a real browser, a real
+  # The layer that can catch a mistake in web/src/app.ts: a real browser, a real
   # console. Everything above it can pass while the transcript renders nothing.
   BROWSER=""
   # An explicit browser still wins, which is useful on a machine whose PATH
@@ -516,6 +553,8 @@ if [ -n "$SPATH" ]; then
     # Issue #201: emoji fallback, party confetti, image-block placeholders.
     run "emoji/images: emoji fallback, party confetti, blocked-image placeholders" \
         node "$V/test-emoji-images.js" "http://127.0.0.1:$PORT" "$BROWSER"
+    run "open issues: remote build notice, images, slash menu, phone pickers, final markdown" \
+        node "$V/test-open-issues.js" "http://127.0.0.1:$PORT" "$BROWSER"
     # Issue #205: a bar that contains only a digit/pipe is a fragment, not a status.
     run "stray glyph: a bare 1 or | in a status/widget bar is not rendered" \
         node "$V/test-stray-one.js" "http://127.0.0.1:$PORT" "$BROWSER"
@@ -581,10 +620,35 @@ if [ -n "$SPATH" ]; then
     # a new chat. Both halves are checked - the same-session carry-over is issue #1.
     run "pending rows: kept in their own session, never shown in another" \
         node "$V/test-pending-row-session.js" "http://127.0.0.1:$PORT" "$BROWSER"
+    # A send pi has taken but not written to the file yet: drawn once, and the
+    # carried row retired whatever the message looks like. Matching the rendered
+    # bubble against pi's source text only ever worked for a plain single line.
+    run "live rows: a send pi has taken is drawn once, for any message shape" \
+        node "$V/test-live-row-duplicate-adopt.js" "$BROWSER"
+    run "live rows: sending the same text twice keeps both on screen" \
+        node "$V/test-duplicate-live-rows.js" "http://127.0.0.1:$PORT" "$BROWSER"
+    # A pending task is told by motion, not by a frozen ellipsis.
+    run "pending: a trailing ellipsis becomes animated dots, and only there" \
+        node "$V/test-pending-dots.js" "$BROWSER"
+    # The provider form's advanced settings, and the rule that a blank box writes
+    # nothing so pi keeps deciding for itself.
+    run "providers: advanced settings write nothing when blank, and never flatten a list" \
+        node "$V/test-provider-advanced.js" "http://127.0.0.1:$PORT" "$BROWSER"
+    run "providers: the advanced fields look like the rest of the form" \
+        node "$V/test-prov-adv-style.js" "http://127.0.0.1:$PORT" "$BROWSER"
+    # The first-run screen has to appear, and the pi location it asks about has to
+    # save. This one starts its own bridge on a scratch agent dir.
+    run "first run: the setup screen appears and its pi location saves" \
+        node "$V/test-setup-pi-choice.js" "$BROWSER"
     # Issue #51: the slash menu is appended to <body>, so nothing in the composer
     # ever saw a click elsewhere on the page and it stayed up until Escape.
     run "slash menu: an outside click closes it, using the box brings it back" \
         node "$V/test-slash-menu.js" "http://127.0.0.1:$PORT" "$BROWSER"
+    # Issues #284/#285/#286/#289/#290/#292: immediate local slash commands,
+    # hidden-block placeholders, remote-instance keepalive, menu stability while
+    # streaming, and manual compaction thinking.
+    run "issues: slash actions, hidden blocks, streaming menus, keepalive, compact thinking" \
+        node "$V/test-issues-284-292.js" "http://127.0.0.1:$PORT" "$BROWSER"
     # Issue #60: a markdown table used to arrive as literal pipes.
     run "markdown: tables render, with alignment and inline markdown" \
         node "$V/test-markdown-tables.js" "http://127.0.0.1:$PORT" "$BROWSER"
@@ -812,6 +876,10 @@ if [ -n "$SPATH" ]; then
     # ones, and coming back leaves nothing of the other instance behind.
     run "instances: a second local bridge is found, switched to and left without leaks" \
         node "$V/test-instances.js" "$BROWSER"
+    # Issue #286: a busy agent on the main bridge must survive switching to a
+    # second instance and running an agent there past the idle-kill window.
+    run "instances: remote work does not stop the busy main agent" \
+        node "$V/test-instance-keepalive.js" "$BROWSER"
     # Issue #55: goal-x's state rendered natively, and its TUI widget lines kept
     # out of the browser widget bar. Self-contained: own bridge, own goals dir.
     run "goals: the focused goal renders natively, refreshes, and hides when absent" \

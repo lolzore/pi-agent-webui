@@ -58,6 +58,7 @@ process.on('exit', cleanup);
     env: Object.assign({}, process.env, {
       PATH: bin + path.delimiter + process.env.PATH,
       PI_WEBUI_SOURCE_FILE: sourceFile,
+      PI_WEBUI_SKIP_BUILD: '1',
       PORT: '37991',
     }),
     stdio: ['pipe', 'pipe', 'pipe'],

@@ -1,4 +1,28 @@
 # Pi Agent WebUI — runs the pi coding agent in RPC mode and serves the browser UI.
+FROM node:22-bookworm-slim AS build
+
+WORKDIR /app
+
+# Toolchain first so the dependency layer is cached independently of the code.
+COPY package.json package-lock.json /app/
+RUN npm ci --no-audit --no-fund
+
+COPY bridge/package.json bridge/package-lock.json /app/bridge/
+RUN cd /app/bridge && npm ci --no-audit --no-fund
+
+COPY bridge /app/bridge
+COPY web /app/web
+
+# The web is an esbuild bundle and the bridge is TypeScript ESM compiled in place;
+# the final image gets only the emitted JavaScript and web/dist.
+RUN npm run build:web && npm run build:bridge
+
+RUN mkdir -p /out/bridge/routes \
+ && cp bridge/*.js bridge/package.json bridge/package-lock.json /out/bridge/ \
+ && cp bridge/routes/*.js /out/bridge/routes/ \
+ && rm -f /out/bridge/mock_agent.js
+
+# ── runtime ────────────────────────────────────────────────────────────────
 FROM node:22-bookworm-slim
 
 # git is useful for the agent's repo tools; ca-certs for API calls
@@ -17,11 +41,16 @@ ARG PI_VERSION=1.3.0
 RUN npm install -g "${PI_PACKAGE}@${PI_VERSION}"
 
 WORKDIR /app
-COPY bridge/package.json bridge/package-lock.json /app/bridge/
-RUN cd /app/bridge && (npm ci --omit=dev || npm install --omit=dev)
-COPY bridge /app/bridge
-COPY web /app/web
+COPY --from=build /out/bridge /app/bridge
+COPY --from=build /app/web/dist /app/web/dist
 
+# Runtime dependency only (ws).
+RUN cd /app/bridge && npm ci --omit=dev --no-audit --no-fund
+
+# PI_TELEMETRY=0 / PI_SKIP_VERSION_CHECK=1: the agent must not report installs
+# to pi.dev or fetch its latest version. /statistics is local (it folds the
+# session files) and keeps working. `PI_TELEMETRY=1 docker compose up` opts
+# back in.
 # Bind every interface inside the container: Docker forwards a published port to
 # the container's address, never to its loopback, so the default 127.0.0.1 left
 # `docker compose up` serving a UI that could not connect. The port mapping, not
@@ -29,7 +58,8 @@ COPY web /app/web
 ENV PI_WEBUI_HOST=0.0.0.0     PORT=3000 \
     WORKSPACE_DIR=/workspace \
     PI_SESSION_DIR=/root/.pi/agent/sessions \
-    PI_COMMAND="pi --mode rpc"
+    PI_COMMAND="pi --mode rpc" \
+    PI_TELEMETRY=0            PI_SKIP_VERSION_CHECK=1
 
 EXPOSE 3000
 WORKDIR /workspace

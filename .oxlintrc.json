@@ -1,0 +1,9 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "ignorePatterns": [
+    "web/dist/**",
+    "web/dist-test/**",
+    "bridge/**/*.js",
+    "**/node_modules/**"
+  ]
+}

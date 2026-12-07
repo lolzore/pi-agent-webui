@@ -13,6 +13,7 @@ const { EventEmitter } = require('events');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { pathToFileURL } = require('url');
 
 const fail = (m) => { console.error('FAIL: ' + m); process.exit(1); };
 
@@ -28,7 +29,9 @@ function fakeChild() {
 }
 
 (async () => {
-  const mod = await import(path.join(__dirname, '..', 'pi-electron', 'bridge-manager.js'));
+  // Node's ESM loader needs a file:// URL for an absolute path; a bare Windows
+  // path is read as the (unsupported) "c:" scheme.
+  const mod = await import(pathToFileURL(path.join(__dirname, '..', 'pi-electron', 'bridge-manager.js')).href);
   if (typeof mod.ensureBridge !== 'function') fail('bridge-manager does not export ensureBridge');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-ebridge-'));
   const started = Date.now();

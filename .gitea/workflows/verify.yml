@@ -48,40 +48,26 @@ jobs:
         with:
           node-version: '20'
 
-      # The bridge's only dependency (ws). Everything the desktop app needs is
-      # for the Windows native build and is not used by the checks.
+      # TypeScript and esbuild for the build, then the bridge's runtime dependency (ws).
+      - name: Install build dependencies
+        run: npm ci --no-audit --no-fund
+
       - name: Install bridge dependencies
         run: npm --prefix bridge ci --no-audit --no-fund || npm --prefix bridge install --no-audit --no-fund
 
-      # The desktop checks' tooling, not the whole React Native tree.
-      #
-      # The pi-desktop checks (JSX parse and lint) resolve what they load from the
-      # app's own node_modules. Installing the app's full dependency set on a
-      # runner is hundreds of megabytes of native toolchain for two static checks;
-      # these are all they actually load, and PI_RN_MODULES says where they are.
-      #
-      # The list is short but not guessable in either direction:
-      #
-      #  * the lint check asks for the react and react-hooks plugins by name, so
-      #    leaving them out fails later with "Cannot find module
-      #    'eslint-plugin-react'" rather than at install time;
-      #  * the major versions have to match what the app pins (@babel/core ^7,
-      #    eslint ^8). Taking the newest of everything does not resolve at all -
-      #    @babel/plugin-syntax-jsx@8 wants @babel/core@8 while
-      #    @babel/eslint-parser@7 wants @babel/core@7, so npm gives up with
-      #    ERESOLVE. Verified that this exact set installs and that both checks
-      #    pass against it alone.
-      - name: Install the desktop checks' tooling
-        run: |
-          mkdir -p /tmp/rn-deps
-          cd /tmp/rn-deps
-          npm init -y >/dev/null 2>&1
-          npm install --no-audit --no-fund \
-            'eslint@^8' '@babel/core@^7' '@babel/parser@^7' \
-            '@babel/eslint-parser@^7' '@babel/plugin-syntax-jsx@^7' \
-            eslint-plugin-react eslint-plugin-react-hooks \
-            || echo "install failed - the desktop checks will report SKIP"
-          echo "PI_RN_MODULES=/tmp/rn-deps/node_modules" >> "$GITHUB_ENV"
+      # The desktop output is TypeScript too. Installing its package gives the
+      # root tsc the Electron declarations it needs; --ignore-scripts keeps the
+      # Electron binary/display out of this headless typecheck/build job.
+      - name: Install desktop build dependencies
+        run: npm --prefix pi-electron ci --ignore-scripts --no-audit --no-fund
+
+      - name: Typecheck all areas and build the desktop output
+        run: npm run typecheck:all && npm run build:desktop
+
+      # gcc builds the Linux launcher; zig (via npx) cross-builds the Windows one
+      # without the CRT. Catches a broken scripts/webui-launcher.c before a tag.
+      - name: Build the launcher binaries
+        run: npm run build:webui-launcher
 
       # A container image for the injection and docker-session checks. Built
       # rather than pulled so it matches the Dockerfile in this commit. If the

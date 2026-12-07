@@ -4,9 +4,12 @@
   "description": "Bridge server that connects a browser WebUI to a Pi coding agent running in RPC mode",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "ws": "^8.18.0"
-  }
+  },
+  "type": "module"
 }

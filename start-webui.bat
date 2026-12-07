@@ -15,6 +15,27 @@ if not exist node_modules (
   echo Installing bridge dependencies...
   call npm install --no-fund --no-audit
 )
+pushd "%~dp0"
+if not exist node_modules (
+  echo Installing build dependencies...
+  call npm install --no-fund --no-audit
+)
+echo Building the WebUI...
+call npm run build:web
+if errorlevel 1 (
+  echo The web build failed.
+  popd
+  pause
+  exit /b 1
+)
+call npm run build:bridge
+if errorlevel 1 (
+  echo The bridge build failed.
+  popd
+  pause
+  exit /b 1
+)
+popd
 
 set "SOURCE_FILE=%~dp0bridge\agent-source.txt"
 set "SOURCE="
@@ -146,6 +167,16 @@ for /f "tokens=5" %%P in ('netstat -ano ^| findstr /r /c:"LISTENING" ^| findstr 
 if defined OLD_PID (
   echo.
   echo  A previous Pi Agent WebUI is still listening on port !PORT! ^(PID !OLD_PID!^).
+  rem When the bridge starts this for another instance it hands us a closed
+  rem stdin, so "choice" can only ever answer 255 and "pause" can only ever
+  rem hang or return at once: the window closed and no instance came up, with
+  rem nothing in the log saying why. Nobody is there to answer, so say so and
+  rem stop instead of pretending to have asked.
+  if "!PI_WEBUI_NONINTERACTIVE!"=="1" (
+    echo  Started by another instance: not asking, and not stopping it.
+    echo  Free port !PORT! or pick a different instance, then start again.
+    exit /b 1
+  )
   choice /c yn /n /m "Stop it and start a fresh one? [y/n]: "
   rem Only an explicit "y" stops it: choice returns 255 when there is no input
   rem (a script launching this with a redirected stdin, say), which must not be

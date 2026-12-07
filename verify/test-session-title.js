@@ -137,11 +137,31 @@ const getJson = (port, p) => new Promise((res, rej) => {
   console.log(`  switched: ${JSON.stringify(switched.title)}`);
 
   // A real + New click. The mock agent is idle, so this is not queued.
+  const previousName = switched.name;
   await evalJs("document.getElementById('btn-new-session').click(); true");
-  await waitFor("document.getElementById('session-name').value === 'New session' ? 1 : 0", 15000, 'the real + New never made a new session');
+  await waitFor("document.getElementById('session-name').value === '' ? 1 : 0", 15000, '#288: the real + New kept the previous title instead of clearing it');
   const fresh = await state();
+  if (fresh.name) fail('#288: the new session kept the previous title: ' + JSON.stringify(fresh));
+  if (fresh.title.includes(previousName)) fail('#288: the tab title still names the previous session: ' + JSON.stringify(fresh));
   if (!/new session/i.test(fresh.title)) fail('the tab title did not follow the real + New: ' + JSON.stringify(fresh));
   console.log(`  new session: ${JSON.stringify(fresh.title)}`);
+  // Let the new-session RPC/init finish before renaming, as a reader would.
+  await sleep(1200);
+
+  // Once the first message gives the session a derived title, that title fills
+  // the topbar and tab (the pending placeholder must clear).
+  const derived = JSON.parse(await evalJs(`(() => {
+    const cur = S.state.sessionFile;
+    if (!cur) return JSON.stringify({ missing: true });
+    const name = 'First prompt title';
+    renderSessions([{ path: cur, fileName: cur.split(/[\\\\/]/).pop(), name, mtime: Date.now(), size: 0 }]);
+    return JSON.stringify({ name: document.getElementById('session-name').value, title: document.title });
+  })()`));
+  if (derived.missing) fail('#288: the new session had no path to attach a first-prompt title to');
+  if (derived.name !== 'First prompt title' || !derived.title.includes('First prompt title')) {
+    fail('#288: the first derived title did not replace the pending placeholder: ' + JSON.stringify(derived));
+  }
+  console.log(`  first prompt: ${JSON.stringify(derived.title)}`);
 
   // Rename through the real input/change handler.
   const NAME = 'verify title probe';

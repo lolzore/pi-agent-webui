@@ -178,7 +178,17 @@ const getJson = (p) => new Promise((res, rej) => {
     await new Promise((r) => setTimeout(r, 300));
     res.afterClose = state();
     res.rpc = window.__rpc.slice();
+    /* The row is still there, and marked as waiting for the agent rather than
+     * silently gone. That is the point of the change: it used to be deleted on
+     * the spot, so the menu emptied while the command carried on running. */
+    const waitRow = document.querySelector('[data-close-terminal="t1"]');
+    res.stillListed = !!waitRow;
+    res.waitLabel = waitRow ? waitRow.textContent.trim() : null;
+    res.waitDisabled = waitRow ? waitRow.disabled === true : null;
     window.rpc = real;
+    /* Now the agent confirms, which is the only thing allowed to remove it. */
+    handleEvent({ type: 'tool_execution_end', toolName: 'bash', toolCallId: 't1' });
+    res.afterConfirm = state();
     handleEvent({ type: 'tool_execution_end', toolName: 'bash', toolCallId: 't2' });
     res.afterEnd = state();
     closeAllMenus();
@@ -203,11 +213,75 @@ const getJson = (p) => new Promise((res, rej) => {
   if (!/mono/i.test(out.style.expFont || '')) fail('terminal commands are not set in the mono face: ' + out.style.expFont);
   if (!out.ticked) fail('the elapsed did not tick while the menu was open');
   if (!out.rpc.includes('abort_bash')) fail('closing a terminal did not send abort_bash: ' + JSON.stringify(out.rpc));
-  if (out.afterClose.count !== '1') fail('closing one did not drop the count to 1: ' + JSON.stringify(out.afterClose));
+  /* Closing no longer removes the row. It used to delete it the moment
+   * abort_bash was sent, so the list went empty while the command was still
+   * running - an empty menu next to a tool card that was still going. The row
+   * now stays until the agent says the command stopped, so immediately after
+   * the click the count is unchanged and the row reads as waiting. */
+  if (out.afterClose.count !== '2') fail('closing one changed the count: the row must stay until the agent confirms it. ' + JSON.stringify(out.afterClose));
+  if (!out.stillListed) fail('a closed terminal vanished from the menu before the agent stopped it');
+  if (out.waitLabel !== '…') fail('a terminal waiting to be closed should read as waiting, got ' + JSON.stringify(out.waitLabel));
+  if (out.waitDisabled !== true) fail('the waiting row can be clicked again while the abort is in flight');
+  if (out.afterConfirm.count !== '1') fail('the agent confirming the command did not remove the row: ' + JSON.stringify(out.afterConfirm));
   if (!out.afterEnd.hidden || out.afterEnd.count !== '0') fail('the button did not hide after the last end: ' + JSON.stringify(out.afterEnd));
   if (problems.length) fail('the page reported errors:\n' + problems.join('\n'));
 
+  /* --- The leak: rows that outlive the thing that could have removed them ---
+   *
+   * A row leaves the map only when something reports the command ending, and the
+   * only things that do are the agent. When the agent dies it reports nothing, so
+   * every row it owned would sit in the map for the rest of the page's life,
+   * counted as running, with a stop button that provably cannot clear it. */
+  const leak = JSON.parse(await evalJs(`(async () => JSON.stringify(await (async () => {
+    const res = {};
+    const state = () => ({ hidden: $('btn-terminals').classList.contains('hidden'), count: $('terminals-count').textContent });
+
+    /* 1. the agent goes away while two commands are running.
+     *
+     * Driven through onAgentExit rather than by calling the cleanup directly:
+     * the bug is not that the cleanup is missing, it is that nothing ever called
+     * it. Calling it here by hand would pass no matter where the wiring went. */
+    noteTerminalStart({ id: 'g1', command: 'sleep 100' });
+    noteTerminalStart({ id: 'g2', command: 'sleep 100' });
+    res.beforeGone = state();
+    onAgentExit({ code: 1 });
+    res.afterGone = state();
+    res.leftInMap = [...terminals.keys()];
+
+    /* 2. the escape hatch. A row the agent refused to stop and then said nothing
+     *    about is marked stale when the grace period expires; the next click has
+     *    to forget it rather than ask again. Forcing the flag here is the same
+     *    state the timer leaves, minus waiting five seconds for it. */
+    noteTerminalStart({ id: 'g3', command: 'sleep 100' });
+    const row = terminals.get('g3');
+    row.closing = false;
+    row.stale = true;
+    window.__rpc = window.__rpc || [];
+    const before = window.__rpc.length;
+    openTerminalsMenu(true);
+    const btn = document.querySelector('[data-close-terminal="g3"]');
+    res.staleLabel = btn ? btn.textContent.trim() : null;
+    if (btn) btn.click();
+    await new Promise((r) => setTimeout(r, 300));
+    res.afterForget = state();
+    res.forgetSentAbort = window.__rpc.length > before;
+    res.stillInMap = terminals.has('g3');
+    closeAllMenus();
+    return res;
+  })()))()`));
+
+  if (leak.beforeGone.count !== '2') fail('the two seeded terminals did not register before the agent exit: ' + JSON.stringify(leak.beforeGone));
+  if (leak.afterGone.hidden !== true || leak.afterGone.count !== '0') {
+    fail('terminals outlived the agent that owned them: ' + JSON.stringify(leak.afterGone));
+  }
+  if (leak.leftInMap.length !== 0) fail('rows were left in the map after the agent exit: ' + JSON.stringify(leak.leftInMap));
+  if (leak.staleLabel !== 'forget') fail('a stale row still offers stop, so the row cannot be cleared: ' + JSON.stringify(leak.staleLabel));
+  if (leak.stillInMap) fail('a forgotten row is still counted as running: ' + JSON.stringify(leak.afterForget));
+  if (leak.forgetSentAbort) fail('forgetting a row asked the agent to abort again - it is already gone');
+  if (leak.afterForget.count !== '0') fail('forgetting the last row did not clear the count: ' + JSON.stringify(leak.afterForget));
+
   console.log(`  terminals: 2 running -> ${JSON.stringify(out.two)}, rows ${out.rows.length}, close sent ${JSON.stringify(out.rpc)}, after end ${JSON.stringify(out.afterEnd)}`);
+  console.log('  leak: after agent exit ' + JSON.stringify(leak.afterGone) + ', stale row reads ' + JSON.stringify(leak.staleLabel) + ', after forget ' + JSON.stringify(leak.afterForget));
   console.log('  PASS #124 the terminals button counts the running bash tools and can close them');
   cleanupBrowser();
   cleanup();

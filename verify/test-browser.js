@@ -2,7 +2,7 @@
 // user would see as broken — a console error, a failed script, a page error, or
 // a session list that stayed empty.
 //
-// This is the only layer that can catch a mistake in web/app.js. A syntax check
+// This is the only layer that can catch a mistake in web/src/app.ts. A syntax check
 // passes on code that throws on the first line it executes, and the regression
 // that started this was invisible to both `node --check` and the HTTP checks:
 // the page loaded, the session list came back fine, and the transcript still

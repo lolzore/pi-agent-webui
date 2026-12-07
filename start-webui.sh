@@ -94,9 +94,17 @@ PORT="${PORT:-3080}"
 
 # ── dependencies ───────────────────────────────────────────────────────────
 command -v node >/dev/null 2>&1 || die "node is not installed (Node 18+ is needed to run the bridge)."
+if [ ! -d "$ROOT/node_modules" ]; then
+  say "Installing build dependencies…"
+  (cd "$ROOT" && npm install --no-fund --no-audit) || die "could not install the build dependencies"
+fi
 if [ ! -d "$BRIDGE_DIR/node_modules" ]; then
   say "Installing bridge dependencies…"
   (cd "$BRIDGE_DIR" && npm install --no-fund --no-audit)
+fi
+if [ "${PI_WEBUI_SKIP_BUILD:-}" != "1" ]; then
+  say "Building the WebUI…"
+  (cd "$ROOT" && npm run build:web && npm run build:bridge) || die "the TypeScript/Vite build failed"
 fi
 
 # ── which pi? ──────────────────────────────────────────────────────────────

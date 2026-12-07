@@ -12,7 +12,14 @@
     "dist:linux": "electron-builder --linux --publish never",
     "dist:win": "electron-builder --win portable --publish never",
     "dist": "electron-builder -lw --publish never",
-    "dist:win:nsis": "electron-builder --win nsis --publish never"
+    "dist:win:nsis": "electron-builder --win nsis --publish never",
+    "build:app": "npm --prefix .. run build:web && npm --prefix .. run build:bridge && npm --prefix .. run build:electron",
+    "pretest": "npm run build:app",
+    "prestart": "npm run build:app",
+    "predist": "npm run build:app",
+    "predist:linux": "npm run build:app",
+    "predist:win": "npm run build:app",
+    "predist:win:nsis": "npm run build:app"
   },
   "devDependencies": {
     "electron": "^44.9.0",
@@ -37,11 +44,18 @@
     "extraResources": [
       {
         "from": "../bridge",
-        "to": "app-bridge/bridge"
+        "to": "app-bridge/bridge",
+        "filter": [
+          "*.js",
+          "!mock_agent.js",
+          "routes/*.js",
+          "package.json",
+          "package-lock.json"
+        ]
       },
       {
-        "from": "../web",
-        "to": "app-bridge/web"
+        "from": "../web/dist",
+        "to": "app-bridge/web/dist"
       }
     ],
     "linux": {
