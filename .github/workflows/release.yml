@@ -66,6 +66,15 @@ jobs:
           rm -rf pi-electron/dist
           npm --prefix pi-electron run dist
 
+      # The SEA bundle below bundles bridge/server.ts, and the one package that
+      # bundle imports from npm is ws - declared by bridge/package.json, which
+      # the root package.json does not carry. Installing the root alone leaves
+      # esbuild unable to resolve the import and the step dies on
+      # `Could not resolve "ws"`. The Dockerfile has always done this install for
+      # the same reason.
+      - name: Install the bridge's runtime dependencies
+        run: npm --prefix bridge ci --no-audit --no-fund
+
       # Bridge-only executables for people who want the WebUI without the
       # Electron window. Each archive carries its own web/dist folder.
       - name: Build standalone WebUI binaries
