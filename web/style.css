@@ -1190,6 +1190,22 @@ html, body { overscroll-behavior: none; }
   margin: 6px 0; padding: 2px 12px; border-left: 3px solid var(--accent-dim);
   color: var(--text-dim);
 }
+/* The composer's markdown preview (issue #4). It sits under the box and is
+   deliberately quiet about it: dimmer than message text, and scrollable in its
+   own right so a long draft cannot keep resizing the dock under the reader's
+   hands. The box above stays the only thing that is ever edited. */
+#composer-preview {
+  margin: 6px 0 0; padding: 7px 11px;
+  max-height: 30vh; overflow-y: auto;
+  border: 1px dashed var(--border); border-radius: 8px;
+  background: color-mix(in srgb, var(--bg-elev) calc(var(--ui-alpha) * 100%), transparent);
+  color: var(--text-dim);
+  font-family: var(--chat-font); font-size: var(--chat-size); line-height: 1.45;
+}
+#composer-preview.hidden { display: none; }
+#composer-preview > :first-child { margin-top: 0; }
+#composer-preview > :last-child { margin-bottom: 0; }
+#composer-preview pre { max-height: 160px; }
 /* a picture the bridge named but that has since moved: a compaction rewrote the
    session and the line the reference pointed at is no longer that image */
 .msg img.msg-img.img-missing {

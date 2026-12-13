@@ -54,6 +54,7 @@ const DEFAULT_SETTINGS: Record<string, any> = {
   avatarCrop: null,       // {x, y, z} — manual crop of the profile image
   bgCrop: null,           // {x, y, z} — manual crop of the background
   typeAnywhere: false,    // start typing in the composer without clicking it
+  composerPreview: false, // show a markdown preview of the composer's text under the box (issue #4)
   // When the agent finishes a turn (all off until switched on in Settings)
   doneSound: false,       // short two-note chime
   doneSoundUrl: '',       // your own sound instead of the chime: an /api/bg-file path, a URL, or a data URL

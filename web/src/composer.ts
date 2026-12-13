@@ -6,8 +6,9 @@
  */
 import { setForkInFlight, setForkSessionKey } from '@/app';
 import { input } from '@/dom';
-import { S, applyState, chat, ensureForkTree, ensureForkable, makeMsgShell, messageBlock, pinSoon, refreshStats, resetCtxHighWater, restoreReading, rpc, scrollBottom, setCtxRing, transcriptHost } from '@/app';
+import { S, applyState, chat, ensureForkTree, ensureForkable, makeMsgShell, measureJumpTopDock, messageBlock, pinSoon, refreshStats, resetCtxHighWater, restoreReading, rpc, scrollBottom, setCtxRing, transcriptHost } from '@/app';
 import { clearAttachments, renderAttachments } from '@/attachments';
+import { hideComposerPreview, refreshComposerPreview, setComposerPreviewChangeHandler } from '@/composer-preview';
 import { startRunClock } from '@/clock';
 import { renderQueue } from '@/goals';
 import { ctxLabel } from '@/markdown';
@@ -42,7 +43,10 @@ export function saveDraftSoon() {
   if (draftSaveTimer) clearTimeout(draftSaveTimer);
   draftSaveTimer = setTimeout(() => { draftSaveTimer = null; saveDraft(); }, 400);
 }
-input.addEventListener('input', () => { autoSize(); updateSlashMenu(); saveDraftSoon(); });
+input.addEventListener('input', () => { autoSize(); updateSlashMenu(); saveDraftSoon(); refreshComposerPreview(); });
+/* The preview lives inside the sticky dock, so showing or hiding it resizes the
+ * dock - and the dock's height is what #btn-jump-top is kept clear of. */
+setComposerPreviewChangeHandler(() => measureJumpTopDock());
 // The composer is sized to its content, so it has to be re-measured when the
 // layout width changes (font size setting, window resize, phone rotation).
 export let resizeReadingTimer: any = null;
@@ -468,7 +472,7 @@ export function loadDraft() {
     if (!raw) return;
     const d = JSON.parse(raw);
     if (!d || (!d.text && !(d.attachments || []).length)) return;
-    if (typeof input !== 'undefined' && d.text) { input.value = d.text; autoSize(); }
+    if (typeof input !== 'undefined' && d.text) { input.value = d.text; autoSize(); refreshComposerPreview(); }
     if ((d.attachments || []).length) { S.attachments = d.attachments; renderAttachments(); }
     toast('Restored what you had typed');
   } catch { /* nothing to restore */ }
@@ -482,6 +486,7 @@ export function resetComposer() {
   clearDraft();
   input.value = '';
   autoSize();
+  hideComposerPreview();
   clearAttachments();
   closeSlashMenu();
   updateEditBanner();
@@ -496,6 +501,7 @@ export function restoreComposer(text?: any, attachments?: any) {
   if (text) input.value = text;
   if (attachments && attachments.length) { S.attachments = attachments.slice(); renderAttachments(); }
   autoSize();
+  refreshComposerPreview();
   syncComposerText();
   saveDraft();
 }
@@ -550,6 +556,7 @@ export async function stopAgent() : Promise<any> {
     if (restored.length) {
       input.value = restored.join('\n---\n') + (input.value ? '\n' + input.value : '');
       autoSize();
+      refreshComposerPreview();
     }
     toast(restored.length
       ? `Aborted - ${restored.length} unsent message${restored.length > 1 ? 's' : ''} back in the box${cleared ? '' : ' (this pi version cannot clear its queue, so it may still run them)'}`
@@ -582,6 +589,7 @@ export async function startEdit(msg?: any, forkIdx?: any) : Promise<any> {
   S.editMode = { entryId: f.entryId, originalText: text };
   input.value = text;
   autoSize();
+  refreshComposerPreview();
   updateEditBanner();
   input.focus();
 }
@@ -600,6 +608,7 @@ $('btn-cancel-edit').onclick = () => {
   S.editMode = null;
   input.value = '';
   autoSize();
+  hideComposerPreview();
   updateEditBanner();
 };
 
