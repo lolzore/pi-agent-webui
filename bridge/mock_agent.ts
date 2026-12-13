@@ -144,7 +144,20 @@ if (process.env.PI_MOCK_START_LOG) {
   try { fs.appendFileSync(process.env.PI_MOCK_START_LOG, String(process.pid) + '\n'); } catch { /* best effort */ }
 }
 
+/* A test hook for #17: `mock_wedge` makes this child stop answering anything,
+ * which is what a wedged pi looks like from the bridge - alive, holding the pipe
+ * open, and silent. The bridge forwards client commands straight through, so a
+ * check can ask for it over the same socket the page uses rather than having to
+ * arrange a genuinely unresponsive agent. */
+let wedged = false;
+
 function handle(msg?: any) {
+  if (msg && msg.type === 'mock_wedge') {
+    wedged = true;
+    respond(msg.id, msg.type, true);
+    return;
+  }
+  if (wedged) return;   // no response, no event - but the process is still alive
   noteRpc(msg && msg.type);
   const id = msg.id;
   switch (msg.type) {

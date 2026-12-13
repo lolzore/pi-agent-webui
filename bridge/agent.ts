@@ -138,9 +138,16 @@ function failBridgePending(reason?: any) {
 function failPendingOwners(reason?: any) {
   for (const [id, owner] of pendingOwner) {
     pendingOwner.delete(id);
+    /* The failure has to come back under the id the *client* sent, the same way a
+     * real answer does. This used to send the bridge's own wire id, which the page
+     * has never seen: its pending map is keyed by the client's id, so nothing
+     * matched and the caller sat out its whole timeout rather than being told.
+     * That is most of what "the controls do nothing until I reload" felt like from
+     * the inside - the failure arrived, under an id nobody was listening for. */
+    const clientId = owner.clientId !== undefined && owner.clientId !== id ? owner.clientId : id;
     wsSend(owner.ws, {
       bridge: 'rpc',
-      payload: { type: 'response', id, command: owner.type, success: false, error: reason },
+      payload: { type: 'response', id: clientId, command: owner.type, success: false, error: reason },
     });
   }
 }
@@ -380,6 +387,85 @@ function setAgentMode(mode?: any, sessionPath?: any) {
   return { ok: true, mode: next, sessionPath: pendingStartPath };
 }
 
+/* ── Is the agent still answering? ─────────────────────────────────────────
+ *
+ * The page's heartbeat asks the *bridge* over HTTP, which is the right question
+ * for a dropped socket and deliberately not this one: a bridge whose agent has
+ * stopped answering is still perfectly healthy, so nothing on the page ever
+ * noticed. Every RPC then queued behind a pi that was not replying - model,
+ * thinking level and instance switching all went dead together, because they all
+ * go through this one pipe - and nothing recovered, because a socket that is
+ * alive but silent never closes, and it is closing that starts the page's
+ * reconnect. A reload was the only way out.
+ *
+ * So the bridge asks the agent itself, with get_state - the same call it already
+ * uses to record where a prompt landed.
+ *
+ * Only while the agent is idle. pi answers one request at a time, so a probe sent
+ * during a long turn would queue behind that turn and look exactly like a wedge.
+ * The page's own liveness check had to unlearn that once already (see the
+ * heartbeat note in web/src/app.ts), and repeating it here would have the bridge
+ * restart healthy agents out from under a reader.
+ *
+ * Two misses in a row before acting, so one slow answer is not a verdict.
+ *
+ * The three timings are overridable because the only way to exercise this is to
+ * wait for an agent to go silent, and at production timings that is a couple of
+ * minutes per run. The defaults are what ships. */
+const probeMs = (name: string, dflt: number): number => {
+  const n = Number(process.env[name]);
+  return Number.isFinite(n) && n > 0 ? n : dflt;
+};
+const MAX_INCOMPLETE_LINE = 8 * 1024 * 1024;
+const AGENT_PROBE_EVERY_MS = probeMs('PI_AGENT_PROBE_EVERY_MS', 30000);
+const AGENT_PROBE_TIMEOUT_MS = probeMs('PI_AGENT_PROBE_TIMEOUT_MS', 20000);
+const AGENT_PROBE_MISSES = Math.max(1, Math.floor(probeMs('PI_AGENT_PROBE_MISSES', 2)));
+let probeTimer: any = null;
+let probeMisses = 0;
+
+function agentIsIdle(): boolean {
+  return !!agent && !!agent.stdin && !!agent.stdin.writable
+    && !agentStatus.busy && !agentStatus.compacting && !agentStatus.resuming;
+}
+
+function declareAgentWedged(reason: string): void {
+  probeMisses = 0;
+  /* Everything queued behind it is answered with a reason the page can show, instead
+   * of being left to time out one at a time - that is the part that made the
+   * controls look merely slow rather than broken. */
+  failPendingOwners(reason);
+  failBridgePending(reason);
+  broadcast({ bridge: 'agent_wedged', reason });
+  const old = agent;
+  agent = null;
+  if (old) killTree(old);
+  setTimeout(() => startAgent(), 150);
+}
+
+function scheduleAgentProbe(): void {
+  if (probeTimer) clearTimeout(probeTimer);
+  probeTimer = setTimeout(runAgentProbe, AGENT_PROBE_EVERY_MS);
+}
+
+async function runAgentProbe(): Promise<void> {
+  probeTimer = null;
+  try {
+    if (agentIsIdle()) {
+      // bridgeRpc rejects on its own timeout, so a silence here is a miss.
+      await bridgeRpc({ type: 'get_state' }, AGENT_PROBE_TIMEOUT_MS);
+      probeMisses = 0;
+    }
+  } catch {
+    probeMisses++;
+    if (probeMisses >= AGENT_PROBE_MISSES) {
+      declareAgentWedged('the agent stopped responding');
+      scheduleAgentProbe();
+      return;
+    }
+  }
+  scheduleAgentProbe();
+}
+
 function startAgent() {
   if (agent) return agent;
   // A new child makes any resume belonging to the previous one moot; clearing
@@ -530,6 +616,17 @@ function startAgent() {
     // session nobody is in any more - that is how a client ended up looking at a
     // fresh, empty session while the real one sat right there.
     if (child !== agent) return;
+    /* A line with no newline in it is held until one arrives, and that hold was
+     * unbounded. A child that wedged mid-line left its partial line in `buf` for
+     * the life of the process, and a stream that never completed grew it without
+     * limit - so the one failure mode that could exhaust the bridge was also the
+     * one that left nothing to diagnose. A partial JSON line cannot be parsed
+     * anyway, so past the cap it is dropped, and said out loud rather than
+     * discarded in silence. */
+    if (buf.length > MAX_INCOMPLETE_LINE) {
+      broadcast({ bridge: 'agent_raw', line: `[bridge dropped ${buf.length} bytes of an incomplete line from the agent]` });
+      buf = '';
+    }
     // Protocol requires splitting on \n only (not U+2028/U+2029 like readline).
     buf += d.toString('utf8');
     let nl: any;
@@ -1071,6 +1168,9 @@ process.on('exit', () => {
   }
   try { stopWhisper(); } catch { /* ignore */ }
 });
+
+/* One chain for the life of the process; it reschedules itself. */
+scheduleAgentProbe();
 
   return { agentStatus, setAgentMode, broadcast };
 };
