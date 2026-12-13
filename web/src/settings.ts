@@ -118,6 +118,8 @@ export function openSettings() {
   $('set-bg-volume-val').textContent = `${SET.bgVolume == null ? 50 : Number(SET.bgVolume)}%`;
   $('set-bg-audio').checked = !!SET.bgAudio;
   if ($('set-appearance-mode')) $('set-appearance-mode').value = SET.appearanceMode || 'dark';
+  if ($('set-notice-session')) $('set-notice-session').checked = !!SET.noticeSessionSwitch;
+  if ($('set-notice-instance')) $('set-notice-instance').checked = !!SET.noticeInstanceSwitch;
   $('set-gamer').checked = !!SET.gamerMode;
   if ($('set-gamer-speed')) {
     $('set-gamer-speed').value = String(Number(SET.gamerSpeed) || 16);
@@ -400,6 +402,15 @@ if ($('set-appearance-mode')) {
     applyAppearanceMode();
     saveSettings();
   };
+}
+
+/* Routine notices (issue #6). Each takes effect on the next notice; nothing here
+ * has to re-render anything, because these are toasts and not part of the page. */
+if ($('set-notice-session')) {
+  $('set-notice-session').onchange = (e?: any) => { SET.noticeSessionSwitch = e.target.checked; saveSettings(); };
+}
+if ($('set-notice-instance')) {
+  $('set-notice-instance').onchange = (e?: any) => { SET.noticeInstanceSwitch = e.target.checked; saveSettings(); };
 }
 $('btn-bg-crop').onclick = () => openCropper('bg');
 

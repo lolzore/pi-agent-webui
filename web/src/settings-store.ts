@@ -86,7 +86,25 @@ const DEFAULT_SETTINGS: Record<string, any> = {
   // created before this existed renders as; 'system' follows the OS and re-applies
   // without a reload.
   appearanceMode: 'dark', // 'dark' | 'light' | 'system'
+  /* Routine notices (issue #6). These fire on things that are not news, and on a
+   * busy window they bury the messages that matter. Off by default. One key per
+   * notice rather than a single switch for all of them, following the shape pi
+   * landed in 1.6.1 (notices.cacheMisses and friends) so the two stay consistent. */
+  noticeSessionSwitch: false,  // "Switching to …" when a session is opened
+  noticeInstanceSwitch: false, // "… added — switching" when an instance is picked
 };
+
+/* Is this routine notice switched on?
+ *
+ * Only the keys listed in DEFAULT_SETTINGS reach here, and only an explicit true
+ * turns one on - an old settings file with no value gets the default of off.
+ *
+ * Errors are deliberately not part of this. A notice that says something failed
+ * is never suppressible: a silent failure reads as a hang, which is worse than a
+ * noisy transcript, and it is the case a streamer most needs to see. */
+export function noticeOn(key: string): boolean {
+  return SET[key] === true;
+}
 export let SET: Record<string, any> = { ...DEFAULT_SETTINGS };
 try {
   const cached = JSON.parse(localStorage.getItem('piwebui-settings') || '{}');

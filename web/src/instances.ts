@@ -11,6 +11,7 @@ import { askDialog } from '@/menus';
 import { closeMenu, openMenu, openMenuEl } from '@/model-menu';
 import { syncSessionHighlight } from '@/sessions';
 import { SET, saveSettings } from '@/settings-state';
+import { noticeOn } from '@/settings-store';
 import { applySettings } from '@/settings-ui';
 import { updateStreamUi, updateViewBanner } from '@/stream';
 import { updateSubagentsBtn } from '@/subagents';
@@ -128,7 +129,7 @@ export async function addFoundInstance(found?: any) : Promise<any> {
     // its settings copy before switching into it.
     await saveSettings();
   }
-  toast(`${inst.name} added — switching`);
+  if (noticeOn('noticeInstanceSwitch')) toast(`${inst.name} added — switching`);
   enterRemoteMode(inst);
 }
 

@@ -11,6 +11,7 @@ import { askDialog, openSessionMenu } from '@/menus';
 import { openMenu } from '@/model-menu';
 import { applyDefaultModel } from '@/models';
 import { SET, saveSessionUi, saveSettings } from '@/settings-state';
+import { noticeOn } from '@/settings-store';
 import { updateStreamUi, updateViewBanner } from '@/stream';
 import { ensureTick, updateSubagentsBtn } from '@/subagents';
 import { toast } from '@/toasts';
@@ -979,7 +980,7 @@ export async function switchToSessionReal(sessionPath?: any) : Promise<any> {
      * is left to the thing that shows it - the highlight you can see and the
      * conversation that is now on screen. Nothing claims the agent has moved; if
      * it refuses, the error is reported and the view is put back. */
-    toast(`Switching to “${(String(sessionPath).split(/[\\/]/).pop() || '').replace(/\.jsonl$/, '').slice(0, 48)}”`);
+    if (noticeOn('noticeSessionSwitch')) toast(`Switching to “${(String(sessionPath).split(/[\\/]/).pop() || '').replace(/\.jsonl$/, '').slice(0, 48)}”`);
     try {
       await requestAgentSwitch(sessionPath);
     } catch (err: any) {
