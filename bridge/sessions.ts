@@ -19,9 +19,10 @@ export default function sessionScanners(deps?: any) {
     path,
     readSessionEdges,
     safeSessionPath,
+    scanState,
+    sessionNameFor,
     spawn,
     titleFromHead,
-    scanState,
   } = deps;
 
 
@@ -481,18 +482,26 @@ async function scanLocalSessions() : Promise<any> {
     // The header records where a fork came from, which is what the sidebar
     // uses to show "this one branched off that one".
     try { parent = JSON.parse(e.head.split('\n')[0]).parentSession || null; } catch { /* old or odd file */ }
-    let title = '';
-    try { title = titleFromHead(e.head); } catch { /* unreadable */ }
     // prefer an explicit rename (tail) over the derived first-message title.
     // A tail read usually starts mid-line, so the partial first line is dropped -
     // and when there is no newline in the window there is nothing to drop.
     const tailForName = e.tailTruncated ? e.tail.slice(e.tail.indexOf('\n') + 1) : e.tail;
     let explicit: any = null;
     try { explicit = nameFromText(tailForName); } catch { /* odd file */ }
+    /* The tail is the cheap place to look and for a session renamed recently it
+     * is usually enough. When it comes up empty the head is read all the way
+     * through instead of stopping at the first user message, because a rename is
+     * appended wherever it happens and one can sit after that first message
+     * inside this same window. */
+    let title = '';
+    try { title = titleFromHead(e.head, !explicit); } catch { /* unreadable */ }
+    /* Last resort: a rename the agent reported that has since fallen out of both
+     * windows, which is the whole reason this record exists (issue #18). */
+    const recorded = sessionNameFor ? sessionNameFor(file) : null;
     sessions.push({
       path: file,
       fileName: name,
-      name: explicit || title || name.replace(/\.jsonl$/, ''),
+      name: explicit || recorded || title || name.replace(/\.jsonl$/, ''),
       mtime: e.mtimeMs,
       size: e.size,
       parent,
@@ -634,18 +643,24 @@ async function scanDockerSessions(container?: any, dir?: any) : Promise<any> {
     ...newest.map((f?: any) => f.path)], 60000);
   const titleByFile: Record<string, any> = {};
   const explicitByFile: Record<string, any> = {};
+  const headByFile: Record<string, any> = {};
   for (const chunk of heads.split(TITLE_MARKER)) {
     const nl = chunk.indexOf('\n');
     if (nl < 0) continue;
     const marker = chunk.slice(0, nl).trim();
     const body = chunk.slice(nl + 1);
     if (marker.startsWith('TAIL ')) explicitByFile[marker.slice(5).trim()] = nameFromText(body);
-    else if (marker) titleByFile[marker] = titleFromHead(body);
+    else if (marker) headByFile[marker] = body;
+  }
+  /* Titles last, so the heads of the files whose tail came up empty can be read
+   * all the way through rather than stopping at the first user message. */
+  for (const f of Object.keys(headByFile)) {
+    titleByFile[f] = titleFromHead(headByFile[f], !explicitByFile[f]);
   }
   return newest.map((f?: any) => ({
     path: f.path,
     fileName: f.fileName,
-    name: explicitByFile[f.path] || titleByFile[f.path] || f.fileName.replace(/\.jsonl$/, ''),
+    name: explicitByFile[f.path] || (sessionNameFor ? sessionNameFor(f.path) : null) || titleByFile[f.path] || f.fileName.replace(/\.jsonl$/, ''),
     mtime: f.mtime,
     size: f.size,
   }));

@@ -130,20 +130,20 @@ if [ "$CHANGED_ONLY" = 1 ]; then
   for f in $CHANGED_FILES; do
     case "$f" in
       verify/test-*.js) add_targets "$(basename "$f")" ;;
-      bridge/server.ts|bridge/server.js) add_targets "test-stale-session-cwd.js test-plain-chat.js test-statistics.js test-endpoints-container.js test-endpoints.js test-settings-broadcast.js test-tts-key.js test-bridge-hardening.js" ;;
+      bridge/server.ts|bridge/server.js) add_targets "test-stale-session-cwd.js test-plain-chat.js test-statistics.js test-endpoints-container.js test-endpoints.js test-settings-broadcast.js test-tts-key.js test-bridge-hardening.js test-session-rename.js" ;;
       bridge/session-modes.ts|bridge/session-modes.js) add_targets "test-plain-chat.js test-endpoints.js" ;;
       bridge/plain-models.ts|bridge/plain-models.js) add_targets "test-plain-models.js test-plain-chat.js" ;;
       bridge/goals.ts|bridge/goals.js) add_targets "test-goals.js test-goal-controls.js test-goals-session-cwd.js test-endpoints-container.js" ;;
-      bridge/agent.ts|bridge/agent.js) add_targets "test-agent-env.js test-stale-session-cwd.js test-plain-models.js test-goals.js test-goal-controls.js test-ui-issues.js test-resume-at-start.js test-plain-chat.js test-endpoints-container.js test-rpc-ids.js test-bash-stream.js test-settings-broadcast.js test-ext-dialog-ids.js test-ext-dialog-wedge.js test-ext-dialog-page.js test-agent-wedge.js" ;;
+      bridge/agent.ts|bridge/agent.js) add_targets "test-agent-env.js test-stale-session-cwd.js test-plain-models.js test-goals.js test-goal-controls.js test-ui-issues.js test-resume-at-start.js test-plain-chat.js test-endpoints-container.js test-rpc-ids.js test-bash-stream.js test-settings-broadcast.js test-ext-dialog-ids.js test-ext-dialog-wedge.js test-ext-dialog-page.js test-agent-wedge.js test-session-rename.js" ;;
       bridge/compaction-thinking.ts|bridge/compaction-thinking.js) add_targets "test-compaction-thinking-extension.js test-compaction-extension-loaded.js" ;;
       bridge/routes/pi.ts|bridge/routes/pi.js) add_targets "test-goals.js test-goal-controls.js test-goals-session-cwd.js test-pi-config.js test-searxng.js test-providers-tab.js test-provider-add.js test-mcp-config.js test-endpoints-container.js" ;;
-      bridge/routes/sessions.ts|bridge/routes/sessions.js) add_targets "test-resume-at-start.js test-ui-issues.js test-pending-row-session.js test-endpoints.js test-endpoints-container.js test-docker-mode.js test-plain-chat.js test-session-scan-cache.js" ;;
+      bridge/routes/sessions.ts|bridge/routes/sessions.js) add_targets "test-resume-at-start.js test-ui-issues.js test-pending-row-session.js test-endpoints.js test-endpoints-container.js test-docker-mode.js test-plain-chat.js test-session-scan-cache.js test-session-rename.js" ;;
       bridge/routes/websearch.ts|bridge/routes/websearch.js) add_targets "test-websearch-setup.js test-camoufox-install.js test-searxng-native.js test-searxng.js" ;;
       bridge/routes/statistics.ts|bridge/routes/statistics.js) add_targets "test-statistics.js" ;;
       bridge/routes/pets.ts|bridge/routes/pets.js) add_targets "test-pet-library.js test-pet.js" ;;
       bridge/routes/system.ts|bridge/routes/system.js) add_targets "test-system-fonts.js" ;;
       bridge/routes/*.ts|bridge/routes/*.js) add_targets "test-endpoints.js test-endpoints-container.js test-bridge-hardening.js" ;;
-      bridge/sessions.ts|bridge/sessions.js) add_targets "test-session-lines.js test-sidebar-anchor.js test-pending-row-session.js test-statistics.js test-scan-error.js test-scan-missing.js test-session-scan-cache.js" ;;
+      bridge/sessions.ts|bridge/sessions.js) add_targets "test-session-lines.js test-sidebar-anchor.js test-pending-row-session.js test-statistics.js test-scan-error.js test-scan-missing.js test-session-scan-cache.js test-session-rename.js" ;;
       bridge/llama.ts|bridge/llama.js) add_targets "test-providers-tab.js test-provider-add.js test-llama-probe.js" ;;
       bridge/*.ts|bridge/*.js) add_targets "test-endpoints.js test-endpoints-container.js" ;;
       web/src/extension-ui.ts) add_targets "test-goals.js test-ui-issues.js test-extension-errors.js test-ext-dialog-page.js" ;;
@@ -487,6 +487,13 @@ if [ -n "$SPATH" ]; then
       node "$V/test-bridge-hardening.js"
   run "session scan cache: warm scan reads 0 bytes" \
       node "$V/test-session-scan-cache.js"
+
+  # A rename pi reports is appended to the session file wherever it happens, and
+  # the sidebar reads names back out of a 64 KB window at either end of that file.
+  # This is the rename -> restart -> sidebar path, end to end against a scratch
+  # bridge (#18).
+  run "session rename: a renamed session keeps its name across a restart" \
+      node "$V/test-session-rename.js"
 
   # A recorded session whose working directory is gone must not be resumed on
   # every restart: pi exits code 1 for one, so the agent would never come up and

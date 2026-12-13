@@ -40,6 +40,7 @@ export default function agentSupervision(deps?: any) {
     loadLastSession,
     path,
     proxyWss,
+    rememberSessionName,
     saveLastSession,
     server,
     sessionProblem,
@@ -211,7 +212,16 @@ function noteAgentActivity(obj?: any) {
     case 'agent_start': agentStatus.busy = true; break;
     case 'agent_settled':
     case 'agent_end': agentStatus.busy = false; break;
-    case 'session_info_changed': if (obj.name) agentStatus.sessionName = obj.name; break;
+    /* pi reports a rename here, and this is the only moment the bridge hears
+     * about one. The entry pi appends to the session file for it can end up
+     * outside the windows the sidebar reads names back out of, so writing it down
+     * now is what keeps the name from being lost at the next restart (#18). */
+    case 'session_info_changed':
+      if (obj.name) {
+        agentStatus.sessionName = obj.name;
+        if (rememberSessionName) rememberSessionName(sf || agentStatus.sessionFile, obj.name);
+      }
+      break;
     case 'agent_exit': agentStatus.busy = false; break;
     // A compaction is long (it reads the whole conversation and asks a model to
     // summarise it), and the "compacting…" block only lived in the page that
