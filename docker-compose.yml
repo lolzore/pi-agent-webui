@@ -40,8 +40,8 @@ services:
       - PI_SESSION_DIR=/root/.pi/agent/sessions
       # PI_WEBUI_DEBUG_RPC=1 logs every RPC and session change to `docker logs`
       - PI_WEBUI_DEBUG_RPC=${PI_WEBUI_DEBUG_RPC:-}
-      # The image already defaults to no telemetry; this lets you opt back in.
-      - PI_TELEMETRY=${PI_TELEMETRY:-0}
+      # PI_TELEMETRY is not passed through: pi removed telemetry reporting and
+      # that variable in 1.7.0, and the image installs 1.10.0.
       - PI_SKIP_VERSION_CHECK=${PI_SKIP_VERSION_CHECK:-1}
     volumes:
       - ./workspace:/workspace

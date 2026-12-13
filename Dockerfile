@@ -37,7 +37,7 @@ RUN apt-get update \
 # than @latest: the RPC surface is what the bridge talks to, and a silent major
 # bump should not be able to break an image that used to build.
 ARG PI_PACKAGE=@earendil-works/pi-coding-agent
-ARG PI_VERSION=1.3.0
+ARG PI_VERSION=1.10.0
 RUN npm install -g "${PI_PACKAGE}@${PI_VERSION}"
 
 WORKDIR /app
@@ -47,10 +47,15 @@ COPY --from=build /app/web/dist /app/web/dist
 # Runtime dependency only (ws).
 RUN cd /app/bridge && npm ci --omit=dev --no-audit --no-fund
 
-# PI_TELEMETRY=0 / PI_SKIP_VERSION_CHECK=1: the agent must not report installs
-# to pi.dev or fetch its latest version. /statistics is local (it folds the
-# session files) and keeps working. `PI_TELEMETRY=1 docker compose up` opts
-# back in.
+# PI_SKIP_VERSION_CHECK=1: the agent must not fetch its latest version on every
+# start. /statistics is local (it folds the session files) and keeps working.
+#
+# PI_TELEMETRY used to be set here as well. pi removed telemetry reporting and
+# that variable in 1.7.0, so on the version this image installs it is dead - and
+# setting it in the image while bridge/agent.ts still forces it on the child it
+# spawns would have been cosmetic anyway. The bridge keeps forcing it because it
+# is the only thing holding the default off for anyone who runs the WebUI against
+# a pi older than 1.7.0, where the variable still means something.
 # Bind every interface inside the container: Docker forwards a published port to
 # the container's address, never to its loopback, so the default 127.0.0.1 left
 # `docker compose up` serving a UI that could not connect. The port mapping, not
@@ -59,7 +64,7 @@ ENV PI_WEBUI_HOST=0.0.0.0     PORT=3000 \
     WORKSPACE_DIR=/workspace \
     PI_SESSION_DIR=/root/.pi/agent/sessions \
     PI_COMMAND="pi --mode rpc" \
-    PI_TELEMETRY=0            PI_SKIP_VERSION_CHECK=1
+    PI_SKIP_VERSION_CHECK=1
 
 EXPOSE 3000
 WORKDIR /workspace

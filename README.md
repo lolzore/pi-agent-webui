@@ -28,7 +28,7 @@ One pi process serves every connected window. The bridge relays every RPC comman
 | | |
 |---|---|
 | **Node.js** | 20 or newer (pi's requirement). |
-| **pi** | `npm install -g @earendil-works/pi-coding-agent` (the original `@mariozechner/pi-coding-agent` package also works), or a container that already runs pi. |
+| **pi** | 1.10.0 or newer. `npm install -g @earendil-works/pi-coding-agent` (the original `@mariozechner/pi-coding-agent` package also works), or a container that already runs pi. The WebUI talks to pi's RPC mode, so anything from 1.4.0 up should work; [docs/pi-compat.md](docs/pi-compat.md) records what was checked at each jump. |
 | **Browser** | A current Chromium-based browser for voice input; any modern browser for the rest. |
 
 ## Quick start
@@ -108,7 +108,7 @@ docker compose up -d --build
 - The host port is `PI_WEBUI_PORT` (default `3080`); the container listens on `3000`.
 - `./workspace` is mounted at `/workspace` (agent working directory and uploads).
 - `pi_data:/root/.pi` keeps pi's config, auth and sessions.
-- The image pins `@earendil-works/pi-coding-agent` **1.3.0**. Override with `--build-arg PI_PACKAGE=... --build-arg PI_VERSION=...`.
+- The image pins `@earendil-works/pi-coding-agent` **1.10.0**. Override with `--build-arg PI_PACKAGE=... --build-arg PI_VERSION=...`.
 - The whisper cache lives at `/app/bridge/whisper`. Add `- ./whisper:/app/bridge/whisper` to the volumes if you use local speech recognition and want the download to survive a rebuild.
 
 To run a container without Compose, use the image built by `docker compose build` and map the port yourself.
