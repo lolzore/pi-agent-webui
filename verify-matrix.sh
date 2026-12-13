@@ -149,7 +149,8 @@ if [ "$CHANGED_ONLY" = 1 ]; then
       web/src/extension-ui.ts) add_targets "test-goals.js test-ui-issues.js test-extension-errors.js test-ext-dialog-page.js" ;;
       web/src/goals.ts) add_targets "test-goals.js test-goal-controls.js" ;;
       web/src/toasts.ts) add_targets "test-ui-issues.js test-stray-one.js" ;;
-      web/src/markdown.ts) add_targets "test-markdown-escape.js test-markdown-tables.js" ;;
+      web/src/markdown.ts) add_targets "test-markdown-escape.js test-markdown-tables.js test-composer-preview.js" ;;
+      web/src/composer-preview.ts) add_targets "test-composer-preview.js" ;;
       web/src/settings-pi.ts) add_targets "test-setup-pi-choice.js test-setup-packages.js test-websearch-setup.js" ;;
       web/src/agent-source.ts) add_targets "test-setup-pi-choice.js test-agent-source.js" ;;
       web/src/stream.ts) add_targets "test-stray-one.js test-ui-issues.js test-compaction.js test-compaction-noop.js test-tool-preview.js test-issues-284-292.js test-open-issues.js test-pending-dots.js" ;;
@@ -162,7 +163,7 @@ if [ "$CHANGED_ONLY" = 1 ]; then
       web/src/app.ts|web/index.html) add_targets "test-providers-tab.js test-provider-add.js test-compaction.js test-compaction-noop.js test-ui-issues.js test-goals.js test-resume-at-start.js test-settings-open.js test-build-assets.js test-menu-position.js test-slash-menu.js test-pi-config.js test-plain-chat.js test-statistics.js test-rpc-ids.js test-bash-stream.js test-settings-broadcast.js test-tts-key.js test-pet.js test-pet-frames.js test-reload-running-tool.js test-ctx-sessions.js test-issues-284-292.js" ;;
       web/src/statistics.ts) add_targets "test-statistics.js" ;;
       web/src/shorts.ts) add_targets "test-browser-pane.js test-endpoints.js" ;;
-      web/src/composer.ts|web/src/slash.ts) add_targets "test-statistics.js test-slash-menu.js test-bash-stream.js test-issues-284-292.js" ;;
+      web/src/composer.ts|web/src/slash.ts) add_targets "test-statistics.js test-slash-menu.js test-bash-stream.js test-issues-284-292.js test-composer-preview.js" ;;
       web/src/pet.ts) add_targets "test-pet.js test-pet-frames.js test-issues-284-292.js" ;;
       web/src/transcript.ts) add_targets "test-compaction-live.js test-media-observers.js test-compaction.js test-compaction-noop.js test-reload-running-tool.js test-issues-284-292.js test-live-row-duplicate-adopt.js test-duplicate-live-rows.js" ;;
       web/src/subagents.ts) add_targets "test-media-observers.js" ;;
@@ -676,6 +677,11 @@ if [ -n "$SPATH" ]; then
     # being able to detect the regression.
     run "composer: the dock does not shift while the transcript grows" \
         node "$V/test-composer-jitter.js" "http://127.0.0.1:$PORT" "$BROWSER"
+    # Issue #4: what you type was raw while everything the agent wrote was
+    # rendered. The preview is a pane, so this also checks the pane never reaches
+    # back into the box - the message sent has to be what was typed.
+    run "composer: markdown previews while typing and the payload is untouched" \
+        node "$V/test-composer-preview.js" "http://127.0.0.1:$PORT" "$BROWSER"
     # The scrollbar: Firefox needs `thin` (it is what removes the arrow buttons) and
     # Chromium must stay on `auto` (its bar is already right, and thin narrows it
     # 15px -> 10px). The two cannot share one value, so the CSS scopes it with

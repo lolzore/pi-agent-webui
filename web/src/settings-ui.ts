@@ -9,6 +9,7 @@
 import { setJumpTopDockH } from '@/app';
 import { AVATAR_ALL, S, animateAvatarGroup, api, displayAgentName, measureJumpTopDock, refreshAvatars, startGamerAccent, stopGamerAccent } from '@/app';
 import { applyCustomCursor } from '@/appearance';
+import { hideComposerPreview, paintComposerPreview } from '@/composer-preview';
 import { absorbFromParam } from '@/instances';
 import { applyBackgroundMedia, applyBgAudio, applyThemeColours, updateFavicon } from '@/media';
 import { openMenu } from '@/model-menu';
@@ -222,6 +223,8 @@ export function applySettings() {
   if (stt) stt.checked = SET.showToolCalls !== false;
   const st = $('set-show-thinking');
   if (st) st.checked = SET.showThinking !== false;
+  const cprev = $('set-composer-preview');
+  if (cprev) cprev.checked = !!SET.composerPreview;
   syncDependentSettings();
   // theme
   applyThemeColours();
@@ -498,6 +501,13 @@ $('set-avatar-animate').oninput = (e?: any) => {
 };
 $('set-avatar-animate').onchange = () => saveSettings();
 $('set-type-anywhere').onchange = (e?: any) => { SET.typeAnywhere = e.target.checked; saveSettings(); };
+/* Painted straight away rather than left to the next keystroke, so switching the
+ * pane on shows the draft that is already in the box instead of an empty row. */
+$('set-composer-preview').onchange = (e?: any) => {
+  SET.composerPreview = e.target.checked;
+  saveSettings();
+  if (SET.composerPreview) paintComposerPreview(); else hideComposerPreview();
+};
 
 /* shorts feed */
 $('set-shorts-provider').onchange = (e?: any) => { SET.shortsProvider = e.target.value; saveSettings(); };

@@ -116,6 +116,10 @@
           <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M3.4 20.4l17.45-7.48a1 1 0 0 0 0-1.84L3.4 3.6a.99.99 0 0 0-1.39.91L2 9.12c0 .5.37.93.87.99L17 12 2.87 13.88c-.5.07-.87.5-.87 1l.01 4.61c0 .71.73 1.2 1.39.91z"/></svg>
         </button>
       </div>
+      <!-- What the text above would look like sent (issue #4). A preview only:
+           nothing here is fed back into the box, so the message that goes to pi
+           is byte for byte what was typed. -->
+      <div id="composer-preview" class="composer-preview md hidden" aria-hidden="true"></div>
       <div id="stats-bar">
         <span class="ctx-ring" title="Context window used">
           <svg viewBox="0 0 40 40" width="38" height="38">
@@ -608,6 +612,7 @@
       </div>
       <label>Typing</label>
       <label class="check-label"><input id="set-type-anywhere" type="checkbox"> start typing anywhere in the window (no need to click the box)</label>
+      <label class="check-label"><input id="set-composer-preview" type="checkbox"> preview my message as markdown while I type (what is sent is still exactly what I typed)</label>
       <label>Font</label>
       <div class="font-row">
         <input id="set-font" placeholder="System (Segoe UI)" spellcheck="false" autocomplete="off" role="combobox" aria-haspopup="listbox" aria-controls="font-list">
