@@ -26,6 +26,12 @@ export function mediaNode(src?: any, cls?: any) {
     node.muted = !wantsSound;
     node.volume = Math.max(0, Math.min(1, (SET.bgVolume == null ? 50 : Number(SET.bgVolume)) / 100));
     node.loop = true; node.autoplay = true; node.playsInline = true;
+    /* A background clip is meant to play, audibly or not. `wantedPlay` records
+     * that so pauseMediaWhenHidden() resumes it when the tab comes back. It has
+     * to be set here, at creation: it used to be written only by applyBgAudio(),
+     * derived from SET.bgAudio, so a background nobody had asked to hear had no
+     * `wantedPlay` at all and was never resumed after the tab was hidden. */
+    if (cls === 'bg-node') node.dataset.wantedPlay = '1';
     node.setAttribute('playsinline', '');
     // A background picture is decoration. Without this the browser offers its
     // own menu on it - speed, sound, loop, "save video as" - which is useless
@@ -118,9 +124,11 @@ export function applyBackgroundMedia() {
 export function applyBgAudio(node?: any) {
   if (!node || node.tagName !== 'VIDEO') return;
   node.volume = Math.max(0, Math.min(1, (SET.bgVolume == null ? 50 : Number(SET.bgVolume)) / 100));
-  // `wantedPlay` is what the background *should* be doing, so the tab going
-  // hidden can pause it and coming back can resume it without having to guess.
-  node.dataset.wantedPlay = SET.bgAudio ? '1' : '0';
+  /* This is about sound, not about playback, so it no longer writes
+   * `wantedPlay`. Deriving it from SET.bgAudio here made the audio toggle decide
+   * whether the background video should be playing at all, which is what stopped
+   * a silent background for good after the tab was hidden - and made flipping the
+   * audio switch the only way to get it moving again. mediaNode() sets it now. */
   // A background clip nobody is looking at is a decoder and a buffer for
   // nothing, so it is held while the tab is in the background and let go when
   // the tab comes back.
