@@ -75,7 +75,12 @@ export function applyThemeColours() {
   rootStyle.setProperty('--outline-color', SET.textOutlineColor || '#000000');
   if (SET.themeAccent) {
     rootStyle.setProperty('--accent', SET.themeAccent);
-    rootStyle.setProperty('--accent-dim', `color-mix(in srgb, ${SET.themeAccent} 35%, #171b22)`);
+    /* The dim half is the accent over the panel, so it has to be mixed with the
+     * panel this theme actually uses. Mixing with a fixed dark one made a custom
+     * accent go muddy against a light background (issue #1). */
+    const light = document.documentElement.getAttribute('data-theme') === 'light';
+    const panel = light ? '#ffffff' : '#171b22';
+    rootStyle.setProperty('--accent-dim', `color-mix(in srgb, ${SET.themeAccent} 35%, ${panel})`);
   } else {
     rootStyle.removeProperty('--accent');
     rootStyle.removeProperty('--accent-dim');
