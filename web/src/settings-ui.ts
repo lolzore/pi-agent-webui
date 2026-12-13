@@ -227,6 +227,7 @@ export function applySettings() {
   if (cprev) cprev.checked = !!SET.composerPreview;
   syncDependentSettings();
   // theme
+  applyAppearanceMode();
   applyThemeColours();
   const avSize = Math.max(16, Math.min(120, Number(SET.avatarSize) || 34));
   document.documentElement.style.setProperty('--avatar-size', `${avSize}px`);
@@ -514,3 +515,35 @@ $('set-shorts-provider').onchange = (e?: any) => { SET.shortsProvider = e.target
 $('set-shorts-auto').onchange = (e?: any) => { SET.shortsAutoOpen = e.target.checked; saveSettings(); };
 $('set-auto-continue').onchange = (e?: any) => { SET.autoContinueAfterCompaction = e.target.checked; saveSettings(); };
 
+
+/* Appearance mode (issue #1): 'dark' (the default, and what every profile
+ * created before this existed renders as), 'light', or 'system'.
+ *
+ * The light palette is a set of custom properties under
+ * :root[data-theme="light"] in the stylesheet, so switching is one attribute and
+ * no rule is rewritten - every component that already reads a token follows.
+ *
+ * Exported and called from applySettings() rather than only at load, so the
+ * setting takes effect from the dialog without a reload. */
+export function applyAppearanceMode() {
+  const mode = SET.appearanceMode === 'light' || SET.appearanceMode === 'system'
+    ? SET.appearanceMode : 'dark';
+  let theme = mode;
+  if (mode === 'system') {
+    const light = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-color-scheme: light)').matches;
+    theme = light ? 'light' : 'dark';
+  }
+  document.documentElement.dataset.theme = theme;
+}
+
+/* 'system' has to track the OS without a reload. The listener checks the setting
+ * again on every change, so switching the mode back to dark or light and then to
+ * system does not leave a stale handler driving the theme. */
+if (typeof window.matchMedia === 'function') {
+  try {
+    window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
+      if (SET.appearanceMode === 'system') applyAppearanceMode();
+    });
+  } catch { /* older Safari: no addEventListener on MediaQueryList */ }
+}

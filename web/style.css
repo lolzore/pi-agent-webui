@@ -1,3 +1,31 @@
+/* Light palette (issue #1). Dark stays the default; this overrides the same
+ * custom properties rather than rewriting any rule, so every component picks it
+ * up for free. Selected by the data-theme attribute that applyAppearanceMode()
+ * sets on <html>.
+ *
+ * The accent and the status colours are darkened rather than reused: #5b9dff on
+ * #ffffff is roughly 3:1, which fails for body text. They have to carry the same
+ * jobs on a light ground, which means different values.
+ *
+ * Known limit: this covers everything themed through the tokens below. Colours
+ * written as literals further down this file (the system message background,
+ * the compaction block, several rgba() shadows) do not flip. Those are worth a
+ * follow-up pass once the palette is settled. */
+:root[data-theme="light"] {
+  --bg: #f4f6fa;
+  --bg-panel: #ffffff;
+  --bg-elev: #eaeef5;
+  --bg-hover: #dde4ee;
+  --border: #c8d1de;
+  --text: #171c24;
+  --text-dim: #5c6675;
+  --accent: #2f6fd0;
+  --accent-dim: #cadcf7;
+  --green: #1c7a45;
+  --red: #bf3b30;
+  --yellow: #8f6410;
+}
+
 :root {
   --bg: #101318;
   --bg-panel: #171b22;
