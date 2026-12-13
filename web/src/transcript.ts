@@ -1665,8 +1665,11 @@ export function setLiveWorking(m?: any, on?: any) {
   }
   if (ph) return;
   ph = el('div', 'live-working');
-  ph.appendChild(makeDots());
+  /* Label first, dots after, so it reads "working...". This was appended the
+   * other way round, which rendered as "...working" - the words in the wrong
+   * order, as reported in issue #19. */
   ph.appendChild(el('span', 'live-working-label', 'working'));
+  ph.appendChild(makeDots());
   bubble.insertBefore(ph, bubble.firstChild);
 }
 
@@ -1681,8 +1684,11 @@ export function markHollowMessage(m: any) {
   // messages finalise (issue #290).
   if (m.classList.contains('streaming')) {
     delete m.dataset.hollow;
-    const noBlocks = hideThinking && hideTools;
-    setLiveWorking(m, noBlocks && !(bubble && bubbleHasVisibleText(bubble)));
+    /* With both block types hidden this row is the only thing the reader has,
+     * so it stays for the whole run. It used to be torn down as soon as the
+     * bubble held any visible text, which is what made it vanish between a tool
+     * call returning and the next thinking block (issue #19). */
+    setLiveWorking(m, hideThinking && hideTools);
     return;
   }
   setLiveWorking(m, false);
