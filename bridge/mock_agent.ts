@@ -258,6 +258,10 @@ function handle(msg?: any) {
       return;
     case 'set_session_name':
       state.sessionName = msg.name;
+      /* Real pi announces a rename as well as accepting it, and the bridge only
+       * hears about renames through that event - so a mock that stayed quiet
+       * could never exercise the path that makes a name survive a restart. */
+      send({ type: 'session_info_changed', name: msg.name, sessionFile: state.sessionFile });
       respond(id, msg.type, true);
       return;
     case 'set_steering_mode':

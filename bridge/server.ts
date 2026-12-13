@@ -865,8 +865,9 @@ function nameFromText(text?: any) {
  * time just to read the tail. readSessionEdges() above reads head and tail from
  * one open, so the function went with the second read.) */
 
-function titleFromHead(head?: any) {
+function titleFromHead(head?: any, deep?: any) {
   let title = '';
+  let derived = '';
   for (const line of head.split('\n')) {
     if (!line.trim()) continue;
     let entry: any;
@@ -890,10 +891,19 @@ function titleFromHead(head?: any) {
         : (Array.isArray(msg.content)
             ? msg.content.filter((b?: any) => b.type === 'text').map((b?: any) => b.text).join(' ')
             : '');
-      if (text && !title) return text.replace(/\s+/g, ' ').trim().slice(0, 80);
+      if (text && !derived) {
+        derived = text.replace(/\s+/g, ' ').trim().slice(0, 80);
+        /* Stopping at the first user message is right for almost every session -
+         * it is the cheapest possible answer and it is what the sidebar shows
+         * when nobody has renamed anything. But a rename is appended wherever it
+         * happens, so one can sit *after* this line inside the same head window
+         * and this reader would walk straight past it. Only the caller that could
+         * not find a rename in the tail asks for the rest of the head. */
+        if (!deep) return derived;
+      }
     }
   }
-  return title;
+  return title || derived;
 }
 
 /* A transcript that belongs to a subagent run rather than to a conversation:
@@ -1368,6 +1378,61 @@ let agentSetMode: any = null;
  * this object in, /api/sessions reads it (issue #54 phase 10). */
 const scanState: Record<string, any> = { lastScanError: null };
 
+/* Renames the bridge has been told about, by session file.
+ *
+ * A rename is a session_info entry that pi appends to the session file, and the
+ * sidebar reads names back out of a 64 KB window at each end of that file. So a
+ * rename survives only while its entry happens to land near either end: rename a
+ * session and carry on talking, and once enough conversation follows it sits
+ * between the two windows, where neither reader can see it. The name then exists
+ * only in the running agent's memory - which is why it came back when the session
+ * was opened and went again on the next restart.
+ *
+ * This records every rename the agent reports, so the scan has somewhere to look
+ * that does not depend on where in the file the entry landed. It is a fallback
+ * rather than an authority: the scan still prefers a name it can read out of the
+ * file itself, so a rename made in pi's own CLI is never overridden by a stale
+ * entry here. */
+const SESSION_NAMES_FILE = process.env.PI_WEBUI_SESSION_NAMES || stateFile('webui-session-names.json');
+const SESSION_NAME_LIMIT = 5000;
+let sessionNamesCache: Record<string, string> | null = null;
+
+function loadSessionNames(): Record<string, string> {
+  if (sessionNamesCache) return sessionNamesCache;
+  const out: Record<string, string> = {};
+  try {
+    const raw: any = JSON.parse(fs.readFileSync(SESSION_NAMES_FILE, 'utf8'));
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      for (const k of Object.keys(raw)) {
+        const v = raw[k];
+        if (typeof v === 'string' && v.trim()) out[k] = v.trim();
+      }
+    }
+  } catch { /* first run, or a file this bridge cannot read: no names recorded */ }
+  sessionNamesCache = out;
+  return out;
+}
+
+function rememberSessionName(file?: any, name?: any) {
+  const f = typeof file === 'string' ? file.trim() : '';
+  const n = typeof name === 'string' ? name.trim() : '';
+  if (!f || !n) return;
+  const idx = loadSessionNames();
+  if (idx[f] === n) return;                 // unchanged: not worth a rewrite
+  idx[f] = n;
+  /* Bounded, so a bridge that outlives ten thousand sessions does not keep
+   * growing a file nobody reads. Insertion order is first-recorded order, which
+   * is the least useful thing to drop, so this is a leak guard and not an LRU. */
+  const keys = Object.keys(idx);
+  for (let i = 0; i + SESSION_NAME_LIMIT < keys.length; i++) delete idx[keys[i]];
+  try { writeJsonAtomic(SESSION_NAMES_FILE, idx); } catch { /* unwritable dir */ }
+}
+
+function sessionNameFor(file?: any) {
+  const f = typeof file === 'string' ? file : '';
+  return f ? (loadSessionNames()[f] || null) : null;
+}
+
 const sessionStore = sessionStoreFactory({
   SESSION_DIR: SESSION_DIR,
   StringDecoder: StringDecoder,
@@ -1379,9 +1444,10 @@ const sessionStore = sessionStoreFactory({
   path: path,
   readSessionEdges: readSessionEdges,
   safeSessionPath: safeSessionPath,
+  scanState: scanState,
+  sessionNameFor: sessionNameFor,
   spawn: spawn,
   titleFromHead: titleFromHead,
-  scanState: scanState,
 });
 const {
   WRITE_CHUNK, breathe, dockerCapture, dockerRun, externaliseImages,
@@ -2199,6 +2265,7 @@ const agentSupervisor = agentSupervisorFactory({
   loadLastSession,
   path,
   proxyWss,
+  rememberSessionName,
   saveLastSession,
   server,
   sessionProblem,
