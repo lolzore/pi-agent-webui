@@ -134,7 +134,7 @@ if [ "$CHANGED_ONLY" = 1 ]; then
       bridge/session-modes.ts|bridge/session-modes.js) add_targets "test-plain-chat.js test-endpoints.js" ;;
       bridge/plain-models.ts|bridge/plain-models.js) add_targets "test-plain-models.js test-plain-chat.js" ;;
       bridge/goals.ts|bridge/goals.js) add_targets "test-goals.js test-goal-controls.js test-goals-session-cwd.js test-endpoints-container.js" ;;
-      bridge/agent.ts|bridge/agent.js) add_targets "test-agent-env.js test-stale-session-cwd.js test-plain-models.js test-goals.js test-goal-controls.js test-ui-issues.js test-resume-at-start.js test-plain-chat.js test-endpoints-container.js test-rpc-ids.js test-bash-stream.js test-settings-broadcast.js test-ext-dialog-ids.js test-ext-dialog-wedge.js test-ext-dialog-page.js" ;;
+      bridge/agent.ts|bridge/agent.js) add_targets "test-agent-env.js test-stale-session-cwd.js test-plain-models.js test-goals.js test-goal-controls.js test-ui-issues.js test-resume-at-start.js test-plain-chat.js test-endpoints-container.js test-rpc-ids.js test-bash-stream.js test-settings-broadcast.js test-ext-dialog-ids.js test-ext-dialog-wedge.js test-ext-dialog-page.js test-agent-wedge.js" ;;
       bridge/compaction-thinking.ts|bridge/compaction-thinking.js) add_targets "test-compaction-thinking-extension.js test-compaction-extension-loaded.js" ;;
       bridge/routes/pi.ts|bridge/routes/pi.js) add_targets "test-goals.js test-goal-controls.js test-goals-session-cwd.js test-pi-config.js test-searxng.js test-providers-tab.js test-provider-add.js test-mcp-config.js test-endpoints-container.js" ;;
       bridge/routes/sessions.ts|bridge/routes/sessions.js) add_targets "test-resume-at-start.js test-ui-issues.js test-pending-row-session.js test-endpoints.js test-endpoints-container.js test-docker-mode.js test-plain-chat.js test-session-scan-cache.js" ;;
@@ -471,6 +471,12 @@ if [ -n "$SPATH" ]; then
       node "$V/test-compaction-extension-loaded.js"
   run "agent env: pi telemetry and version checks are off by default, opt-in still wins" \
       node "$V/test-agent-env.js"
+  # Issue #17: a pi that stops answering was invisible to every existing check -
+  # the page's heartbeat asks the bridge over HTTP, and a bridge whose agent has
+  # gone silent is still healthy. This wedges the agent for real and checks the
+  # bridge notices, fails the callers queued behind it, and brings it back.
+  run "agent wedge: a silent agent is noticed, its callers are failed, it recovers" \
+      node "$V/test-agent-wedge.js"
   run "bash timeout: a missing timeout is filled in, an explicit one is kept, 0 is off" \
       node "$V/test-bash-timeout.js"
   run "system fonts: the picker offers CSS family names, not registry labels" \

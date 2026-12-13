@@ -432,6 +432,15 @@ export function connect() {
     else if (msg.bridge === 'settings_changed') {
       if (msg.from !== SETTINGS_CLIENT_ID) reloadSettingsFromServer().catch(() => {});
     }
+    /* The bridge found the agent stopped answering and is restarting it. Say so:
+     * before this, a wedged agent looked exactly like a slow one, because the
+     * controls did nothing and the socket stayed open. The restart re-runs the
+     * resume, which re-syncs the page - so this is news that recovers, and it
+     * should read that way rather than as a failure to report. */
+    else if (msg.bridge === 'agent_wedged') {
+      showBanner('warn', `The agent stopped responding (${msg.reason || 'no answer'}). Restarting it…`, 'Reload', () => location.reload());
+      toast('The agent stopped responding — restarting it.', 'warning');
+    }
     else if (msg.bridge === 'agent_stderr' && msg.text.trim()) console.warn('[pi stderr]', msg.text);
   };
   ws.onclose = () => {
