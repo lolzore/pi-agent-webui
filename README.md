@@ -247,46 +247,19 @@ Under 760 px the sidebar becomes a drawer, the top bar wraps instead of squeezin
 
 ## Building
 
-The runtime is TypeScript: `web/` is bundled by esbuild, and `bridge/` plus `pi-electron/` are compiled with `tsc`. `web/dist` and the emitted `bridge/*.js` / `pi-electron/*.js` files are build outputs, not source.
+`npm run build` produces the web bundle and the bridge. The manual build — the
+single-file executable, the Node SEA archives and the Electron desktop app — is
+documented separately:
+
+**→ [docs/building.md](docs/building.md)**
 
 ```sh
 npm install
 npm run build            # web bundle + bridge
 npm run typecheck        # strict typecheck for web and bridge
-npm run typecheck:all    # also pi-electron
-```
-
-### Single-file executable
-
-```sh
-npm run build:webui-launcher
-```
-
-This builds `bin/pi-webui` (Linux) and `bin/pi-webui.exe` (Windows), about **0.9 MB** each. The bridge is bundled into one `server.cjs` (including `ws`), and the bridge, the compaction extension and every `web/dist` file are embedded as C arrays. The executable needs Node and pi; it does not contain the Node runtime.
-
-The first run extracts the payload to the runtime directory described above. A payload ID prevents re-extraction on every launch. The build needs gcc (Linux) and zig (Windows, or via `npx @ziglang/cli`).
-
-### Node SEA archives
-
-For a build that does not need a separate Node runtime for the bridge:
-
-```sh
-npm run build:webui-bin
-```
-
-Output: `dist-webui/pi-webui-<version>-linux-x64.tar.gz` (~41 MB) and `pi-webui-<version>-win-x64.zip` (~32 MB). Each archive contains the Node Single Executable Application plus `web/dist` next to it. pi is still required.
-
-### Desktop
-
-```sh
-npm --prefix pi-electron ci
-npm run build:desktop    # web + bridge + Electron output
-npm --prefix pi-electron run dist
 ```
 
 ## Verification
-
-The repository includes a verification matrix and an independent browser harness.
 
 ```sh
 ./verify-matrix.sh              # host checks
@@ -294,9 +267,9 @@ The repository includes a verification matrix and an independent browser harness
 ./verify-matrix.sh --changed    # tests affected by the current diff
 ```
 
-The matrix covers TypeScript typechecking, the production/test bundles, bridge endpoints, session parsing, Docker paths, and browser-driven UI checks. Browser checks need Chrome, Chromium or Edge (`PI_TEST_BROWSER` overrides discovery). The verification workflow also builds the single-file executable and the containers.
-
-Smaller scripts live in `verify/` (for example `native-smoke.js`, `test-embedded-launcher.js`, and the `test-*.js` browser suites).
+Browser checks need Chrome, Chromium or Edge; `PI_TEST_BROWSER` overrides
+discovery. What the matrix covers, and the smaller scripts in `verify/`, are
+described in [docs/building.md](docs/building.md#verification).
 
 ## Project layout
 
