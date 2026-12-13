@@ -1697,6 +1697,45 @@ chatScroller().addEventListener('wheel', (e?: any) => {
   userScrollIdle = setTimeout(() => { S.userScrolling = false; }, 180);
 }, { passive: true });
 
+/* Middle-click toggles follow mode.
+ *
+ * Nothing in this tree handled the middle button before. A grep for `auxclick`
+ * and `button === 1` across web/src finds no handler, and `git log -S` over both
+ * strings finds none in the history either - so this was never wired up rather
+ * than lost. What a reader actually got was the browser's own autoscroll arrow
+ * engaging over a transcript that the wheel/scroll listeners above are
+ * simultaneously re-pinning, which is why it read as "middle click works most of
+ * the time": it worked when the two agreed and did nothing when they fought.
+ *
+ * So two things happen here. The event is prevented, which stops Chromium's
+ * native autoscroll from competing with follow mode, and the middle button
+ * becomes an explicit toggle: one press detaches from the bottom, the next
+ * re-attaches and scrolls to the live end.
+ *
+ * Two guards that matter:
+ *   - links and form controls are left alone, so middle-click-opening a link in
+ *     a new tab still works. Only a press on the transcript itself toggles.
+ *   - `S.userScrolling` is cleared on the way in. An auxclick can land inside the
+ *     180 ms wheel guard above, and scrollBottom() refuses to pin while that
+ *     guard is up - which would make the re-attach press silently do nothing.
+ *     That is the same class of bug as the one this issue reports. */
+chatScroller().addEventListener('auxclick', (e?: any) => {
+  if (e.button !== 1) return;
+  const t = e.target;
+  if (t && t.closest && t.closest('a, button, input, textarea, select, [contenteditable]')) return;
+  e.preventDefault();
+  S.userScrolling = false;
+  if (S.stickToBottom && atBottom(BOTTOM_EPSILON)) {
+    S.stickToBottom = false;
+    toast('Following off — the view stays where it is', 'info');
+  } else {
+    S.stickToBottom = true;
+    scrollBottom(true);
+    toast('Following on — the view tracks new output', 'info');
+  }
+  updateJumpTop();
+});
+
 /* Keyboard scrolling is reader intent too. Without this, the strict layout-
  * scroll guard above would re-pin a PageUp/Home/arrow scroll while the agent is
  * streaming, so keyboard users could not stop following. Only claim keys when
