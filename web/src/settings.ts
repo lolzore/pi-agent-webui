@@ -120,6 +120,7 @@ export function openSettings() {
   if ($('set-appearance-mode')) $('set-appearance-mode').value = SET.appearanceMode || 'dark';
   if ($('set-notice-session')) $('set-notice-session').checked = !!SET.noticeSessionSwitch;
   if ($('set-notice-instance')) $('set-notice-instance').checked = !!SET.noticeInstanceSwitch;
+  if ($('set-notice-model')) $('set-notice-model').checked = !!SET.noticeModelSwitch;
   $('set-gamer').checked = !!SET.gamerMode;
   if ($('set-gamer-speed')) {
     $('set-gamer-speed').value = String(Number(SET.gamerSpeed) || 16);
@@ -411,6 +412,9 @@ if ($('set-notice-session')) {
 }
 if ($('set-notice-instance')) {
   $('set-notice-instance').onchange = (e?: any) => { SET.noticeInstanceSwitch = e.target.checked; saveSettings(); };
+}
+if ($('set-notice-model')) {
+  $('set-notice-model').onchange = (e?: any) => { SET.noticeModelSwitch = e.target.checked; saveSettings(); };
 }
 $('btn-bg-crop').onclick = () => openCropper('bg');
 

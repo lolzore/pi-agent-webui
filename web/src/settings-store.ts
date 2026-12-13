@@ -92,6 +92,11 @@ const DEFAULT_SETTINGS: Record<string, any> = {
    * landed in 1.6.1 (notices.cacheMisses and friends) so the two stay consistent. */
   noticeSessionSwitch: false,  // "Switching to …" when a session is opened
   noticeInstanceSwitch: false, // "… added — switching" when an instance is picked
+  // "Model switched: …" after a switch that restarts the agent. Off by default
+  // because the model picker already shows the current model, so the toast is a
+  // second copy of something on screen - and on a busy window it is the one that
+  // arrives while a longer answer is still landing.
+  noticeModelSwitch: false,
 };
 
 /* Is this routine notice switched on?
