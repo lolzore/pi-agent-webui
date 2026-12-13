@@ -1644,7 +1644,23 @@ chatScroller().addEventListener('scroll', () => {
    * in long tool-heavy sessions (issue #266). If we were at the bottom, stay
    * there. */
   if (!S.userScrolling && !scrollbarIntent) {
-    if (S.stickToBottom) scrollBottom();
+    if (S.stickToBottom) { scrollBottom(); return; }
+    /* Back at the bottom without a gesture flag: re-engage (issue #14).
+     *
+     * Following was re-armed in exactly one place - the gesture branch below -
+     * and that branch needs S.userScrolling or scrollbarIntent to be set. A
+     * scroll that arrived any other way left stickToBottom false for the rest of
+     * the session, so a reply that was still streaming stopped following for
+     * good. Measured before this change with verify/repro-14.js: scrollTop put
+     * at the bottom, a scroll event, twelve more chunks streamed - the view did
+     * not move by a pixel, and stickToBottom was still false.
+     *
+     * This cannot reintroduce #266. That regression was following *stopping* at
+     * random, because a layout change above the viewport was read as a user
+     * scroll. This only ever sets the flag to true, and only when the view
+     * already is at the bottom, so it cannot pull a reader off the thing they
+     * are reading. */
+    if (atBottom(BOTTOM_EPSILON)) { S.stickToBottom = true; scrollBottom(); }
     return;
   }
   if (!scrollbarIntent && Date.now() - lastProgrammaticScroll < 250) return;
