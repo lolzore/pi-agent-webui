@@ -110,7 +110,11 @@ export function openMenu(anchor?: any, items?: any, opts: any = {}) {
   if (opts.sub) toggleModelMenu(false);
   else closeAllMenus();
   if (wasOpenFor && !opts.force) return null;   // clicking the same anchor again closes
-  if (!anchor || !items || !items.length) return null;
+  if (!anchor) return null;
+  /* A caller with nothing to list can still ask for a menu that explains why
+   * (opts.empty). Returning null here made the anchor look dead: the thinking
+   * picker opened nothing at all for a model with no thinking levels. */
+  if ((!items || !items.length) && !opts.empty) return null;
   const menu = el('div', 'model-menu');
   menu._anchor = anchor;
   let search: any = null;
@@ -129,7 +133,12 @@ export function openMenu(anchor?: any, items?: any, opts: any = {}) {
     const query = (q || '').trim().toLowerCase();
     const rows = items.filter((it?: any) => !query ||
       `${it.label || ''} ${it.hint || ''} ${it.group || ''}`.toLowerCase().includes(query));
-    if (!rows.length) { list.appendChild(el('div', 'model-empty', 'Nothing matches')); return; }
+    if (!rows.length) {
+      // "Nothing matches" is about the query; with no query at all the caller's
+      // own explanation is the useful thing to show.
+      list.appendChild(el('div', 'model-empty', query ? 'Nothing matches' : (opts.empty || 'Nothing to show')));
+      return;
+    }
     let group: any = null;
     for (const it of rows) {
       if (it.sep) { list.appendChild(el('div', 'menu-sep', '')); group = null; continue; }
@@ -271,6 +280,26 @@ export function updateThinkingBtn() {
 export function openThinkingMenu() {
   const sel = $('thinking-select');
   const levels = [...sel.options].map((o?: any) => o.value);
+  /* A model with no thinking levels of its own.
+   *
+   * refreshLevels() puts a single 'off' in the select when the model declares
+   * none (`S.levels.length ? S.levels : ['off']`, app.ts), so the menu used to
+   * open with one unreadable row and no explanation - and when the list really
+   * was empty, openMenu()'s `!items.length` guard returned null and the button
+   * looked dead. Either way the reader got nothing to read and no way to know
+   * why, which is what "closes too fast to be readable" was.
+   *
+   * Now the menu says what is going on and has no row to pick, so nothing can
+   * dismiss it early: it stays until the reader clicks away or presses Esc.
+   * Models that do declare levels never reach this branch. */
+  if (!S.levels.length) {
+    openMenu($('thinking-btn'), [], {
+      title: 'thinking level',
+      width: 330,
+      empty: 'No thinking levels are available for this model. Declare one in models.json (thinkingLevelMap) and it will be listed here.',
+    });
+    return;
+  }
   openMenu($('thinking-btn'), levels.map((lv?: any) => ({
     label: lv,
     hint: THINKING_NOTES[lv] || '',
