@@ -1433,7 +1433,11 @@ body.run-active .status-bar.hidden[data-had-content] {
  * composer grows with the draft and the text size, and a fixed bottom would put
  * the button inside the message box or behind the composer depending on how
  * much you had typed. */
-#btn-jump-top {
+/* The two scroll buttons stack above the composer dock: jump-to-bottom is the
+ * lower one and jump-to-top sits directly above it. Both are shown while the
+ * reader is somewhere in the middle, so measureJumpTopDock() positions them
+ * together from the dock's height rather than a fixed offset. */
+#btn-jump-bottom, #btn-jump-top {
   position: absolute; right: 20px; bottom: 96px; z-index: 4;
   width: 36px; height: 36px; padding: 0; border-radius: 50%;
   display: none; align-items: center; justify-content: center;
@@ -1443,8 +1447,8 @@ body.run-active .status-bar.hidden[data-had-content] {
   box-shadow: 0 3px 14px rgba(0, 0, 0, .5);
   color: var(--text-dim);
 }
-#btn-jump-top.show { display: flex; }
-#btn-jump-top:hover { color: var(--accent); border-color: var(--accent); }
+#btn-jump-bottom.show, #btn-jump-top.show { display: flex; }
+#btn-jump-bottom:hover, #btn-jump-top:hover { color: var(--accent); border-color: var(--accent); }
 #btn-jump-top.busy { color: var(--accent); }
 #btn-jump-top.busy .ico { display: inline-block; animation: spin .8s linear infinite; }
 
