@@ -299,13 +299,27 @@ export function schedulePaint(frames?: any) {
   paintCrop();
 }
 
+/* Which picture a cropper session is working on. Both avatars are cropped the
+ * same way - a 1:1 circle, so the cover/contain row is hidden - and only the
+ * background gets that choice. Issue #7 put a second avatar on the reader's own
+ * side of the transcript, and it crops identically to the agent's. */
+function cropSlot(kind?: any) {
+  if (kind === 'user-avatar') {
+    return { src: SET.userAvatar, crop: SET.userAvatarCrop, circle: true, what: 'your picture', title: 'Crop your picture' };
+  }
+  if (kind === 'bg') {
+    return { src: SET.themeBg, crop: SET.bgCrop, circle: false, what: 'a background', title: 'Crop background' };
+  }
+  return { src: SET.avatar, crop: SET.avatarCrop, circle: true, what: 'a profile image', title: 'Crop profile image' };
+}
+
 /* The background cropper can either fill the screen (cover, the default) or
  * show the whole picture (contain). The latter matters for a portrait picture
  * on a landscape screen - the user asked to be able to fit it instead of losing
  * the sides. Avatar is always a 1:1 circle, so the row is hidden there. */
 export function syncCropFitUi() {
   if (!cropState) return;
-  const isAvatar = cropState.kind === 'avatar';
+  const isAvatar = cropSlot(cropState.kind).circle;
   const contain = cropState.fit === 'contain';
   const row = $('crop-fit-row');
   const label = $('crop-fit-label');
@@ -342,16 +356,16 @@ export function setCropFit(fit?: any) {
 }
 
 export function openCropper(kind?: any) {
-  const isAvatar = kind === 'avatar';
-  const src = isAvatar ? SET.avatar : SET.themeBg;
-  if (!src) {
-    toast(isAvatar ? 'Upload a profile image first' : 'Upload a background first', 'warning');
+  const slot = cropSlot(kind);
+  const isAvatar = slot.circle;
+  if (!slot.src) {
+    toast(`Upload ${slot.what} first`, 'warning');
     return;
   }
-  const saved = normalizeCrop(isAvatar ? SET.avatarCrop : SET.bgCrop) || {};
+  const saved = normalizeCrop(slot.crop) || {};
   const stage = $('crop-stage');
   const media = $('crop-media');
-  const node = mediaNode(src, 'crop-node');
+  const node = mediaNode(slot.src, 'crop-node');
   media.replaceChildren(node);
   // If the picture cannot be decoded here, say so rather than showing an empty
   // frame - a cropper that looks "invisible" usually means this.
@@ -360,7 +374,7 @@ export function openCropper(kind?: any) {
     if (node.naturalWidth || node.videoWidth) return;
     if (hint && !/did not load/.test(hint.textContent)) hint.textContent += '  (the picture did not load on this device)';
   }, 1800);
-  $('crop-title').textContent = isAvatar ? 'Crop profile image' : 'Crop background';
+  $('crop-title').textContent = slot.title;
   stage.classList.toggle('circle', isAvatar);
   const frame = isAvatar ? 1 : window.innerWidth / Math.max(1, window.innerHeight);
   cropState = {
@@ -462,7 +476,12 @@ export function saveCrop() {
     fy: Math.round(cropState.fy * 100) / 100,
     z: Math.round(cropState.z * 100) / 100,
   };
-  if (cropState.kind === 'avatar') SET.avatarCrop = crop; else SET.bgCrop = crop;
+  // Three pictures can be cropped now, so this says which one rather than
+  // assuming two. The reader's avatar is its own slot: cropping it must not
+  // move the agent's.
+  if (cropState.kind === 'user-avatar') SET.userAvatarCrop = crop;
+  else if (cropState.kind === 'bg') SET.bgCrop = crop;
+  else SET.avatarCrop = crop;
   closeCropper();
   saveSettings();   // applySettings re-renders the background and every avatar
   toast('Crop saved');

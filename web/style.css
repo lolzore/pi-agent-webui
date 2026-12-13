@@ -1224,7 +1224,19 @@ html, body { overscroll-behavior: none; }
   text-transform: uppercase; color: var(--text-dim); margin-bottom: 3px;
   display: flex; align-items: center; gap: 6px;
 }
-.msg.user .who { color: var(--accent); }
+/* Issue #7: the reader's side of the conversation sits on the right.
+ *
+ * This mirrors the two rows inside the existing centred column rather than
+ * building a second column beside it, so the 860px measure and every other rule
+ * in the transcript are untouched - only these two selectors change.
+ *
+ * Narrow screens need no mirror of this: there is only ever one column here, so
+ * under 760px it is the same single column, right-aligned, at whatever width the
+ * window leaves. Nothing about it depends on room for a second side.
+ *
+ * The text inside a bubble stays left-aligned. Right-aligned prose is harder to
+ * read, and the bubble's own edge is what carries the side. */
+.msg.user .who { color: var(--accent); justify-content: flex-end; }
 .msg .bubble {
   background: color-mix(in srgb, var(--bg-panel) calc(var(--ui-alpha) * 100%), transparent);
   border: 1px solid var(--border);
@@ -1233,6 +1245,9 @@ html, body { overscroll-behavior: none; }
 .msg.user .bubble {
   background: color-mix(in srgb, var(--user-bubble-bg) calc(var(--ui-alpha) * 100%), transparent);
   border-color: var(--user-bubble-border);
+  /* Shrink to the message and hang it off the right edge of the column. A wide
+     message still spans the column, so a long answer does not become a slit. */
+  margin-left: auto; width: fit-content; max-width: 100%;
 }
 .msg .msg-tools { display: inline-flex; gap: 6px; margin-left: 8px; }
 .msg .msg-tools.pending { display: none; } /* live message: buttons appear once the turn is over */
