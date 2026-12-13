@@ -531,8 +531,20 @@ export async function refreshModels() : Promise<any> {
     S.models = asArray(d, 'models');
     const sel = $('model-select');
     sel.innerHTML = '';
-    for (const m of S.models) {
-      const o = el('option', null, `${m.name || m.id}`);
+    /* pi 1.9.0 labels its models and ranks them. Both are carried through here,
+     * and both are guarded so that a catalogue which does not supply them is
+     * rendered exactly as it was before: the text falls back to the name, and
+     * the order is only touched when *every* model has a rank - reordering a
+     * half-ranked list would move the unranked ones to one end for no reason,
+     * and favourites are pinned on top of whatever order this produces. */
+    const ranked = S.models.length > 0 && S.models.every((m?: any) => Number.isFinite(Number(m && m.rank)));
+    const ordered = ranked
+      ? [...S.models].sort((a?: any, b?: any) => Number(a.rank) - Number(b.rank))
+      : S.models;
+    for (const m of ordered) {
+      // The menu rows are built from these options' text, so a label set here is
+      // what the picker shows too.
+      const o = el('option', null, `${m.label || m.name || m.id}`);
       // "||" separator: provider ids can contain colons (llama-server=http://host:8080)
       o.value = `${m.provider}||${m.id}`;
       sel.appendChild(o);
