@@ -1818,24 +1818,53 @@ export function measureJumpTopDock() {
   const h = Math.round(dock.getBoundingClientRect().height);
   if (h && h !== jumpTopDockH) {
     jumpTopDockH = h;
-    btn.style.bottom = `${h + 14}px`;
+    /* The two stack above the dock: jump-to-bottom is the lower one, and
+     * jump-to-top sits directly above it (36px button + 6px gap). */
+    btn.style.bottom = `${h + 14 + 42}px`;
+    const down = $('btn-jump-bottom');
+    if (down) down.style.bottom = `${h + 14}px`;
   }
 }
 
+/* Show or hide both scroll buttons. Each one shows only at its own extreme, so
+ * a long transcript shows both at once while the reader is in the middle -
+ * which is the case that had no way back down. */
 export function updateJumpTop() {
-  const btn = $('btn-jump-top');
-  if (!btn) return;
-  if (S.jumpTopBusy) return;    // its own state is being managed by the click
   const sc = chatScroller();
   // `scrollTop` is measured from the top of the scroller, which includes the
   // chat's own top padding - hence the generous threshold: this is about "you
   // are reading somewhere in the middle", not about 400px of exactness.
-  const want = sc.scrollTop > JUMP_TOP_SHOW_AT
-    && (sc.scrollHeight - sc.clientHeight > JUMP_TOP_SHOW_AT);
-  const has = btn.classList.contains('show');
-  if (want === has) return;
-  if (want) measureJumpTopDock();
-  btn.classList.toggle('show', want);
+  const enough = sc.scrollHeight - sc.clientHeight > JUMP_TOP_SHOW_AT;
+  const btn = $('btn-jump-top');
+  if (btn) {
+    // While jumpToTop() runs, its own state is being managed by the click.
+    const want = !S.jumpTopBusy && sc.scrollTop > JUMP_TOP_SHOW_AT && enough;
+    if (want !== btn.classList.contains('show')) {
+      if (want) measureJumpTopDock();
+      btn.classList.toggle('show', want);
+    }
+  }
+  const down = $('btn-jump-bottom');
+  if (down) {
+    const gap = sc.scrollHeight - sc.scrollTop - sc.clientHeight;
+    const want = gap > JUMP_TOP_SHOW_AT && enough;
+    if (want !== down.classList.contains('show')) {
+      if (want) measureJumpTopDock();
+      down.classList.toggle('show', want);
+    }
+  }
+}
+
+/* Back to the live end, and following again - the counterpart to jumpToTop().
+ * The scroll is forced because an explicit click is the intent, not a gesture to
+ * be protected from; the guards in scrollBottom() exist to stop the view being
+ * yanked under a reader, which is not what this is. */
+export function jumpToBottom() {
+  S.stickToBottom = true;    // re-arm follow mode: that is the point of the button
+  S.userScrolling = false;
+  scrollBottom(true);
+  saveReading();
+  updateJumpTop();
 }
 
 export async function jumpToTop() : Promise<any> {
@@ -1868,6 +1897,7 @@ export async function jumpToTop() : Promise<any> {
   }
 }
 $('btn-jump-top').addEventListener('click', () => { jumpToTop(); });
+$('btn-jump-bottom')?.addEventListener('click', () => { jumpToBottom(); });
 window.addEventListener('resize', () => { jumpTopDockH = 0; measureJumpTopDock(); updateJumpTop(); });
 
 /* ── profile image + manual crop ──────────────────────────────────────────
