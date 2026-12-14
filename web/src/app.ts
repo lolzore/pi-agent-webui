@@ -2164,7 +2164,20 @@ export function animateAvatarGroup() {
   heads.forEach((who?: any, i?: any) => {
     const mine = !!who.closest && !!who.closest('.msg.user');
     const target = i >= firstLive ? (mine ? liveUser : liveAgent) : (mine ? stillUser : stillAgent);
-    if (target && target.ready) putAvatarIn(who, target);
+    if (target && target.ready) { putAvatarIn(who, target); return; }
+    /* Two different situations reach here, and they need opposite answers.
+     *
+     * target === null means the picture is gone - the reader cleared it, or the
+     * agent has no avatar. The slot has to be emptied, or the old picture stays
+     * on screen and removing the avatar appears to do nothing.
+     *
+     * target.ready === false means it is not there *yet*: the still frame is
+     * still being captured. Clearing on that would blank every row for a moment
+     * on every settings change, which is a worse bug than the one being fixed.
+     *
+     * Treating the two as one - which is what `if (target && target.ready)` did -
+     * is why the cleared case left the old avatars behind. */
+    if (!target) clearAvatarIn(who);
   });
   syncAvatarVideos();
   // the sync above needs a ticker to keep running; ensureTick decides
@@ -2195,6 +2208,21 @@ export function avatarSlotMatches(slot?: any, want?: any) {
   if (!media) return false;
   if (media.getAttribute('src') !== want.src) return false;
   return (media.dataset.crop || '') === JSON.stringify(want.crop || null);
+}
+
+/* Empty an avatar slot. putAvatarIn() only ever puts something in, so once the
+ * picture was cleared there was nothing left that could take the old one out:
+ * the reader removed their avatar and it stayed on screen, on every row, until
+ * a reload. A slot holds either a .avatar-wrap or bare media depending on which
+ * of the two writers last touched it, so both are cleared. */
+export function clearAvatarIn(slot?: any): boolean {
+  if (!slot) return false;
+  const olds = [...slot.querySelectorAll('.avatar-wrap'),
+    ...[...slot.children].filter((c: any) => c.matches && c.matches('img, video'))];
+  if (!olds.length) return false;
+  releaseVideosIn(slot);
+  olds.forEach((n: any) => n.remove());
+  return true;
 }
 
 /* Re-render every avatar after the image, its crop or its size changes. */

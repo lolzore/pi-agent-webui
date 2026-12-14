@@ -174,7 +174,14 @@ const PNG_USER = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAf
     SET.avatarCrop = null; SET.userAvatarCrop = null;
     animateAvatarGroup();
 
-    /* 4. one dial, both sides */
+    /* 4. one dial, both sides.
+     *
+     * Set the dial before measuring rather than assuming it. The bridge serves
+     * the stored profile, and a machine that has ever moved the avatar slider
+     * reports its own number here - this check was written against a profile
+     * that happened to still hold the default, so it failed on any machine that
+     * had not, which is every machine but the one it was written on. */
+    SET.avatarSize = 34; applySettings(); animateAvatarGroup();
     const sizeOf = (who) => { const w = who.querySelector('.avatar-wrap'); return w ? Math.round(w.getBoundingClientRect().width) : null; };
     out.agentSize = sizeOf(agentWho);
     out.userSize = sizeOf(userWho);
@@ -199,6 +206,55 @@ const PNG_USER = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAf
     if (agentAv0) agentAv0.remove();
     animateAvatarGroup();
     out.agentRestoredByWalk = srcOf(agentWho) === SET.avatar;
+
+    /* 5b. Clearing a picture has to remove the avatars, not leave them.
+     *     putAvatarIn() only ever puts something in, so once the setting was
+     *     cleared there was nothing left that could take the old picture out:
+     *     the reader removed their avatar and it stayed on every row until a
+     *     reload, which reads as the button not working. */
+    SET.userAvatar = null;
+    refreshAvatars();
+    out.userClearedGone = !userWho.querySelector('.avatar-wrap');
+    out.userClearedGoneEverywhere =
+      [...document.querySelectorAll('.msg.user .who')].every((w) => !w.querySelector('.avatar-wrap'));
+    SET.avatar = null;
+    refreshAvatars();
+    out.agentClearedGone = !agentWho.querySelector('.avatar-wrap');
+
+    /* 5c. The opposite case, because "fix" here is easy to over-apply. A picture
+     *     that is not there *yet* is not the same as no picture: a video avatar
+     *     has its still frame captured first, and until that lands the row must
+     *     keep what it has rather than going blank on every settings change.
+     *     An uncached video src is exactly that state.
+     *
+     *     The cap has to be driven to zero first. With any messages left to
+     *     animate, the newest rows take the *live* target - which is ready by
+     *     definition, because a live avatar needs no still - so the walk never
+     *     reaches the not-ready branch at all and this check would pass whatever
+     *     the code did. That is how the first version of it ended up vacuous. */
+    /* Give the row a picture first. 5b cleared it, and a probe that starts from
+     * an empty slot "proves" the slot was preserved by finding nothing in it. */
+    SET.avatar = ${JSON.stringify(PNG_AGENT)};
+    SET.avatarAnimate = 8;
+    animateAvatarGroup();
+    out.pendingProbeHasAPicture = !!agentWho.querySelector('.avatar-wrap, img, video');
+
+    const vidSrc = '/media/pending-still-probe.mp4';
+    SET.avatar = vidSrc;
+    SET.avatarAnimate = 0;
+    animateAvatarGroup();
+    /* Asserted, not assumed: if this target came back ready, the row below would
+     * be refilled and "did not clear" would be true for the wrong reason. */
+    const pendTarget = avatarWant(false, true);
+    out.pendingTargetIsNotReady = !!pendTarget && pendTarget.ready === false;
+    out.pendingDoesNotClear = !!agentWho.querySelector('.avatar-wrap, img, video');
+    SET.avatarAnimate = 8;
+    animateAvatarGroup();
+
+    // leave the page as the next section found it
+    SET.avatar = ${JSON.stringify(PNG_AGENT)};
+    SET.userAvatar = ${JSON.stringify(PNG_USER)};
+    refreshAvatars();
 
     /* 6. narrow screens: still one column, and the reader's bubble stays inside
      *    the window rather than being pushed off it. */
@@ -239,6 +295,14 @@ const PNG_USER = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAf
     JSON.stringify(res.afterAgentCrop));
 
   want('both sides use the one size dial', res.agentSize === res.userSize && res.agentSize === 34, `${res.agentSize} / ${res.userSize}`);
+
+  // Clearing the picture, and not over-clearing it.
+  want('clearing the reader\'s picture removes their avatars', res.userClearedGone, res.userClearedGone);
+  want('...on every reader row, not just the one in view', res.userClearedGoneEverywhere, res.userClearedGoneEverywhere);
+  want('clearing the agent\'s picture removes its avatars', res.agentClearedGone, res.agentClearedGone);
+  want('the pending probe starts from a row that does have a picture', res.pendingProbeHasAPicture, res.pendingProbeHasAPicture);
+  want('the not-yet-captured case really is reached (the target is not ready)', res.pendingTargetIsNotReady, res.pendingTargetIsNotReady);
+  want('a picture whose still is still being captured is not cleared', res.pendingDoesNotClear, res.pendingDoesNotClear);
   want('changing the dial moves both sides', res.afterSizeChange && res.afterSizeChange.agent === 60 && res.afterSizeChange.user === 60, JSON.stringify(res.afterSizeChange));
 
   want('the animated-avatar walk restores a reader-side picture', res.strippedUser && res.userRestoredByWalk, `restored=${res.userRestoredByWalk}`);
