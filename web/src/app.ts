@@ -997,10 +997,16 @@ export function prettySelect(sel?: any) {
        * backend reports well over a hundred voices, and scrolling that select is
        * miserable (issue #2). A threshold rather than a list of ids, so the next
        * long menu is covered without another change here. Short lists keep the
-       * plain dropdown - a search box over four options is noise. */
-      search: items.length >= MENU_SEARCH_MIN
-        ? (sel.id === 'set-default-model' ? 'search models…' : 'search…')
-        : undefined,
+       * plain dropdown - a search box over four options is noise.
+       *
+       * The default-model picker is the exception, and it has to be: it always had
+       * a search box, however short the list, because the point of it is choosing
+       * from everything the provider offers and a provider can easily report six
+       * models. Gating that behind the same threshold would have taken the search
+       * box away from the one picker that was always meant to have it. */
+      search: sel.id === 'set-default-model'
+        ? 'search models…'
+        : (items.length >= MENU_SEARCH_MIN ? 'search…' : undefined),
     });
   };
   /* The TTS voice list is fetched when *this* dropdown is opened, never when the

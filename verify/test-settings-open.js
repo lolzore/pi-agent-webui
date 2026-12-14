@@ -122,6 +122,47 @@ const getJson = (p) => new Promise((res, rej) => {
       rows.defaultSearch = !!document.querySelector('#settings-dialog .model-menu input[type="search"]');
       if (typeof closeAllMenus === 'function') closeAllMenus();
     }
+
+    /* Issue #2's threshold, checked in both directions. A short list keeps the
+     * plain dropdown - a search box over four options is noise - but the
+     * default-model picker is exempt and always gets one, which is what rows
+     * .defaultSearch above is for. Reading the threshold from the page rather
+     * than hardcoding it here means changing it cannot silently break this. */
+    {
+      /* The page already has one .model-menu of its own - the model picker, built
+       * at startup, which does have a search box. Asking the document whether any
+       * menu has one therefore always answers yes, and the check would pass no
+       * matter what. Scope to the menu this call actually opened: the last one in
+       * the DOM, which is the one just appended. */
+      const searchFor = (id, n) => {
+        const s = document.createElement('select');
+        s.id = id;
+        for (let i = 0; i < n; i++) {
+          const o = document.createElement('option');
+          o.value = 'v' + i;
+          o.textContent = 'option number ' + i;
+          s.appendChild(o);
+        }
+        const holder = document.createElement('div');
+        document.body.appendChild(holder);
+        holder.appendChild(s);
+        prettySelect(s);
+        holder.querySelector('.pretty-select').click();
+        const all = document.querySelectorAll('.model-menu');
+        const opened = all[all.length - 1];
+        const has = !!opened && !!opened.querySelector('input[type="search"]');
+        if (typeof closeAllMenus === 'function') closeAllMenus();
+        holder.remove();
+        return has;
+      };
+      const min = MENU_SEARCH_MIN;
+      rows.searchMin = min;
+      rows.shortListNoSearch = searchFor('set-some-other-thing', Math.max(1, min - 5)) === false;
+      rows.longListSearches = searchFor('set-some-other-long', min + 5) === true;
+      /* ...and the exempt picker gets one even when it is shorter than the
+       * threshold, which is the regression this check was written for. */
+      rows.shortDefaultModelStillSearches = searchFor('set-default-model', 3) === true;
+    }
     $('settings-dialog').close();
     return rows;
   })()))()`));
@@ -144,6 +185,15 @@ const getJson = (p) => new Promise((res, rej) => {
   if (out.fontRows < 5) fail(`the font menu has only ${out.fontRows} rows - the presets/font list is missing`);
   if (!out.fontMenuBelow) fail('the font menu opened above the field instead of below it');
   if (!out.defaultSearch) fail('the default-model picker is not searchable');
+  if (out.shortListNoSearch !== true) {
+    fail(`a list of ${out.searchMin - 5} options got a search box - the threshold is ${out.searchMin} and short lists should keep the plain dropdown`);
+  }
+  if (out.longListSearches !== true) {
+    fail(`a list of ${out.searchMin + 5} options got no search box - the threshold is ${out.searchMin}`);
+  }
+  if (out.shortDefaultModelStillSearches !== true) {
+    fail('the default-model picker lost its search box on a short list - it is exempt from the threshold');
+  }
   console.log(`  font menu: ${out.fontRows} rows in the shared menu component`);
   console.log('  PASS opening settings builds no font list, and the font box still gets one');
   if (problems.length) fail(problems.slice(0, 3).join(' | '));
