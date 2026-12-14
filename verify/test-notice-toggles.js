@@ -82,7 +82,7 @@ const getJson = (p) => new Promise((res, rej) => {
   }
   if (!(await evalJs("typeof noticeOn === 'function' ? 1 : 0"))) fail('the app never became ready');
 
-  const res = await evalJs(`(() => {
+  const res = await evalJs(`(async () => {
     const out = {};
     const KEYS = ['noticeSessionSwitch', 'noticeInstanceSwitch', 'noticeModelSwitch'];
 
@@ -140,6 +140,55 @@ const getJson = (p) => new Promise((res, rej) => {
     out.errorCountBefore = before;
     out.errorCountAfter = after;
 
+    /* 6. The toggles are worth nothing unless the toasts they govern actually
+     *    consult them. Every check above is about noticeOn() itself, which would
+     *    have passed happily while three call sites kept announcing themselves
+     *    regardless - which is exactly what happened. So drive the real paths and
+     *    look at what reached the reader.
+     *
+     *    Matching on the toast's own text rather than counting toasts: an error
+     *    toast from an unrelated round-trip is noise here, and counting nodes
+     *    would let it masquerade as the notice being on. */
+    const sawToast = (re) => [...RECENT_TOASTS.keys()].some((t) => re.test(t));
+
+    // 6a. the model picker. The gated toast is in $('model-select').onchange, not
+    //     in applyDefaultModel(), so the picker has to be driven the way a reader
+    //     drives it.
+    const sel = document.getElementById('model-select');
+    out.modelPickerPresent = !!sel && sel.options.length > 0;
+    if (out.modelPickerPresent) {
+      const pick = async () => {
+        RECENT_TOASTS.clear();
+        sel.value = sel.options[sel.options.length - 1].value;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        await new Promise((r) => setTimeout(r, 900));
+        return sawToast(/Model switched/i);
+      };
+      SET.noticeModelSwitch = false;
+      out.modelSwitchQuiet = (await pick()) === false;
+      SET.noticeModelSwitch = true;
+      out.modelSwitchAnnounced = (await pick()) === true;
+      delete SET.noticeModelSwitch;
+    }
+
+    // 6b. entering and leaving remote mode. exitRemoteMode() only acts when the
+    //     page thinks it is remote, so set that first; it then reconnects, which
+    //     is why this runs after everything else that needs the socket.
+    const remoteProbe = async (on) => {
+      RECENT_TOASTS.clear();
+      SET.noticeInstanceSwitch = on;
+      S.remote = 'http://127.0.0.1:1';
+      S.remoteName = 'verify-remote';
+      exitRemoteMode();
+      await new Promise((r) => setTimeout(r, 300));
+      return sawToast(/Back to this machine/i);
+    };
+    out.remoteQuiet = (await remoteProbe(false)) === false;
+    out.remoteAnnounced = (await remoteProbe(true)) === true;
+    delete SET.noticeInstanceSwitch;
+    S.remote = null;
+    S.remoteName = null;
+
     localStorage.removeItem('piwebui-settings');
     return out;
   })()`);
@@ -163,6 +212,15 @@ const getJson = (p) => new Promise((res, rej) => {
   want('and they persist to storage without a reload', res.persisted, res.persisted);
   want('unticking them turns all three off again', res.afterToggleOff, res.afterToggleOff);
   want('an error toast still appears with every notice off', res.errorToastAppeared, { before: res.errorCountBefore, after: res.errorCountAfter });
+
+  // The three call sites the review found still announcing themselves.
+  if (!res.modelPickerPresent) {
+    fail('the model picker has no options - the bridge reported no models, so the switch cannot be exercised');
+  }
+  want('switching models says nothing while the notice is off', res.modelSwitchQuiet, res.modelSwitchQuiet);
+  want('...and says "Model switched" while it is on', res.modelSwitchAnnounced, res.modelSwitchAnnounced);
+  want('leaving a remote instance says nothing while the notice is off', res.remoteQuiet, res.remoteQuiet);
+  want('...and says "Back to this machine" while it is on', res.remoteAnnounced, res.remoteAnnounced);
 
   let bad = 0;
   for (const c of checks) {

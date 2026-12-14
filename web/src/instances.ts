@@ -259,7 +259,12 @@ export async function enterRemoteMode(inst?: any) : Promise<any> {
   S.remoteName = inst.name || origin;
   try { sessionStorage.setItem('piwebui-remote', JSON.stringify({ url: origin, name: S.remoteName })); } catch { /* private mode */ }
   closeMenu();
-  toast(`Looking at ${S.remoteName} (through this machine)`);
+  /* Entering and leaving remote mode is an instance switch, so it follows the
+   * same switch as picking an instance. Both directions: announcing one and not
+   * the other would leave the reader unable to tell which machine they were on. */
+  if (noticeOn('noticeInstanceSwitch')) {
+    toast(`Looking at ${S.remoteName} (through this machine)`);
+  }
   await reloadForInstance();
 }
 
@@ -268,7 +273,7 @@ export function exitRemoteMode() {
   S.remote = null;
   S.remoteName = null;
   try { sessionStorage.removeItem('piwebui-remote'); } catch { /* ignore */ }
-  toast('Back to this machine');
+  if (noticeOn('noticeInstanceSwitch')) toast('Back to this machine');
   reloadForInstance();
 }
 
