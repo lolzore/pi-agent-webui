@@ -362,8 +362,14 @@ export function makeToolCard(name?: any, opts: any = {}) {
   const body = el('div', 'tool-body hidden');
   /* A click is the reader's own decision about this card and outranks the
    * auto-expand default, so it is recorded here and honoured by
-   * syncToolBodyOpen() when later content arrives. */
-  head.onclick = () => { body._manualOpen = true; syncToolBodyOpen(body); };
+   * syncToolBodyOpen() when later content arrives.
+   *
+   * What gets recorded is the state they chose, not merely that they clicked.
+   * A flag that only says "this card has been touched" cannot express "close it",
+   * so the first click could not close an open card - it re-asserted "open" and
+   * the card never moved. Reading the current state first is what makes the click
+   * a toggle again. */
+  head.onclick = () => { body._manualOpen = body.classList.contains('hidden'); syncToolBodyOpen(body); };
   card.append(head, body);
   const cardObj: Record<string, any> = { card, head, body, stateEl, timerEl, _timer: null, _start: 0, _running: false, _timeoutMs: 0, _bodySticky: true };
   /* While the arguments stream in, the body follows the newest line. If the

@@ -17,8 +17,9 @@
  * The rules, decided here at render time so they cannot drift between callers:
  *   - an empty body stays closed. Expanding one produced a tall blank card that
  *     read as a broken tool call (issue #290 follow-up);
- *   - a body the reader opened by hand stays open. The click outranks the
- *     default, so later content must not collapse a card they are reading.
+ *   - a body the reader chose stays as they chose it. The click outranks the
+ *     default, so later content must not collapse a card they opened - and must
+ *     not reopen one they closed either. The choice is a state, not a flag.
  */
 import { SET } from '@/settings-store';
 
@@ -35,7 +36,14 @@ function hasContent(body: any): boolean {
  * removing 'hidden' - it applies the setting and keeps an empty body closed. */
 export function syncToolBodyOpen(body?: any): void {
   if (!body) return;
-  if (body._manualOpen) { body.classList.toggle('hidden', !hasContent(body)); return; }
+  /* `undefined` means nobody has expressed a preference, so the setting decides.
+   * Once the reader clicks, their choice decides - in both directions. An empty
+   * body still stays closed either way: a card expanded to nothing is the tall
+   * blank rectangle the #290 follow-up was about. */
+  if (typeof body._manualOpen === 'boolean') {
+    body.classList.toggle('hidden', !body._manualOpen || !hasContent(body));
+    return;
+  }
   body.classList.toggle('hidden', !hasContent(body) || SET.autoExpandTools !== true);
 }
 
