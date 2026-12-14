@@ -196,6 +196,20 @@ const getJson = (p) => new Promise((res, rej) => {
       return { fg: cs.color, bg: cs.backgroundColor, ratio: ratio(fg, bg) };
     };
 
+    /* Surfaces whose background comes from a --*-bg token rather than a literal.
+     * Each of these used to hardcode its own colour, which is exactly why a theme
+     * flip could not reach them. */
+    const OWN_SURFACES = [
+      ['toolCard', '.tool-card'],
+      ['goalBar', '.goal-bar'],
+      ['compactionWho', '.msg.compaction .who'],
+      ['bannerWarn', '.banner.warn'],
+      ['bannerError', '.banner.error'],
+      ['editBanner', '.edit-banner'],
+    ];
+    const OWN_TOKENS = ['tool-bg', 'bar-bg', 'compaction-bg', 'compaction-accent',
+      'warn-bg', 'error-bg', 'edit-bg', 'code-bg', 'inset-bg'];
+
     const readAll = (theme) => {
       SET.appearanceMode = theme;
       applyAppearanceMode();
@@ -217,6 +231,22 @@ const getJson = (p) => new Promise((res, rej) => {
         bannerError: measure('.banner.error'),
         compactionWho: measure('.msg.compaction .who'),
         who: measure('.msg.assistant .who'),
+        /* The surface's OWN background, with no ancestor composited in. measure()
+         * above walks up until it finds something opaque, which is right for asking
+         * "can this be read" and wrong for asking "did this surface get a background
+         * at all" - a card whose background declaration was dropped entirely still
+         * scores well, because it inherits the page it sits on. These two answers are
+         * different questions and both are needed. */
+        ownAlpha: Object.fromEntries(OWN_SURFACES.map(([k, sel]) => {
+          const el = host.querySelector(sel);
+          if (!el) return [k, null];
+          const c = rgb(getComputedStyle(el).backgroundColor);
+          return [k, c ? c.a : 0];
+        })),
+        /* ...and the tokens themselves, because a self-referential custom property
+         * is invalid at computed-value time and reads back as the empty string. */
+        tokens: Object.fromEntries(OWN_TOKENS.map((t) =>
+          [t, getComputedStyle(document.documentElement).getPropertyValue('--' + t).trim()])),
       };
     };
 
@@ -285,6 +315,36 @@ const getJson = (p) => new Promise((res, rej) => {
   want('...and in dark mode', /#cc0066|204, 0, 102/i.test(String(res.accentInDark)), res.accentInDark);
   want('the dim accent is computed, not empty', !!res.accentDimInLight, res.accentDimInLight);
   want('textOutline still behaves', res.outlineOff === true && res.outlineOn === true, { off: res.outlineOff, on: res.outlineOn });
+
+  /* A theme flip that only flips tokens is not a theme: the surfaces that hardcoded
+   * their own colours never noticed it. These two checks are about the tokens being
+   * *valid*, which is a different question from the contrast numbers above.
+   *
+   * A custom property that refers to itself is a cycle, so it is invalid at
+   * computed-value time. That does not throw and does not warn - it silently drops
+   * every declaration that used it, which means the surface ends up with no
+   * background at all. Contrast measurements cannot see that, because a surface
+   * with no background is measured against whatever it sits on and still reads
+   * fine. So: the token must resolve, and the surface must own a background. */
+  const TOKEN_LABEL = { 'tool-bg': 'a tool card', 'bar-bg': 'the goal bar', 'compaction-bg': 'a compaction header',
+    'compaction-accent': 'the compaction accent', 'warn-bg': 'a warning banner', 'error-bg': 'an error banner',
+    'edit-bg': 'the edit banner', 'code-bg': 'a code block', 'inset-bg': 'an inset panel' };
+  for (const [themeName, snap] of [['dark', d], ['light', l]]) {
+    for (const t of Object.keys(snap.tokens || {})) {
+      want(`--${t} (${TOKEN_LABEL[t] || t}) resolves to a real value in ${themeName} mode, not a self-reference`,
+        !!snap.tokens[t], { token: t, got: snap.tokens[t] });
+    }
+    for (const [k, alpha] of Object.entries(snap.ownAlpha || {})) {
+      if (alpha === null) continue; // surface not in the fixture; not this check's business
+      want(`${k} owns a background in ${themeName} mode rather than inheriting one`,
+        alpha > 0, { surface: k, ownAlpha: alpha });
+    }
+  }
+  // Guard the guard: if the fixture stops rendering these, the checks above quietly
+  // stop checking anything.
+  want('the fixture still renders every token-owned surface',
+    ['toolCard', 'compactionWho', 'bannerWarn', 'bannerError'].every((k) => d.ownAlpha && d.ownAlpha[k] !== null),
+    d.ownAlpha);
 
   let bad = 0;
   for (const c of checks) {

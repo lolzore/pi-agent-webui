@@ -71,15 +71,15 @@
   --code-dim: #8b94a5;
   --inset-bg: #12161d;
   --inset-text: #dde3ec;
-  --tool-bg: var(--tool-bg);
-  --bar-bg: var(--bar-bg);
+  --tool-bg: #141821;
+  --bar-bg: #141a26;
   --user-bubble-bg: #1a2231;
   --user-bubble-border: #2a3b57;
-  --compaction-bg: var(--compaction-bg);
-  --compaction-accent: var(--compaction-accent);
-  --warn-bg: var(--warn-bg);
-  --error-bg: var(--error-bg);
-  --edit-bg: var(--edit-bg);
+  --compaction-bg: #14202e;
+  --compaction-accent: #2a4a6a;
+  --warn-bg: #33270e;
+  --error-bg: #331513;
+  --edit-bg: #2b2410;
   --radius: 10px;
   /* Issue #293: Concrete Windows fonts come first. `ui-monospace` follows the
      browser's own monospace preference, so a machine whose preference points at
