@@ -313,8 +313,22 @@ const PNG_USER = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAf
   await sleep(200);
   const narrow = await evalJs(`(() => {
     const host = transcriptHost();
-    const row = host.querySelector('.msg.user');
-    if (!row) return { error: 'no user row' };
+    let row = host.querySelector('.msg.user');
+    /* Build the row rather than hope for one. Setting the device metrics above
+     * can make the app re-render the transcript from the session file, and this
+     * bridge's session may hold no reader messages at all - so the rows the first
+     * pass drew can be gone by the time this runs. The check is about the layout
+     * at a phone width, not about whatever the session happened to contain, so it
+     * should not depend on that. */
+    if (!row) {
+      const made = makeMsgShell('user', 'you');
+      const b2 = document.createElement('div');
+      b2.className = 'bubble';
+      b2.textContent = 'a reader message at a phone width';
+      made.root.appendChild(b2);
+      host.appendChild(made.root);
+      row = made.root;
+    }
     const r = row.getBoundingClientRect();
     const b = row.querySelector('.bubble').getBoundingClientRect();
     return {
