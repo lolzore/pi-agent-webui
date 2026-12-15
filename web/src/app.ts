@@ -18,7 +18,7 @@ import { addFolderDialog, assignToFolder, dragSession, loadForkCollapse, refresh
 import { maybeShowSetup } from '@/settings-pi';
 import { SET, SETTINGS_CLIENT_ID, loadServerSettings, loadSessionUi, reloadSettingsFromServer, saveSessionUi, saveSettings, settingsLoaded } from '@/settings-state';
 import { applySettings } from '@/settings-ui';
-import { acceptAvatarFile, populateTtsVoiceSelect, setBackgroundFromFile } from '@/settings';
+import { acceptAvatarFile, acceptUserAvatarFile, populateTtsVoiceSelect, setBackgroundFromFile } from '@/settings';
 import { SHORTS_FEEDS, applyReelsWidth, autoOpenShortsIfEnabled, reelsHidden, shortsAreDesktopOnly, showReels } from '@/shorts';
 import { handleRpcMessage, updateStreamUi, updateViewBanner } from '@/stream';
 import { ensureTick, openSubagentsMenu, updateSubagentsBtn } from '@/subagents';
@@ -2055,6 +2055,26 @@ export function avatarNode(sizeClass?: any, forceLocal?: any, still?: any) {
   return avatarNodeFrom(avatarWant(forceLocal, still), sizeClass);
 }
 
+/* The reader's own picture (issue #7), on the right-hand side of their messages.
+ *
+ * Deliberately simpler than the agent's: there is no per-instance override, because
+ * an instance is a way of reaching a different agent, not a different person. The
+ * animated-avatar cap is not reimplemented here - asking for a still frame is the
+ * same request the agent's row makes, so both sides obey the same slider rather
+ * than the reader's side quietly opting out of it. Size comes from --avatar-size,
+ * so one dial moves both. */
+export function userAvatarWant(still?: any) {
+  if (!SET.userAvatar) return null;
+  const crop = SET.userAvatarCrop;
+  if (!still) return { src: SET.userAvatar, crop, ready: true };
+  const shown = avatarStillSrc(SET.userAvatar);
+  return { src: shown, crop, ready: !!shown };
+}
+
+export function userAvatarNode(sizeClass?: any, still?: any) {
+  return avatarNodeFrom(userAvatarWant(still), sizeClass);
+}
+
 export function avatarNodeFrom(want?: any, sizeClass?: any) {
   if (!want || !want.ready) return null;
   const wrap = el('span', `avatar-wrap${sizeClass ? ' ' + sizeClass : ''}`);
@@ -2085,7 +2105,12 @@ export function putAvatarIn(slot?: any, want?: any) {
   const node = avatarNodeFrom(want, undefined);
   if (!node) return false;
   const old = slot.querySelector('.avatar-wrap');
-  slot.insertBefore(node, slot.firstChild);
+  /* Issue #7: the reader's row is mirrored, so its picture sits at the outer
+   * (right) edge. Inserting at firstChild - which is right for the agent - would
+   * move it in front of the name the next time a setting changed the picture. */
+  const mine = !!slot.closest && !!slot.closest('.msg.user');
+  if (mine) slot.appendChild(node);
+  else slot.insertBefore(node, slot.firstChild);
   if (old) { releaseVideosIn(old); old.remove(); }
   return true;
 }
@@ -2124,14 +2149,35 @@ export function avatarAnimateCount() {
  * renders and from the ticker, and it only touches a slot whose picture actually
  * changed - rebuilding an avatar restarts its video. */
 export function animateAvatarGroup() {
-  const heads: any[] = [...document.querySelectorAll('.msg.assistant .who')];
+  /* Issue #7: both sides are in one walk now. The slider says how many of the
+   * newest *messages* animate, and a message is a message whichever side of the
+   * transcript it is on - counting only the agent's rows would give the reader's
+   * picture a rule of its own. Each row is filled from its own slot, so the
+   * agent's crop and the reader's crop stay separate. */
+  const heads: any[] = [...document.querySelectorAll('.msg.assistant .who, .msg.user .who')];
   const want = Math.min(avatarAnimateCount(), heads.length);
   const firstLive = heads.length - want;      // heads before this index are stills
-  const live = avatarWant(false, false);
-  const still = avatarWant(false, true);
+  const liveAgent = avatarWant(false, false);
+  const stillAgent = avatarWant(false, true);
+  const liveUser = userAvatarWant(false);
+  const stillUser = userAvatarWant(true);
   heads.forEach((who?: any, i?: any) => {
-    const target = i >= firstLive ? live : still;
-    if (target && target.ready) putAvatarIn(who, target);
+    const mine = !!who.closest && !!who.closest('.msg.user');
+    const target = i >= firstLive ? (mine ? liveUser : liveAgent) : (mine ? stillUser : stillAgent);
+    if (target && target.ready) { putAvatarIn(who, target); return; }
+    /* Two different situations reach here, and they need opposite answers.
+     *
+     * target === null means the picture is gone - the reader cleared it, or the
+     * agent has no avatar. The slot has to be emptied, or the old picture stays
+     * on screen and removing the avatar appears to do nothing.
+     *
+     * target.ready === false means it is not there *yet*: the still frame is
+     * still being captured. Clearing on that would blank every row for a moment
+     * on every settings change, which is a worse bug than the one being fixed.
+     *
+     * Treating the two as one - which is what `if (target && target.ready)` did -
+     * is why the cleared case left the old avatars behind. */
+    if (!target) clearAvatarIn(who);
   });
   syncAvatarVideos();
   // the sync above needs a ticker to keep running; ensureTick decides
@@ -2142,7 +2188,9 @@ export function animateAvatarGroup() {
  * a render has left the avatars in the wrong state (a new message arrives with a
  * still, and the oldest animated message has to give its video back). */
 export function avatarAnimNeeded() {
-  const heads: any[] = [...document.querySelectorAll('.msg.assistant .who')];
+  // Same set animateAvatarGroup walks, for the same reason: the ticker has to
+  // notice a reader-side avatar falling out of the cap as well.
+  const heads: any[] = [...document.querySelectorAll('.msg.assistant .who, .msg.user .who')];
   if (!heads.length) return false;
   const want = Math.min(avatarAnimateCount(), heads.length);
   const tail = heads.slice(-want);
@@ -2160,6 +2208,21 @@ export function avatarSlotMatches(slot?: any, want?: any) {
   if (!media) return false;
   if (media.getAttribute('src') !== want.src) return false;
   return (media.dataset.crop || '') === JSON.stringify(want.crop || null);
+}
+
+/* Empty an avatar slot. putAvatarIn() only ever puts something in, so once the
+ * picture was cleared there was nothing left that could take the old one out:
+ * the reader removed their avatar and it stayed on screen, on every row, until
+ * a reload. A slot holds either a .avatar-wrap or bare media depending on which
+ * of the two writers last touched it, so both are cleared. */
+export function clearAvatarIn(slot?: any): boolean {
+  if (!slot) return false;
+  const olds = [...slot.querySelectorAll('.avatar-wrap'),
+    ...[...slot.children].filter((c: any) => c.matches && c.matches('img, video'))];
+  if (!olds.length) return false;
+  releaseVideosIn(slot);
+  olds.forEach((n: any) => n.remove());
+  return true;
 }
 
 /* Re-render every avatar after the image, its crop or its size changes. */
@@ -2246,7 +2309,16 @@ export function makeMsgShell(role?: any, who?: any) {
     head.appendChild(el('span', 'agent-name-label', displayAgentName() || 'pi'));
     head.appendChild(el('span', 'who-text', ` · ${who}`));
   } else {
-    head.appendChild(el('span', 'who-text', who));
+    /* Issue #7: the reader's own row is mirrored - name first, picture on the
+     * outer (right) edge - so the two sides read as a conversation instead of two
+     * left-aligned stacks. System rows keep a label and no picture. */
+    if (role.includes('user')) {
+      head.appendChild(el('span', 'who-text', who));
+      const av = userAvatarNode(undefined, true);
+      if (av) head.appendChild(av);
+    } else {
+      head.appendChild(el('span', 'who-text', who));
+    }
   }
   const tools = el('span', 'msg-tools');
   head.appendChild(tools);
@@ -2661,6 +2733,8 @@ export function wireDropRow(node?: any, onFile?: any, label?: any) {
 }
 
 wireDropRow($('set-avatar-preview') && $('set-avatar-preview').closest('.avatar-row'), (f?: any) => acceptAvatarFile(f), 'Profile image');
+// Issue #7: the reader's own picture takes a dropped file too, like the agent's.
+wireDropRow($('set-user-avatar-preview') && $('set-user-avatar-preview').closest('.avatar-row'), (f?: any) => acceptUserAvatarFile(f), 'Your picture');
 wireDropRow($('bg-input') && $('bg-input').closest('.rate-row'), (f?: any) => setBackgroundFromFile(f), 'Background');
 wireDropRow($('setup-avatar-preview') && $('setup-avatar-preview').closest('.avatar-row'), (f?: any) => acceptAvatarFile(f), 'Profile image');
 wireDropRow($('setup-bg-upload') && $('setup-bg-upload').closest('.rate-row'), (f?: any) => setBackgroundFromFile(f), 'Background');

@@ -555,6 +555,12 @@ if [ -n "$SPATH" ]; then
     # that the box cannot move for identical or for changing values.
     run "context label: text node reused when unchanged, box does not move" \
         node "$V/test-ctx-ring.js" "http://127.0.0.1:$PORT" "$BROWSER"
+    # Issue #7: the agent's picture on the left, the reader's on the right. Also
+    # the check that the two sides keep their own picture and crop while sharing
+    # the size dial and the animated-avatar walk - the part that is easy to break
+    # by giving one side its own rules.
+    run "avatar sides: mirrored rows, independent crops, one size dial" \
+        node "$V/test-avatar-sides.js" "http://127.0.0.1:$PORT" "$BROWSER"
     # The ring follows the session on screen, including a read-only view while
     # the agent keeps running in its own session.
     run "context sessions: ring follows idle and read-only session switches" \

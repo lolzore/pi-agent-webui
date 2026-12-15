@@ -73,6 +73,12 @@ export function openSettings() {
   const prev = $('set-avatar-preview');
   if (SET.avatar) { prev.src = SET.avatar; prev.style.visibility = 'visible'; }
   else prev.style.visibility = 'hidden';
+  // Issue #7: the reader's own picture, given the same preview treatment.
+  const uprev = $('set-user-avatar-preview');
+  if (uprev) {
+    if (SET.userAvatar) { uprev.src = SET.userAvatar; uprev.style.visibility = 'visible'; }
+    else uprev.style.visibility = 'hidden';
+  }
   $('set-voice-autosend').checked = !!SET.voiceAutoSend;
   $('set-font').value = SET.fontFamily || '';
   $('set-show-thinking').checked = SET.showThinking !== false;
@@ -259,6 +265,54 @@ $('btn-avatar-clear').onclick = () => {
   SET.avatarCrop = null;
   saveSettings();
   toast('Profile image removed');
+};
+
+/* Issue #7: the reader's own picture, on the right-hand side of their messages.
+ *
+ * Same upload path as the agent's - stored as a file rather than inlined, because
+ * a GIF or a short video as a data URL would blow the localStorage quota - but a
+ * separate slot, so cropping one cannot move the other. There is deliberately no
+ * per-instance override here: an instance is a way of reaching a different agent,
+ * not a different person reading the transcript. */
+$('btn-user-avatar-upload').onclick = () => $('user-avatar-input').click();
+export async function acceptUserAvatarFile(f?: any) : Promise<any> {
+  if (!f) return;
+  const isVideo = f.type.startsWith('video/') || /\.(mp4|webm|mov|m4v|ogv|mkv)$/i.test(f.name);
+  const isImage = f.type.startsWith('image/') || /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i.test(f.name);
+  if (!isVideo && !isImage) { toast('Pick an image, GIF or video file', 'warning'); return; }
+  toast(isVideo ? 'Uploading picture…' : 'Uploading picture…');
+  try {
+    const up: any = await uploadFile(f);
+    SET.userAvatar = `/api/bg-file?name=${encodeURIComponent(up.path.split(/[\\/]/).pop())}`;
+    SET.userAvatarCrop = null;
+    saveSettings();
+    toast('Your picture updated — adjust the framing if needed');
+    openCropper('user-avatar');
+  } catch (err: any) {
+    if (isImage && f.size < 1.5 * 1024 * 1024) {
+      try {
+        SET.userAvatar = await readAsDataUrl(f);
+        SET.userAvatarCrop = null;
+        saveSettings();
+        toast('Your picture set for this session (bridge not reachable to store it)');
+        return;
+      } catch { /* fall through */ }
+    }
+    toast(`Upload failed: ${err.message}`, 'error');
+  }
+}
+
+$('user-avatar-input').onchange = (e?: any) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  return acceptUserAvatarFile(f);
+};
+$('btn-user-avatar-crop').onclick = () => openCropper('user-avatar');
+$('btn-user-avatar-clear').onclick = () => {
+  SET.userAvatar = null;
+  SET.userAvatarCrop = null;
+  saveSettings();
+  toast('Your picture removed');
 };
 
 $('set-tts-voice').onchange = (e?: any) => { SET.ttsVoiceURI = e.target.value || null; saveSettings(); };

@@ -9,6 +9,8 @@
 const DEFAULT_SETTINGS: Record<string, any> = {
   agentName: 'pi',        // display name next to the agent's messages
   avatar: null,           // dataURL shown next to the agent's name
+  userAvatar: null,       // dataURL shown on the reader's own messages (#7)
+  userAvatarCrop: null,   // {x, y, z} — manual crop of the reader's picture
   ttsVoiceURI: null,      // preferred browser speechSynthesis voice
   ttsRate: 1.05,
   voiceAutoSend: false,   // send the composer automatically after voice input
@@ -52,6 +54,8 @@ const DEFAULT_SETTINGS: Record<string, any> = {
   textOutlineColor: '#000000', // outline colour
   avatarSize: 34,         // px — agent profile image in the chat
   avatarCrop: null,       // {x, y, z} — manual crop of the profile image
+  // The reader's own picture uses the agent's size and animated-avatar rules, so
+  // there is no separate size setting: one dial moves both sides together.
   bgCrop: null,           // {x, y, z} — manual crop of the background
   typeAnywhere: false,    // start typing in the composer without clicking it
   composerPreview: false, // show a markdown preview of the composer's text under the box (issue #4)
