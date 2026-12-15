@@ -12,7 +12,7 @@ import { loadPetLibrary, syncPetOptionVisibility } from '@/pet';
 import { closeAuthProviderMenu, loadAuthProviders, loadExtensionsTab, loadPiProviders, stopPiProvidersRetry } from '@/pi-panel';
 import { loadPiConfig, loadSearxngConfig } from '@/settings-pi';
 import { SET, saveSettings } from '@/settings-state';
-import { syncDependentSettings } from '@/settings-ui';
+import { applyAppearanceMode, syncDependentSettings } from '@/settings-ui';
 import { refreshLanSetting, setGamerSpeedVisible, syncCursorUi, syncDoneSoundUi } from '@/settings-tools';
 import { SHORTS_FEEDS } from '@/shorts';
 import { toast } from '@/toasts';
@@ -117,6 +117,7 @@ export function openSettings() {
   $('set-bg-volume').value = SET.bgVolume == null ? 50 : Number(SET.bgVolume);
   $('set-bg-volume-val').textContent = `${SET.bgVolume == null ? 50 : Number(SET.bgVolume)}%`;
   $('set-bg-audio').checked = !!SET.bgAudio;
+  if ($('set-appearance-mode')) $('set-appearance-mode').value = SET.appearanceMode || 'dark';
   $('set-gamer').checked = !!SET.gamerMode;
   if ($('set-gamer-speed')) {
     $('set-gamer-speed').value = String(Number(SET.gamerSpeed) || 16);
@@ -389,6 +390,17 @@ export async function setBackgroundFromFile(f?: any) : Promise<any> {
   }
 };
 $('btn-bg-clear').onclick = () => { SET.themeBg = null; SET.bgCrop = null; saveSettings(); };
+
+/* Appearance mode (issue #1). applyAppearanceMode() is what actually flips the
+ * palette; saveSettings() also runs applySettings(), which calls it, so the
+ * explicit call here is only for the case where that path is not taken. */
+if ($('set-appearance-mode')) {
+  $('set-appearance-mode').onchange = (e?: any) => {
+    SET.appearanceMode = e.target.value || 'dark';
+    applyAppearanceMode();
+    saveSettings();
+  };
+}
 $('btn-bg-crop').onclick = () => openCropper('bg');
 
 /* The frame aspect is the window's, so a resize changes how much of a cropped

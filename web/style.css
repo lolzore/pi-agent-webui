@@ -1,3 +1,54 @@
+/* Light palette (issue #1). Dark stays the default; this overrides the same
+ * custom properties rather than rewriting any rule, so every component picks it
+ * up for free. Selected by the data-theme attribute that applyAppearanceMode()
+ * sets on <html>.
+ *
+ * The accent and the status colours are darkened rather than reused: #5b9dff on
+ * #ffffff is roughly 3:1, which fails for body text. They have to carry the same
+ * jobs on a light ground, which means different values.
+ *
+ * Known limit: this covers everything themed through the tokens below. Colours
+ * written as literals further down this file (the system message background,
+ * the compaction block, several rgba() shadows) do not flip. Those are worth a
+ * follow-up pass once the palette is settled. */
+:root[data-theme="light"] {
+  --bg: #f4f6fa;
+  --bg-panel: #ffffff;
+  --bg-elev: #eaeef5;
+  --bg-hover: #dde4ee;
+  --border: #c8d1de;
+  --text: #171c24;
+  --text-dim: #5c6675;
+  /* Deeper than it looks: the accent is used as a TEXT colour in several places (a
+     compaction header, the user's name, the tool buttons), and at #2f6fd0 it came
+     in at 4.17:1 against a light panel - just under the 4.5 that reads as legible.
+     This is the same blue with enough depth to carry text. (issue #1) */
+  --accent: #245fae;
+  --accent-dim: #cadcf7;
+  --green: #1c7a45;
+  --red: #bf3b30;
+  --yellow: #8f6410;
+  /* A light theme keeps a dark code block - most editors do, and the diff colours
+     are tuned for one. What must not happen is the text on it inheriting --text,
+     which flips to near-black here: that is dark code on a near-black block, i.e.
+     unreadable. These say "this surface stays dark, and here is its own text".
+     (issue #1) */
+  --code-bg: #1b2430;
+  --code-text: #e6edf6;
+  --code-dim: #a3b3c6;
+  --inset-bg: #e8edf5;
+  --inset-text: #171c24;
+  --tool-bg: #f1f5fa;
+  --bar-bg: #eaf0f7;
+  --user-bubble-bg: #e2ebf8;
+  --user-bubble-border: #b7cbe8;
+  --compaction-bg: #e6eef8;
+  --compaction-accent: #b7cbe8;
+  --warn-bg: #fbf1d8;
+  --error-bg: #fbe9e7;
+  --edit-bg: #f6efd8;
+}
+
 :root {
   --bg: #101318;
   --bg-panel: #171b22;
@@ -11,6 +62,24 @@
   --green: #3fb968;
   --red: #e5534b;
   --yellow: #d9a53f;
+  /* Surfaces that are dark in both themes, with the text colour they need. Code
+     blocks and the inset panels used to hardcode their background and inherit
+     var(--text) for the rest, which is fine while there is one theme and unreadable
+     in the other. Every one of them names its own text now. (issue #1) */
+  --code-bg: #0c0e12;
+  --code-text: #dde3ec;
+  --code-dim: #8b94a5;
+  --inset-bg: #12161d;
+  --inset-text: #dde3ec;
+  --tool-bg: #141821;
+  --bar-bg: #141a26;
+  --user-bubble-bg: #1a2231;
+  --user-bubble-border: #2a3b57;
+  --compaction-bg: #14202e;
+  --compaction-accent: #2a4a6a;
+  --warn-bg: #33270e;
+  --error-bg: #331513;
+  --edit-bg: #2b2410;
   --radius: 10px;
   /* Issue #293: Concrete Windows fonts come first. `ui-monospace` follows the
      browser's own monospace preference, so a machine whose preference points at
@@ -434,7 +503,8 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 
 /* system messages (shell command output etc.) */
 .msg.system .bubble {
-  background: color-mix(in srgb, #12161d calc(var(--ui-alpha) * 100%), transparent);
+  background: color-mix(in srgb, var(--inset-bg) calc(var(--ui-alpha) * 100%), transparent);
+  color: var(--inset-text);
   border: 1px solid color-mix(in srgb, var(--border) calc(var(--ui-alpha) * 100%), transparent);
   font-family: var(--mono); font-size: 12.5px;
   white-space: pre-wrap; word-break: break-word;
@@ -447,8 +517,8 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 .msg.compaction .who {
   color: var(--accent); font-family: var(--mono); font-size: 12px;
   padding: 6px 12px;
-  background: color-mix(in srgb, #14202e calc(var(--ui-alpha) * 100%), transparent);
-  border: 1px solid color-mix(in srgb, #2a4a6a calc(var(--ui-alpha) * 100%), transparent);
+  background: color-mix(in srgb, var(--compaction-bg) calc(var(--ui-alpha) * 100%), transparent);
+  border: 1px solid color-mix(in srgb, var(--compaction-accent) calc(var(--ui-alpha) * 100%), transparent);
   border-radius: 8px;
 }
 /* The newest compaction is pinned to the end of the transcript (pi puts it at
@@ -459,7 +529,7 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 }
 .compaction-count {
   margin-left: auto; font-size: 10px; padding: 1px 6px; border-radius: 999px;
-  background: #2a4a6a; color: var(--text); opacity: .85; cursor: default;
+  background: var(--compaction-accent); color: var(--text); opacity: .85; cursor: default;
 }
 .msg.compaction details { margin-top: 6px; }
 .msg.compaction summary {
@@ -467,7 +537,8 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 }
 .msg.compaction summary:hover { color: var(--text); }
 .msg.compaction .compaction-body {
-  background: color-mix(in srgb, #12161d calc(var(--ui-alpha) * 100%), transparent);
+  background: color-mix(in srgb, var(--inset-bg) calc(var(--ui-alpha) * 100%), transparent);
+  color: var(--inset-text);
   border: 1px solid color-mix(in srgb, var(--border) calc(var(--ui-alpha) * 100%), transparent);
   border-radius: 8px;
   padding: 10px 12px; max-height: 340px; overflow-y: auto;
@@ -476,11 +547,12 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 /* diff view for file edits */
 .diffbox {
   font-family: var(--mono); font-size: 12px; line-height: 1.45;
-  background: color-mix(in srgb, #0c0e12 calc(var(--ui-alpha) * 100%), transparent);
+  background: color-mix(in srgb, var(--code-bg) calc(var(--ui-alpha) * 100%), transparent);
+  color: var(--code-text);
   border-radius: 6px; padding: 6px 0;
   overflow-x: auto; white-space: pre;
 }
-.diffbox .diff-file { padding: 0 10px 4px; color: var(--text-dim); border-bottom: 1px solid var(--border); margin-bottom: 4px; display: flex; justify-content: space-between; gap: 10px; }
+.diffbox .diff-file { padding: 0 10px 4px; color: var(--code-dim); border-bottom: 1px solid var(--border); margin-bottom: 4px; display: flex; justify-content: space-between; gap: 10px; }
 .diffbox .diff-count { font-weight: 600; }
 .diffbox .diff-count .c-add { color: #7ee2a0; }
 .diffbox .diff-count .c-del { color: #ff9d97; }
@@ -748,7 +820,8 @@ dialog#notice-detail-dialog[open] { display: flex; flex-direction: column; }
 .notice-detail-body {
   flex: 1 1 auto; min-height: 0; overflow: auto;
   border: 1px solid var(--border); border-radius: 8px;
-  padding: 12px 14px; background: color-mix(in srgb, #12161d calc(var(--ui-alpha) * 100%), transparent);
+  padding: 12px 14px; background: color-mix(in srgb, var(--inset-bg) calc(var(--ui-alpha) * 100%), transparent);
+  color: var(--inset-text);
   font-family: var(--chat-font); font-size: var(--chat-size, 14px); line-height: 1.55;
 }
 .notice-detail-text { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -1158,8 +1231,8 @@ html, body { overscroll-behavior: none; }
   border-radius: var(--radius); padding: 10px 14px;
 }
 .msg.user .bubble {
-  background: color-mix(in srgb, #1a2231 calc(var(--ui-alpha) * 100%), transparent);
-  border-color: #2a3b57;
+  background: color-mix(in srgb, var(--user-bubble-bg) calc(var(--ui-alpha) * 100%), transparent);
+  border-color: var(--user-bubble-border);
 }
 .msg .msg-tools { display: inline-flex; gap: 6px; margin-left: 8px; }
 .msg .msg-tools.pending { display: none; } /* live message: buttons appear once the turn is over */
@@ -1173,13 +1246,15 @@ html, body { overscroll-behavior: none; }
 .md p { margin: 0 0 8px; }
 .md p:last-child { margin-bottom: 0; }
 .md pre {
-  background: color-mix(in srgb, #0c0e12 calc(var(--ui-alpha) * 100%), transparent);
+  background: color-mix(in srgb, var(--code-bg) calc(var(--ui-alpha) * 100%), transparent);
+  color: var(--code-text);
   border: 1px solid color-mix(in srgb, var(--border) calc(var(--ui-alpha) * 100%), transparent);
   border-radius: 8px; padding: 10px 12px; overflow-x: auto;
   font-size: calc(12.5px * var(--chat-scale)); line-height: 1.5; font-family: var(--mono); margin: 8px 0;
 }
 .md code.inline {
-  background: color-mix(in srgb, #0c0e12 calc(var(--ui-alpha) * 100%), transparent);
+  background: color-mix(in srgb, var(--code-bg) calc(var(--ui-alpha) * 100%), transparent);
+  color: var(--code-text);
   border: 1px solid color-mix(in srgb, var(--border) calc(var(--ui-alpha) * 100%), transparent);
   border-radius: 4px; padding: 1px 5px; font-size: calc(12px * var(--chat-scale)); font-family: var(--mono);
 }
@@ -1235,7 +1310,7 @@ details.thinking .th-body { white-space: pre-wrap; margin-top: 6px; }
   border: 1px solid color-mix(in srgb, var(--border) calc(var(--ui-alpha) * 100%), transparent);
   border-radius: 8px;
   margin: 8px 0;
-  background: color-mix(in srgb, #141821 calc(var(--ui-alpha) * 100%), transparent);
+  background: color-mix(in srgb, var(--tool-bg) calc(var(--ui-alpha) * 100%), transparent);
   font-size: calc(12.5px * var(--chat-scale));
 }
 .tool-card .tool-head {
@@ -1342,7 +1417,7 @@ details.thinking .th-body { white-space: pre-wrap; margin-top: 6px; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle;
 }
 .widget-bar {
-  background: color-mix(in srgb, #141a26 calc(var(--ui-alpha) * 100%), transparent);
+  background: color-mix(in srgb, var(--bar-bg) calc(var(--ui-alpha) * 100%), transparent);
   border: 1px solid color-mix(in srgb, var(--border) calc(var(--ui-alpha) * 100%), transparent);
   border-radius: 8px;
   padding: 6px 10px; margin-bottom: 4px; white-space: pre-wrap; color: var(--text);
@@ -1356,7 +1431,7 @@ details.thinking .th-body { white-space: pre-wrap; margin-top: 6px; }
   /* The same box as the composer row and the stats bar (issue #127): it used
    * to fill the whole dock, so it stuck out past the + and send buttons. */
   max-width: 860px; width: calc(100% - 2 * var(--composer-pad-x));
-  background: color-mix(in srgb, #141a26 calc(var(--ui-alpha) * 100%), transparent);
+  background: color-mix(in srgb, var(--bar-bg) calc(var(--ui-alpha) * 100%), transparent);
   border: 1px solid color-mix(in srgb, var(--border) calc(var(--ui-alpha) * 100%), transparent);
   border-radius: 8px; padding: 6px 10px; margin: 0 auto 4px;
   cursor: pointer; font-size: 12px; color: var(--text);
@@ -1482,7 +1557,7 @@ body.run-active .status-bar.hidden[data-had-content] {
 .tool-timer.over-timeout { color: var(--yellow); }
 .edit-banner {
   max-width: 860px; margin: 0 auto 6px;
-  background: #2b2410; border: 1px solid var(--yellow); border-radius: 8px;
+  background: var(--edit-bg); border: 1px solid var(--yellow); border-radius: 8px;
   padding: 6px 10px; font-size: calc(12.5px * var(--chat-scale)); display: flex; justify-content: space-between;
   align-items: center; gap: 8px;
 }
@@ -1631,8 +1706,8 @@ body.run-active .status-bar.hidden[data-had-content] {
   max-width: 860px; margin: 8px auto 0; padding: 8px 12px; border-radius: 8px;
   font-size: 13px; display: flex; justify-content: space-between; align-items: center; gap: 8px;
 }
-.banner.warn { background: #33270e; border: 1px solid var(--yellow); }
-.banner.error { background: #331513; border: 1px solid var(--red); }
+.banner.warn { background: var(--warn-bg); border: 1px solid var(--yellow); }
+.banner.error { background: var(--error-bg); border: 1px solid var(--red); }
 #toasts {
   position: fixed; right: 16px; top: 56px; z-index: 100;
   display: flex; flex-direction: column; gap: 8px;

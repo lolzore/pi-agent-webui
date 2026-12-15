@@ -82,6 +82,10 @@ const DEFAULT_SETTINGS: Record<string, any> = {
   bgOpacity: 100,         // 0-100 — background image / video transparency
   bgAudio: false,         // play a background video's audio
   bgVolume: 50,           // 0-100
+  // Appearance mode (issue #1). 'dark' is the default and what every profile
+  // created before this existed renders as; 'system' follows the OS and re-applies
+  // without a reload.
+  appearanceMode: 'dark', // 'dark' | 'light' | 'system'
 };
 export let SET: Record<string, any> = { ...DEFAULT_SETTINGS };
 try {

@@ -559,6 +559,12 @@ if [ -n "$SPATH" ]; then
     # the agent keeps running in its own session.
     run "context sessions: ring follows idle and read-only session switches" \
         node "$V/test-ctx-sessions.js" "$BROWSER"
+    # Issue #1: light mode. Readable is a number, so this measures a contrast ratio
+    # on every surface the issue names rather than checking that a colour changed.
+    # Nine surfaces failed it: code blocks, the user's bubble, tool cards and the
+    # banners hardcoded a dark background and inherited --text, which flips.
+    run "light mode: every named surface flips and stays readable" \
+        node "$V/test-light-mode.js" "http://127.0.0.1:$PORT" "$BROWSER"
     # Issue #1: the message sent in a new chat was wiped from the transcript by
     # the user's own message_end (pi emits one), because that rebuilt the
     # transcript from a session file that had not been written yet.
