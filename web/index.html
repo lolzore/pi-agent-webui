@@ -597,6 +597,11 @@
       </select>
       <label>Background sound</label>
       <label class="check-label"><input id="set-bg-audio" type="checkbox"> play a background video's audio</label>
+      <label>Notices</label>
+      <label class="check-label"><input id="set-notice-session" type="checkbox"> tell me when a session is switched</label>
+      <label class="check-label"><input id="set-notice-instance" type="checkbox"> tell me when an agent instance is switched</label>
+      <label class="check-label"><input id="set-notice-model" type="checkbox"> tell me when the model is switched</label>
+      <div class="hint">A failed switch is always reported, whatever these say. Session, instance and model switches are off by default: each one is already visible on screen.</div>
       <label>Background volume</label>
       <div class="rate-row">
         <input id="set-bg-volume" type="range" min="0" max="100" step="5">

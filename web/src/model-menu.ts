@@ -10,6 +10,9 @@
 import { S, api, applyState, asArray, initSession, lastProgrammaticScroll, rpc, scrollbarIntent, send, syncSelect, waitForAgentReady } from '@/app';
 import { input } from '@/composer';
 import { SET, saveSettings } from '@/settings-state';
+// A leaf, so this adds no edge to the app <-> settings cycle that @/settings-state
+// would have added.
+import { noticeOn } from '@/settings-store';
 import { hideBanner, showBanner, toast } from '@/toasts';
 import { $, el } from '@/util';
 
@@ -717,7 +720,10 @@ export async function fixLlamaConfig(urls?: any) : Promise<any> {
         await rpc({ type: 'set_model', provider: pm.provider, modelId: pm.modelId });
         // applyState below picks up the model change and re-reads the levels
         await rpc({ type: 'get_state' }).then(applyState);
-        toast(`Model switched: ${pm.modelId}`);
+        /* Issue #6: routine by default. The picker already shows the current
+         * model, so this is a second copy of something on screen - and a failed
+         * switch below is an error, which is never suppressible. */
+        if (noticeOn('noticeModelSwitch')) toast(`Model switched: ${pm.modelId}`);
       } catch (e: any) {
         toast(`Agent restarted, but model switch failed: ${e.message}`, 'error');
       }
