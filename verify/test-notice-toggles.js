@@ -156,10 +156,29 @@ const getJson = (p) => new Promise((res, rej) => {
     //     drives it.
     const sel = document.getElementById('model-select');
     out.modelPickerPresent = !!sel && sel.options.length > 0;
+    /* Pick a model the agent can actually switch to. Taking the last option is
+     * not safe: the list ends with whatever llama-server entries are configured,
+     * and when that host is down set_model fails, the error path runs and the
+     * switch toast never appears - so the check would report the gate missing
+     * because of an unreachable server rather than because of the code.
+     * A mock-provider entry is preferred, and any other is the fallback. */
+    /* No regular expressions in here on purpose. This whole block is a template
+     * literal, so a backslash-slash inside it collapses to a bare slash before the
+     * page ever sees it: a /^:\/\//-style pattern would arrive as //: and the //
+     * would open a comment running to the end of the line, taking the closing
+     * parenthesis with it. String matching says the same thing and cannot do that. */
+    const pickOption = () => {
+      const all = [...sel.options];
+      const local = all.find((o) => String(o.value).indexOf('://') < 0 && String(o.value).indexOf('llama-server=') !== 0);
+      return (local || all[all.length - 1] || null);
+    };
+    out.pickedModel = pickOption() ? pickOption().value : null;
     if (out.modelPickerPresent) {
       const pick = async () => {
+        const o = pickOption();
+        if (!o) return false;
         RECENT_TOASTS.clear();
-        sel.value = sel.options[sel.options.length - 1].value;
+        sel.value = o.value;
         sel.dispatchEvent(new Event('change', { bubbles: true }));
         await new Promise((r) => setTimeout(r, 900));
         return sawToast(/Model switched/i);
