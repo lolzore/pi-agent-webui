@@ -162,11 +162,12 @@ const getJson = (p) => new Promise((res, rej) => {
      * switch toast never appears - so the check would report the gate missing
      * because of an unreachable server rather than because of the code.
      * A mock-provider entry is preferred, and any other is the fallback. */
-    /* No regular expressions in here on purpose. This whole block is a template
-     * literal, so a backslash-slash inside it collapses to a bare slash before the
-     * page ever sees it: a /^:\/\//-style pattern would arrive as //: and the //
-     * would open a comment running to the end of the line, taking the closing
-     * parenthesis with it. String matching says the same thing and cannot do that. */
+    /* No regular expressions in this block on purpose. It is inside a template
+     * literal, so an escaped slash collapses to a bare one before the page ever
+     * sees it - and a pattern that ends on a bare slash followed by another would
+     * arrive as a pair of slashes, which opens a comment running to the end of the
+     * line and takes the closing parenthesis with it. String matching says the
+     * same thing and cannot do that. */
     const pickOption = () => {
       const all = [...sel.options];
       const local = all.find((o) => String(o.value).indexOf('://') < 0 && String(o.value).indexOf('llama-server=') !== 0);
