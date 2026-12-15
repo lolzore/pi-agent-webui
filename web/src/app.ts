@@ -33,6 +33,13 @@ import { speak, ttsVoicesReady } from '@/voice';
  * has initialized; the object used to call it inline at load time. */
 S.collapsedForks = loadForkCollapse();
 
+/* Settings dropdowns over this many entries get a search box. Chosen so that the
+ * short lists in the settings dialog - a backend with three options, a rate with
+ * four - stay plain dropdowns, while the voices, the fonts and the model list are
+ * searchable. Same idea as the model picker's own list, which has always been
+ * searchable regardless of length. */
+export const MENU_SEARCH_MIN = 15;
+
 /* ───────────────────────── helpers ───────────────────────── */
 /* $, el, escapeHtml, fmtSize, timeStr and cssEscape live in util.js, loaded
  * before this file - the first phase of the #54 split. */
@@ -985,9 +992,21 @@ export function prettySelect(sel?: any) {
       title: (btn.getAttribute('data-title') || sel.title || 'choose').toLowerCase(),
       width: 360,
       force,
-      // The default-model list can be long; make that one searchable like the
-      // model picker itself. The other settings selects stay a plain list.
-      search: sel.id === 'set-default-model' ? 'search models…' : undefined,
+      /* A long list gets a search box instead of a scrollbar. The TTS voice list
+       * is what made this worth doing generally: a machine with a cloud TTS
+       * backend reports well over a hundred voices, and scrolling that select is
+       * miserable (issue #2). A threshold rather than a list of ids, so the next
+       * long menu is covered without another change here. Short lists keep the
+       * plain dropdown - a search box over four options is noise.
+       *
+       * The default-model picker is the exception, and it has to be: it always had
+       * a search box, however short the list, because the point of it is choosing
+       * from everything the provider offers and a provider can easily report six
+       * models. Gating that behind the same threshold would have taken the search
+       * box away from the one picker that was always meant to have it. */
+      search: sel.id === 'set-default-model'
+        ? 'search models…'
+        : (items.length >= MENU_SEARCH_MIN ? 'search…' : undefined),
     });
   };
   /* The TTS voice list is fetched when *this* dropdown is opened, never when the
