@@ -384,21 +384,17 @@ export function renderAssistantMessage(msg?: any, timing?: any, opts: any = {}) 
   /* Narration that exists only to introduce a tool call is hidden with the tool
    * calls themselves (issue #36).
    *
-   * With the tool cards off, what is left of a message like "Let me check that
-   * file" is text about a call the reader cannot see - and pi emits one before
-   * most calls, so a turn reads as a wall of it. The text *after* the first
-   * toolCall is kept: that is not narration, it is the message continuing.
-   *
-   * Nothing is hidden that would leave a gap: renderAssistantMessage's caller
-   * already marks a message with no visible content as hollow and hides it, so a
-   * message that was only narration disappears entirely rather than leaving an
-   * empty bubble with a timestamp in it. */
+   * Issue #20: this used to drop text that preceded the first toolCall when the
+   * tool cards were off, on the reasoning that pi emits narration ("let me check
+   * that file") before most calls and a turn then read as a wall of it. That is
+   * a real concern, but it meant the agent's words to the reader disappeared -
+   * they were wiped from the live view the moment a call started and skipped
+   * again on the final render. Text is now always rendered. If the wall of
+   * narration becomes annoying again, the fix is a setting, not silence. */
   const blocks = msg.content || [];
-  const firstToolAt = SET.showToolCalls === false ? blocks.findIndex((b?: any) => b && b.type === 'toolCall') : -1;
   for (let bi = 0; bi < blocks.length; bi++) {
     const block = blocks[bi];
     if (block.type === 'text') {
-      if (firstToolAt >= 0 && bi < firstToolAt) continue;   // narration for a hidden call
       textBlocks.push(block.text);
       /* The same "[Attached …: name → path]" lines a person's upload produces, drawn
        * as the references they name. renderUserMessage has always done this; the
