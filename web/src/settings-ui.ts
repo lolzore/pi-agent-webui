@@ -267,21 +267,11 @@ export function applySettings() {
   setJumpTopDockH(0);
   measureJumpTopDock();
   // chat font + text size. SET.fontFamily is either a preset key ('', mono,
-  // serif, rounded) or a raw system font family name from the picker.
-  const FONT_MAP: Record<string, any> = {
-    '': '"Segoe UI", system-ui, -apple-system, sans-serif',
-    mono: 'var(--mono)',
-    serif: 'Georgia, "Times New Roman", serif',
-    rounded: '"Comfortaa", "Varela Round", "Trebuchet MS", "Segoe UI", sans-serif',
-  };
-  /* Issue #201: whatever font is chosen for the conversation, emoji keep a
-     family that has colour glyphs. --chat-font is what #chat, the markdown
-     blocks, the composer and the banner use, so the fallback belongs here - a
-     fallback on body alone never reached the AI's own output. */
-  const EMOJI_FALLBACK = '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji"';
-  const primary = FONT_MAP[SET.fontFamily] ?? (SET.fontFamily ? `"${SET.fontFamily}", system-ui, sans-serif` : FONT_MAP['']);
-  const fontCss = `${primary}, ${EMOJI_FALLBACK}`;
-  rootStyle.setProperty('--chat-font', fontCss);
+  // serif, rounded) or a raw system font family name from the picker. The family
+  // list and the emoji fallback are at module scope now (see fontFamilyFor at the
+  // bottom of this file), so the font preview is built from the same values and
+  // cannot disagree with what gets applied here.
+  rootStyle.setProperty('--chat-font', fontFamilyFor(SET.fontFamily));
   const chatPx = Number(SET.chatFontSize) || 14;
   rootStyle.setProperty('--chat-size', `${chatPx}px`);
   // Chat text is written in fixed sizes all over the stylesheet (thinking
@@ -428,6 +418,12 @@ export function fontMenuItems() {
   for (const f of systemFonts) {
     items.push({ label: f, value: f, group: 'installed', active: current.toLowerCase() === f.toLowerCase(), onPick: pick(f, f) });
   }
+  /* Hovering a row previews that font without committing to it (issue #3).
+   * openMenu() calls these on mouseenter/mouseleave; see previewFont() below. */
+  for (const it of items) {
+    it.onHover = () => previewFont(it.value);
+    it.onHoverEnd = () => previewFont(null);
+  }
   return items;
 }
 
@@ -546,4 +542,48 @@ if (typeof window.matchMedia === 'function') {
       if (SET.appearanceMode === 'system') applyAppearanceMode();
     });
   } catch { /* older Safari: no addEventListener on MediaQueryList */ }
+}
+
+/* ── font family list and preview (issue #3) ───────────────────────────────
+ *
+ * The preset list and the emoji fallback used to be locals inside
+ * applySettings(). They are module scope now so that the preview and the applied
+ * value are built from one list. A second copy could drift, and the applied value
+ * needs resolving before it means anything at all: issue #293 exists because old
+ * settings files hold a registry *label* instead of a family name.
+ *
+ * Declared here rather than above applySettings() because they are only read from
+ * function bodies, which all run after the module has finished evaluating. */
+const FONT_MAP: Record<string, any> = {
+  '': '"Segoe UI", system-ui, -apple-system, sans-serif',
+  mono: 'var(--mono)',
+  serif: 'Georgia, "Times New Roman", serif',
+  rounded: '"Comfortaa", "Varela Round", "Trebuchet MS", "Segoe UI", sans-serif',
+};
+/* Issue #201: whatever font is chosen for the conversation, emoji keep a family
+   that has colour glyphs. --chat-font is what #chat, the markdown blocks, the
+   composer and the banner use, so the fallback belongs here - a fallback on body
+   alone never reached the AI's own output. */
+const EMOJI_FALLBACK = '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji"';
+
+/* The full CSS family list for a font choice: a preset key ('', mono, serif,
+ * rounded) or a raw system family name from the picker. */
+export function fontFamilyFor(value?: any): string {
+  const v = String(value == null ? '' : value);
+  const primary = FONT_MAP[v] ?? (v ? `"${v}", system-ui, sans-serif` : FONT_MAP['']);
+  return `${primary}, ${EMOJI_FALLBACK}`;
+}
+
+/* Hovering a row in the font picker previews that font without committing to it.
+ *
+ * #font-preview normally reads --chat-font, so it tracks the committed selection
+ * for free. A hover puts an inline family over the top of that and leaving the
+ * rows clears it again - the inline style is the only thing that changes, so
+ * nothing else on the page can be left in a preview state, and a hover can never
+ * write to the transcript or to SET. */
+function previewFont(value?: any) {
+  const p = $('font-preview');
+  if (!p) return;
+  if (value == null) p.style.removeProperty('font-family');
+  else p.style.fontFamily = fontFamilyFor(value);
 }

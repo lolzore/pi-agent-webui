@@ -645,6 +645,10 @@
         <datalist id="font-list" hidden></datalist>
         <button id="btn-font-reset" class="btn small" title="Reset to system default">reset</button>
       </div>
+      <!-- Issue #3: what the chosen font actually looks like, without leaving the
+           dialog. It reads --chat-font and --chat-size, the same two variables the
+           transcript is styled from, so it cannot disagree with what gets applied. -->
+      <div id="font-preview" class="font-preview">The quick brown fox jumps over the lazy dog. 0123456789 {}[]();:&lt;&gt; — Abc abc</div>
       <label>Text size</label>
       <div class="rate-row">
         <input id="set-font-size" type="range" min="12" max="20" step="1">

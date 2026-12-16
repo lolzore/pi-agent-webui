@@ -30,6 +30,14 @@ export function closeMenu() {
   const m = MENUS.pop();
   if (!m) { openMenuEl = null; return; }
   if (m._subagents) S.subagentMenuOpen = false;
+  /* Whatever the reader was previewing has to be let go of. A menu that closes
+   * mid-hover never fires mouseleave, so without this the preview stayed on the
+   * last row forever - the font picker kept showing a face it was no longer
+   * offering, with nothing on screen to explain it. */
+  if (m._hovered && typeof m._hovered.onHoverEnd === 'function') {
+    try { m._hovered.onHoverEnd(m._hovered); } catch { /* a preview that will not clear is no reason to break the close */ }
+    m._hovered = null;
+  }
   m.remove();
   openMenuEl = MENUS[MENUS.length - 1] || null;
 }
@@ -131,15 +139,29 @@ export function openMenu(anchor?: any, items?: any, opts: any = {}) {
   }
   if (opts.title) menu.appendChild(el('div', 'model-group', opts.title));
   const list = el('div', 'model-list');
+  /* The rows currently drawn, in order, paired with the item behind each one -
+   * rebuilt on every render, so the arrow keys can never point at a row that a
+   * filter has since removed. selIdx is -1 until the reader presses an arrow. */
+  let rowItems: any[] = [];
+  let selIdx = -1;
   const render = (q?: any) => {
     list.replaceChildren();
     const query = (q || '').trim().toLowerCase();
     const rows = items.filter((it?: any) => !query ||
       `${it.label || ''} ${it.hint || ''} ${it.group || ''}`.toLowerCase().includes(query));
+    rowItems = [];
+    selIdx = -1;
     if (!rows.length) {
       // "Nothing matches" is about the query; with no query at all the caller's
       // own explanation is the useful thing to show.
       list.appendChild(el('div', 'model-empty', query ? 'Nothing matches' : (opts.empty || 'Nothing to show')));
+      /* Where the cursor goes when there is nothing to point at: nowhere. selIdx
+       * goes back to -1 and any preview is released, because a row that no longer
+       * exists cannot keep the highlight or the preview - the font picker would
+       * otherwise sit showing a face the list no longer offers. The two changes
+       * that met here disagreed only about which message to print; on the cursor
+       * they agree, and this is main's message. (issues #3 and #15) */
+      if (menu._hovered && menu._hovered.onHoverEnd) { menu._hovered.onHoverEnd(menu._hovered); menu._hovered = null; }
       return;
     }
     let group: any = null;
@@ -164,6 +186,15 @@ export function openMenu(anchor?: any, items?: any, opts: any = {}) {
         it.trailing.onclick = (e?: any) => { e.stopPropagation(); if (it.onTrailing) it.onTrailing(it, e); };
         row.appendChild(it.trailing);
       }
+      /* An optional hover callback, for a menu whose rows can show something
+       * about the row before it is picked. The font picker uses it to preview a
+       * family without committing to it (issue #3). Nothing else does yet, so no
+       * existing menu changes behaviour. */
+      if (it.onHover) {
+        row.onmouseenter = () => { menu._hovered = it; it.onHover(it); };
+        row.onmouseleave = () => { menu._hovered = null; if (it.onHoverEnd) it.onHoverEnd(it); };
+      }
+      rowItems.push({ it, row });
       row.onclick = (e?: any) => {
         e.stopPropagation();
         if (it.keepOpen) { if (it.onPick) it.onPick(it); return; }
@@ -177,14 +208,53 @@ export function openMenu(anchor?: any, items?: any, opts: any = {}) {
       }
       list.appendChild(row);
     }
+    /* Preview whatever the reader would land on. Filtering leaves the first match
+     * at the top and Enter picks that row, so it is the one to preview; without
+     * this the preview stayed on whichever row was last hovered while the list
+     * underneath changed under it. Arrow keys move the same cursor (below). */
+    if (rowItems.length) {
+      /* The cursor starts on the first row, because that is the one the preview
+       * is showing and the one Enter takes. Starting at -1 instead would make the
+       * first ArrowDown select the row already highlighted, so the key would
+       * appear not to work. */
+      selIdx = 0;
+      const first = rowItems[0];
+      if (first.it.onHover) { menu._hovered = first.it; first.it.onHover(first.it); }
+    }
   };
   menu.appendChild(list);
   render('');
   if (search) {
     search.oninput = () => render(search.value);
+    /* Move the selection without leaving the search box. There was no keyboard
+     * route through a menu's rows at all: the arrows did nothing and Enter always
+     * took the first row, so a reader who typed a filter and then arrowed down was
+     * picking something other than what the highlight (or the preview) said. */
+    const moveSel = (delta?: any) => {
+      const els = [...list.querySelectorAll('.model-item')] as any[];
+      if (!els.length) return;
+      selIdx = selIdx < 0
+        ? (delta > 0 ? 0 : els.length - 1)
+        : Math.max(0, Math.min(els.length - 1, selIdx + delta));
+      els.forEach((r, n) => r.classList.toggle('kbsel', n === selIdx));
+      const entry = rowItems[selIdx];
+      if (entry) {
+        menu._hovered = entry.it;
+        if (entry.it.onHover) entry.it.onHover(entry.it);
+        try { entry.row.scrollIntoView({ block: 'nearest' }); } catch { /* older engines */ }
+      }
+    };
     search.onkeydown = (e?: any) => {
       if (e.key === 'Escape') { e.preventDefault(); closeAllMenus(); }
-      if (e.key === 'Enter') { const first = list.querySelector('.model-item'); if (first) first.click(); }
+      if (e.key === 'ArrowDown') { e.preventDefault(); moveSel(1); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); moveSel(-1); return; }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        // the highlighted row when there is one, and the first otherwise
+        const els = [...list.querySelectorAll('.model-item')] as any[];
+        const target = (selIdx >= 0 && els[selIdx]) ? els[selIdx] : els[0];
+        if (target) target.click();
+      }
     };
   }
   // A modal <dialog> is in the browser's top layer, so a menu appended to the

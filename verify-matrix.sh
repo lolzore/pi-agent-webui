@@ -155,12 +155,13 @@ if [ "$CHANGED_ONLY" = 1 ]; then
       web/src/agent-source.ts) add_targets "test-setup-pi-choice.js test-agent-source.js" ;;
       web/src/stream.ts) add_targets "test-stray-one.js test-ui-issues.js test-compaction.js test-compaction-noop.js test-tool-preview.js test-issues-284-292.js test-open-issues.js test-pending-dots.js" ;;
       web/src/sessions.ts) add_targets "test-media-observers.js test-ui-issues.js test-resume-at-start.js test-session-folders.js test-rapid-switch.js test-sidebar-anchor.js test-pending-row-session.js test-session-title.js test-fork-edit.js test-plain-chat.js test-run-clock.js test-ctx-sessions.js test-reload-running-tool.js test-issues-284-292.js" ;;
-      web/style.css) add_targets "test-ui-issues.js test-stray-one.js test-goals.js test-settings-grid.js test-settings-paint.js test-pill-stability.js test-run-clock.js test-stream-scroll.js test-scrollbar.js test-ui-uniformity.js test-pet.js test-pet-frames.js test-issues-284-292.js test-prov-adv-style.js" ;;
+      web/style.css) add_targets "test-ui-issues.js test-stray-one.js test-goals.js test-settings-grid.js test-settings-paint.js test-pill-stability.js test-run-clock.js test-stream-scroll.js test-scrollbar.js test-ui-uniformity.js test-pet.js test-pet-frames.js test-issues-284-292.js test-prov-adv-style.js test-font-preview.js" ;;
       web/src/clock.ts) add_targets "test-run-clock.js" ;;
       web/src/pi-panel.ts) add_targets "test-providers-tab.js test-provider-add.js test-mcp-config.js test-provider-advanced.js test-prov-adv-style.js" ;;
-      web/src/settings-ui.ts) add_targets "test-ui-issues.js test-settings-grid.js test-settings-open.js test-settings-voices.js test-tts-settings.js test-tts-key.js test-websearch-setup.js test-setup-packages.js test-agent-source.js test-pi-config.js test-issues-284-292.js" ;;
+      web/src/model-menu.ts) add_targets "test-font-preview.js test-menu-position.js test-settings-open.js test-slash-menu.js" ;;
+      web/src/settings-ui.ts) add_targets "test-ui-issues.js test-settings-grid.js test-settings-open.js test-settings-voices.js test-tts-settings.js test-tts-key.js test-websearch-setup.js test-setup-packages.js test-agent-source.js test-pi-config.js test-issues-284-292.js test-font-preview.js" ;;
       web/src/settings-state.ts|web/src/settings-store.ts) add_targets "test-settings-open.js test-tts-key.js test-tts-key-page.js test-settings-grid.js test-pet.js test-issues-284-292.js" ;;
-      web/src/app.ts|web/index.html) add_targets "test-providers-tab.js test-provider-add.js test-compaction.js test-compaction-noop.js test-ui-issues.js test-goals.js test-resume-at-start.js test-settings-open.js test-build-assets.js test-menu-position.js test-slash-menu.js test-pi-config.js test-plain-chat.js test-statistics.js test-rpc-ids.js test-bash-stream.js test-settings-broadcast.js test-tts-key.js test-pet.js test-pet-frames.js test-reload-running-tool.js test-ctx-sessions.js test-issues-284-292.js" ;;
+      web/src/app.ts|web/index.html) add_targets "test-providers-tab.js test-provider-add.js test-compaction.js test-compaction-noop.js test-ui-issues.js test-goals.js test-resume-at-start.js test-settings-open.js test-build-assets.js test-menu-position.js test-slash-menu.js test-pi-config.js test-plain-chat.js test-statistics.js test-rpc-ids.js test-bash-stream.js test-settings-broadcast.js test-tts-key.js test-pet.js test-pet-frames.js test-reload-running-tool.js test-ctx-sessions.js test-issues-284-292.js test-font-preview.js" ;;
       web/src/statistics.ts) add_targets "test-statistics.js" ;;
       web/src/shorts.ts) add_targets "test-browser-pane.js test-endpoints.js" ;;
       web/src/composer.ts|web/src/slash.ts) add_targets "test-statistics.js test-slash-menu.js test-bash-stream.js test-issues-284-292.js test-composer-preview.js" ;;
@@ -724,6 +725,9 @@ if [ -n "$SPATH" ]; then
     # fonts, since then there is no list to keep out.
     skip_ok "settings: opening the dialog builds no font list, the font box still works" \
         node "$V/test-settings-open.js" "http://127.0.0.1:$PORT" "$BROWSER"
+    # Issue #3: the font picker previews hovered/arrowed/filtered rows without committing.
+    run "font preview: hover, arrows and filtering preview the font, closing clears it" \
+        node "$V/test-font-preview.js" "http://127.0.0.1:$PORT" "$BROWSER"
     # Issue #246: a legacy TTS key must be gone from localStorage after load.
     run "tts key page: a legacy key is purged from localStorage on load" \
         node "$V/test-tts-key-page.js" "http://127.0.0.1:$PORT" "$BROWSER"

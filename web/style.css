@@ -2193,6 +2193,11 @@ body.text-outline .session-item .s-meta { text-shadow: none; }
 }
 .model-item:hover { background: var(--bg-hover); }
 .model-item.sel { background: var(--accent-dim); }
+/* The keyboard cursor, which is not the same thing as the picked row. `.sel`
+ * already means "this is the current value", so reusing it for the arrows would
+ * highlight two rows at once and leave the reader unable to tell where Enter
+ * would land. Issue #3's preview follows this marker. */
+.model-item.kbsel { background: var(--bg-hover); box-shadow: inset 0 0 0 1px var(--accent); }
 .model-item .model-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A star keeps a model at the top of the picker (issue #61). It sits inside the
    row, so it must not look like a button and must not pick the model. */
@@ -2595,3 +2600,23 @@ body.hide-tools .msg.tool { display: none; }
 #pet-overlay[data-state="run-left"] .pet-art { animation: pet-swim .6s ease-in-out infinite reverse; }
 #pet-overlay[data-state="jumping"] .pet-art { animation: pet-jump 1.2s ease-in-out infinite; }
 #pet-overlay.wandering { transition-property: left, top; transition-timing-function: linear; }
+
+/* Font preview (issue #3). Shows the chosen family and size without leaving the
+ * dialog. It reads --chat-font and --chat-size - the same two variables the
+ * transcript is styled from (settings-ui.ts sets them together) - so it cannot
+ * disagree with what actually gets applied, which is the failure mode a separate
+ * copy of the font list would have had. */
+.font-preview {
+  font-family: var(--chat-font);
+  font-size: calc(13px * var(--chat-scale));
+  line-height: 1.5;
+  color: var(--text);
+  padding: 8px 10px;
+  margin-top: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bg-elev) calc(var(--ui-alpha) * 100%), transparent);
+  overflow-wrap: anywhere;
+  /* A font that is not installed falls back silently; the preview showing the
+     fallback is the honest result, so nothing extra is needed for that case. */
+}
