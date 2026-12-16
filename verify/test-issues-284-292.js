@@ -337,6 +337,10 @@ const getJson = (p) => new Promise((res, rej) => {
    * keep showing the command (issue #290 follow-up; the empty body read as a
    * tool call that never rendered). */
   const emptyResult = JSON.parse(await evalJs(`(() => {
+    /* The card is expected to be open here; with auto-expand off a new card is
+     * collapsed by design (issue #12). Ask for expanded cards for this check. */
+    const wasAutoExpand = SET.autoExpandTools;
+    SET.autoExpandTools = true;
     const card = makeToolCard('bash', { state: 'running' });
     S.toolCards.set('probe-empty-result', card);
     chat.appendChild(card.card);
@@ -347,6 +351,7 @@ const getJson = (p) => new Promise((res, rej) => {
     const hidden = card.body.classList.contains('hidden');
     S.toolCards.delete('probe-empty-result');
     card.card.remove();
+    SET.autoExpandTools = wasAutoExpand;
     return JSON.stringify({ before: before.slice(0, 40), after: after.slice(0, 40), hidden });
   })()`));
   if (!/true/.test(emptyResult.after)) fail('#290: an empty tool result erased the command: ' + JSON.stringify(emptyResult));
