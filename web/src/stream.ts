@@ -505,20 +505,10 @@ export function applyDelta(ev?: any) {
   else if (ev.type === 'text_end') { /* noop */ }
   else if (ev.type === 'thinking_delta') { S.outputSeq++; if (!L.firstDeltaTs) L.firstDeltaTs = Date.now(); L.thinking += ev.delta || ''; }
   else if (ev.type === 'toolcall_start') {
-    /* With tool cards hidden, pi's own transcript drops the narration text that
-     * precedes the first tool call - it reads as a wall of "let me check that"
-     * about calls the reader cannot see. The live view now does the same the
-     * moment the call starts, instead of showing that text for the rest of the
-     * turn and then making it vanish on the final render (issue #290). */
-    if (SET.showToolCalls === false && !L.firstTool) {
-      L.firstTool = true;
-      L.text = '';
-      L.paintedUpTo = 0;
-      if (L.stableEl) L.stableEl.remove();
-      if (L.tailEl) L.tailEl.remove();
-      L.stableEl = null;
-      L.tailEl = null;
-    }
+    /* Issue #20: this used to wipe the narration text that preceded the first
+     * tool call as soon as the call started, to match what renderAssistantMessage
+     * did on the final render. The text is now kept in both places, so the live
+     * view no longer has to erase it. */
     // pi streams tool calls keyed by contentIndex and only sends {type,
     // contentIndex} at the start — the id, name and arguments arrive with the
     // deltas/end (assistantMessageEvent.partial is stripped by the RPC layer).
