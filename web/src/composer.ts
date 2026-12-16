@@ -594,11 +594,53 @@ export async function startEdit(msg?: any, forkIdx?: any) : Promise<any> {
   input.focus();
 }
 
+/* Edit an agent response (issue #5).
+ *
+ * Editing a user message forks at that message and resends the edit, so the
+ * conversation continues from it with the old tail left on a branch. For an
+ * agent response the branch has to end at the user question that preceded it
+ * (keeping that question), then the edited text is sent as the next turn.
+ * pi's `fork` RPC can only fork before a user message and would drop the
+ * question too, so the bridge's `fork_branch_at` creates the session fork at
+ * the parent entry instead. The original session file is untouched, so the
+ * discarded response remains reachable from the sidebar. */
+export async function startAssistantEdit(msg?: any) : Promise<any> {
+  /* Only while the agent is idle. The button is not drawn mid-run, but the check
+   * is repeated here because a row can outlive the state it was drawn in. */
+  if (S.isStreaming) { toast('Wait for the agent to finish before editing a response', 'warning'); return; }
+  const { text } = messageBlock(msg.content);
+  // The fork ids live on the active branch, and only a tree fetch has them.
+  if (typeof ensureForkTree === 'function') await ensureForkTree();
+  const list: any[] = S.assistantEntries || [];
+  /* The same normalisation takeForkable uses, so a response is matched the way
+   * its user message would be. */
+  const norm = (s?: any) => String(s || '').replace(/\s+/g, ' ').trim();
+  const want = norm(text);
+  /* Two responses can carry identical text. Taking the first unused one keeps a
+   * repeated reply from being matched twice, the same way takeForkable does. */
+  const hit = list.find((a?: any) => norm(a.text) === want && !a.used) || null;
+  if (hit) hit.used = true;
+  if (!hit || !hit.parentId) {
+    toast('Cannot place this response in the session history, so it cannot be replaced', 'error');
+    return;
+  }
+  S.editMode = { entryId: hit.parentId, originalText: text, kind: 'assistant' };
+  input.value = text;
+  autoSize();
+  updateEditBanner();
+  input.focus();
+}
+
 export function updateEditBanner() {
   const b = $('edit-banner');
   if (S.editMode) {
     b.classList.remove('hidden');
-    $('edit-banner-text').textContent = `Editing an earlier message — sending will fork the session from that point. Original: "${S.editMode.originalText.slice(0, 60)}${S.editMode.originalText.length > 60 ? '…' : ''}"`;
+    /* Say what sending actually does, because the two kinds of edit do
+     * different things and a reader cannot guess which. */
+    const what = S.editMode.kind === 'assistant'
+      ? 'Editing an agent response — sending forks the session from before this response, so the response leaves the active branch and your text replaces it. The original session stays in the sidebar. Original: "'
+      : 'Editing an earlier message — sending will fork the session from that point. Original: "';
+    $('edit-banner-text').textContent = `${what}${S.editMode.originalText.slice(0, 60)}${S.editMode.originalText.length > 60 ? '…' : ''}"`;
   } else {
     b.classList.add('hidden');
   }
@@ -617,6 +659,24 @@ export async function finishEdit(newText?: any) : Promise<any> {
   S.editMode = null;
   updateEditBanner();
   try {
+    /* pi's own fork RPC cannot keep the user question while dropping the
+     * response (it always forks before a user message), so the bridge creates
+     * the branch at the requested entry - inclusive - and switches pi to it. */
+    if (edit.kind === 'assistant') {
+      const res: any = await rpc({ type: 'fork_branch_at', entryId: edit.entryId });
+      if (res && res.state) applyState(res.state);
+      else if (res && res.sessionFile) {
+        const base = S.state || {};
+        applyState({ ...base, sessionFile: res.sessionFile, sessionName: null });
+      }
+      setForkInFlight(null); setForkSessionKey(null);
+      await refreshMessages();
+      await ensureForkable();
+      startRunClock();
+      sendPrompt(newText, S.attachments.slice(), undefined, true);
+      resetComposer();
+      return;
+    }
     await rpc({ type: 'fork', entryId: edit.entryId });
     // the branch just changed, so anything cached for it is stale
     setForkInFlight(null); setForkSessionKey(null);
