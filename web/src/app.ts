@@ -440,6 +440,13 @@ export function connect() {
     else if (msg.bridge === 'settings_changed') {
       if (msg.from !== SETTINGS_CLIENT_ID) reloadSettingsFromServer().catch(() => {});
     }
+    /* Another window rebranched the session this one is in. The agent is shared,
+     * so this page is now showing a branch that is no longer the active one -
+     * re-render from the file rather than letting the next turn land on top of a
+     * view that has moved (issue #5). */
+    else if (msg.bridge === 'session_forked') {
+      refreshMessages().catch(() => {});
+    }
     /* The bridge found the agent stopped answering and is restarting it. Say so:
      * before this, a wedged agent looked exactly like a slow one, because the
      * controls did nothing and the socket stayed open. The restart re-runs the
@@ -1252,6 +1259,18 @@ export function ensureForkTree() {
         .filter((e?: any) => e && e.message && e.message.role === 'user')
         .map((e?: any) => ({ entryId: e.id, text: (e.message.content || []).filter((c?: any) => c.type === 'text').map((c?: any) => c.text).join(' ') }));
       if (users.length) S.forkEntries = users;
+      /* The assistant turns too, each with the entry before it. Same answer, no
+       * extra round trip - and it is the only place an agent response's own entry
+       * id can be had, because get_fork_messages lists user messages only
+       * (issue #5). */
+      const assistants = path
+        .filter((e?: any) => e && e.message && e.message.role === 'assistant')
+        .map((e?: any) => ({
+          entryId: e.id,
+          parentId: e.parentId || null,
+          text: (e.message.content || []).filter((c?: any) => c.type === 'text').map((c?: any) => c.text).join(' '),
+        }));
+      S.assistantEntries = assistants;
     } catch { /* the cheap list stands: forking still works, ids may be the file's order */ }
     resetForkQueue();
   })().finally(() => { forkTreeInFlight = null; });

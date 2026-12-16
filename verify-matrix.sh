@@ -134,7 +134,8 @@ if [ "$CHANGED_ONLY" = 1 ]; then
       bridge/session-modes.ts|bridge/session-modes.js) add_targets "test-plain-chat.js test-endpoints.js" ;;
       bridge/plain-models.ts|bridge/plain-models.js) add_targets "test-plain-models.js test-plain-chat.js" ;;
       bridge/goals.ts|bridge/goals.js) add_targets "test-goals.js test-goal-controls.js test-goals-session-cwd.js test-endpoints-container.js" ;;
-      bridge/agent.ts|bridge/agent.js) add_targets "test-agent-env.js test-stale-session-cwd.js test-plain-models.js test-goals.js test-goal-controls.js test-ui-issues.js test-resume-at-start.js test-plain-chat.js test-endpoints-container.js test-rpc-ids.js test-bash-stream.js test-settings-broadcast.js test-ext-dialog-ids.js test-ext-dialog-wedge.js test-ext-dialog-page.js test-agent-wedge.js test-session-rename.js" ;;
+      bridge/agent.ts|bridge/agent.js) add_targets "test-agent-env.js test-stale-session-cwd.js test-plain-models.js test-goals.js test-goal-controls.js test-ui-issues.js test-resume-at-start.js test-plain-chat.js test-endpoints-container.js test-rpc-ids.js test-bash-stream.js test-settings-broadcast.js test-ext-dialog-ids.js test-ext-dialog-wedge.js test-ext-dialog-page.js test-fork-broadcast.js test-edit-fork-entry.js test-edit-branch-file.js test-agent-wedge.js test-session-rename.js" ;; 
+      bridge/session-fork.ts|bridge/session-fork.js) add_targets "test-edit-branch-file.js" ;;
       bridge/compaction-thinking.ts|bridge/compaction-thinking.js) add_targets "test-compaction-thinking-extension.js test-compaction-extension-loaded.js" ;;
       bridge/routes/pi.ts|bridge/routes/pi.js) add_targets "test-goals.js test-goal-controls.js test-goals-session-cwd.js test-pi-config.js test-searxng.js test-providers-tab.js test-provider-add.js test-mcp-config.js test-endpoints-container.js" ;;
       bridge/routes/sessions.ts|bridge/routes/sessions.js) add_targets "test-resume-at-start.js test-ui-issues.js test-pending-row-session.js test-endpoints.js test-endpoints-container.js test-docker-mode.js test-plain-chat.js test-session-scan-cache.js test-session-rename.js" ;;
@@ -164,9 +165,9 @@ if [ "$CHANGED_ONLY" = 1 ]; then
       web/src/app.ts|web/index.html) add_targets "test-providers-tab.js test-provider-add.js test-compaction.js test-compaction-noop.js test-ui-issues.js test-goals.js test-resume-at-start.js test-settings-open.js test-build-assets.js test-menu-position.js test-slash-menu.js test-pi-config.js test-plain-chat.js test-statistics.js test-rpc-ids.js test-bash-stream.js test-settings-broadcast.js test-tts-key.js test-pet.js test-pet-frames.js test-reload-running-tool.js test-ctx-sessions.js test-issues-284-292.js test-font-preview.js" ;;
       web/src/statistics.ts) add_targets "test-statistics.js" ;;
       web/src/shorts.ts) add_targets "test-browser-pane.js test-endpoints.js" ;;
-      web/src/composer.ts|web/src/slash.ts) add_targets "test-statistics.js test-slash-menu.js test-bash-stream.js test-issues-284-292.js test-composer-preview.js" ;;
+      web/src/composer.ts|web/src/slash.ts) add_targets "test-statistics.js test-slash-menu.js test-bash-stream.js test-issues-284-292.js test-composer-preview.js test-edit-fork-entry.js" ;;
       web/src/pet.ts) add_targets "test-pet.js test-pet-frames.js test-issues-284-292.js" ;;
-      web/src/transcript.ts) add_targets "test-compaction-live.js test-media-observers.js test-compaction.js test-compaction-noop.js test-reload-running-tool.js test-issues-284-292.js test-live-row-duplicate-adopt.js test-duplicate-live-rows.js" ;;
+      web/src/transcript.ts) add_targets "test-compaction-live.js test-media-observers.js test-compaction.js test-compaction-noop.js test-reload-running-tool.js test-issues-284-292.js test-live-row-duplicate-adopt.js test-duplicate-live-rows.js test-edit-fork-entry.js" ;;
       web/src/subagents.ts) add_targets "test-media-observers.js" ;;
       web/src/voice.ts) add_targets "test-tts-playback.js test-tts-settings.js test-tts-fish.js" ;;
       web/src/*) add_targets "test-endpoints.js test-browser.js" ;;
@@ -273,6 +274,9 @@ else bad "built verify.jsonl"; fi
 
 run "sessionLines: byte-identical, in order, all valid JSON, lazy" \
     node "$V/test-session-lines.js" bridge/sessions.js "$SESSION_DIR/verify.jsonl"
+
+run "session fork file: copies the active prefix through the target, original untouched" \
+    node "$V/test-edit-branch-file.js" bridge/session-fork.js
 
 run "writeJsonAtomic: whole file, no litter, failure-safe" \
     node "$V/test-atomic-write.js" bridge/llama.js
@@ -473,6 +477,11 @@ if [ -n "$SPATH" ]; then
       node "$V/test-compaction-extension-loaded.js"
   run "agent env: pi telemetry and version checks are off by default, opt-in still wins" \
       node "$V/test-agent-env.js"
+  # Issue #5: the bridge runs one agent for every page, so a fork made in one
+  # window rebranched the session all of them are in. Their transcripts used to
+  # keep showing the old branch.
+  run "fork: every other connected window hears about it" \
+      node "$V/test-fork-broadcast.js"
   # Issue #17: a pi that stops answering was invisible to every existing check -
   # the page's heartbeat asks the bridge over HTTP, and a bridge whose agent has
   # gone silent is still healthy. This wedges the agent for real and checks the
@@ -814,6 +823,10 @@ if [ -n "$SPATH" ]; then
     # tree is only fetched when a fork actually starts.
     run "fork edit: editing a sent message forks and resends" \
         node "$V/test-fork-edit.js" "$BROWSER"
+    # Issue #5: editing an agent response forks at the question entry (inclusive)
+    # via the bridge's branch helper, without dropping the question.
+    run "assistant edit: the response is replaced on a branch that keeps the question" \
+        node "$V/test-edit-fork-entry.js" "http://127.0.0.1:$PORT" "$BROWSER"
 
     # Issue #175: html/svg code blocks can be previewed, copied and closed -
     # and the preview follows the code while the agent writes it.

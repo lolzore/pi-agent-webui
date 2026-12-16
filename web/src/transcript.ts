@@ -8,7 +8,7 @@
  */
 import { setTranscriptTarget } from '@/app';
 import { S, addCopyButton, addSpeakButton, addToolButton, api, asArray, chat, chatScroller, copyText, estStatsText, fmtElapsed, makeMsgShell, messageBlock, pinSoon, restoreReading, rpc, scrollBottom, showViewedContext, stampForkIds, startCardTimer, stopCardTimer, transcriptHost, updateJumpTop, updateTotals, usageStats } from '@/app';
-import { startEdit } from '@/composer';
+import { startAssistantEdit, startEdit } from '@/composer';
 import { formatTok, renderMarkdown, stripMarkdown } from '@/markdown';
 import { releaseVideosIn } from '@/media';
 import { redactText } from '@/redact';
@@ -254,6 +254,15 @@ export function renderAssistantMessage(msg?: any, timing?: any, opts: any = {}) 
   }
   addCopyButton(tools, () => textBlocks.join('\n\n'));
   addSpeakButton(tools, () => stripMarkdown(textBlocks.join('\n\n')));
+  /* Issue #5: an agent response can be corrected the way a user message can.
+   *
+   * Not drawn while the agent is running - forking the session from under a turn
+   * that is still being written would replace history out from beneath it. The
+   * click re-checks, because a row can outlive the state it was drawn in. */
+  if (!S.isStreaming) {
+    addToolButton(tools, 'edit', 'Edit & resend (forks the session before this response so your text replaces it; the original session stays in the sidebar)',
+      () => startAssistantEdit(msg));
+  }
 
   /* Narration that exists only to introduce a tool call is hidden with the tool
    * calls themselves (issue #36).

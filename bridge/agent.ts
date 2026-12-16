@@ -12,6 +12,7 @@
  */
 import * as sessionModes from './session-modes.js';
 import * as plainModels from './plain-models.js';
+import { createBranchFile } from './session-fork.js';
 
 export default function agentSupervision(deps?: any) {
   const {
@@ -682,6 +683,15 @@ function startAgent() {
           if (DEBUG_RPC) console.log(`[rpc] -> ${parsed.command || owner.type}${parsed.success ? '' : ' FAILED: ' + (parsed.error || '')}`);
           wsSend(owner.ws, { bridge: 'rpc', payload });
           trackSessionChange(parsed, owner);
+          /* A fork moves the agent's leaf for everybody. The bridge runs one
+           * shared agent, so a session this window rebranched is the session
+           * every other window is in: their transcripts were rendered from the
+           * old branch and would otherwise keep showing it while the next turn
+           * landed on top of a view that no longer exists (issue #5). Everyone
+           * but the window that asked is told, and re-renders. */
+          if ((parsed.command || owner.type) === 'fork' && parsed.success) {
+            broadcast({ bridge: 'session_forked', path: agentStatus.sessionFile || null }, owner.ws);
+          }
           continue;
         }
       }
@@ -894,6 +904,55 @@ function resumeInto(last?: any) {
     .finally(() => { if (agentStatus.resuming === last) agentStatus.resuming = null; });
 }
 
+/* Fork the active branch at an entry, keeping that entry (issue #5).
+ *
+ * pi's fork RPC can only fork *before* a user message, which drops the user
+ * question together with the assistant response. For editing an assistant
+ * response we need the branch to end at the question that preceded it, so the
+ * bridge writes a normal session fork containing the active prefix through the
+ * requested entry and switches pi to it. The original file is untouched; the
+ * old tail stays in the sidebar / original session. */
+async function forkBranchAt(entryId?: any) {
+  const target = String(entryId || '');
+  if (!target) throw new Error('no message was given to fork from');
+  if (!agent || !agent.stdin || !agent.stdin.writable) throw new Error('the agent is not running');
+  if (agentStatus.busy || agentStatus.compacting || agentStatus.resuming) {
+    throw new Error('wait for the agent to finish before editing a response');
+  }
+  if (SESSION_DIR.startsWith('docker:')) {
+    throw new Error('editing a response is not supported for container sessions yet');
+  }
+  const st: any = await bridgeRpc({ type: 'get_state' }, 15000);
+  if (!st || !st.sessionFile) throw new Error('the agent is not in a saved session yet');
+  if (st.isStreaming || st.isCompacting) {
+    throw new Error('wait for the agent to finish before editing a response');
+  }
+  const fork = createBranchFile(st.sessionFile, target, { fs, path });
+  try {
+    const switched: any = await bridgeRpc({ type: 'switch_session', sessionPath: fork.path }, 30000);
+    if (switched && switched.cancelled) throw new Error('the agent cancelled the switch');
+  } catch (e: any) {
+    try { fs.rmSync(fork.path, { force: true }); } catch { /* best effort */ }
+    throw e;
+  }
+  agentStatus.sessionFile = fork.path;
+  agentStatus.sessionName = null;
+  agentStatus.resuming = null;
+  lastResumed = fork.path;
+  lastResumeFailed = null;
+  rememberPlainSession(fork.path);
+  if (agentMode !== 'plain') saveLastSession(fork.path);
+  let state: any = null;
+  try {
+    state = await bridgeRpc({ type: 'get_state' }, 15000);
+    if (state && state.sessionFile) {
+      agentStatus.sessionFile = state.sessionFile;
+      agentStatus.sessionName = state.sessionName || null;
+    }
+  } catch { /* the switch succeeded; the next get_state will fill this in */ }
+  return { sessionFile: agentStatus.sessionFile || fork.path, entryId: target, state };
+}
+
 server.on('upgrade', (req?: any, socket?: any, head?: any) => {
   /* The socket is the whole agent: every RPC, including `bash`, goes over it. A
    * WebSocket handshake carries Origin, so a page on another site can open one to
@@ -996,6 +1055,19 @@ wss.on('connection', (ws?: any) => {
      * Passed through untouched, for the agent that asked for it. */
     if (msg.type === 'extension_ui_response') {
       if (agent && agent.stdin.writable) agent.stdin.write(JSON.stringify(msg) + '\n');
+      return;
+    }
+    /* Bridge-side branch creation for editing an assistant response (issue #5).
+     * Not forwarded to pi: pi has no RPC for forking at an arbitrary entry while
+     * keeping it. */
+    if (msg.type === 'fork_branch_at') {
+      const clientId = msg.id;
+      forkBranchAt(msg.entryId).then((data?: any) => {
+        wsSend(ws, { bridge: 'rpc', payload: { type: 'response', id: clientId, command: 'fork_branch_at', success: true, data } });
+        broadcast({ bridge: 'session_forked', path: data && data.sessionFile ? data.sessionFile : null }, ws);
+      }).catch((e?: any) => {
+        wsSend(ws, { bridge: 'rpc', payload: { type: 'response', id: clientId, command: 'fork_branch_at', success: false, error: String((e && e.message) || e) } });
+      });
       return;
     }
     if (agent && agent.stdin.writable) {

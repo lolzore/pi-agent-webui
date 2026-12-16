@@ -12,6 +12,11 @@ export const S: Record<string, any> = {
   builtinCommands: [],     // from /api/builtin-commands (pi's built-in slash commands)
   forkable: [],            // from get_fork_messages: [{entryId, text}]
   forkEntries: [],         // from get_entries - same idea, but everything in the file
+  // The assistant turns on the active branch, with the entry *before* each one.
+  // Editing an agent response replaces that turn, so the fork has to land on its
+  // parent rather than on the response itself - forking at the response would
+  // keep it and append the edit after it, which is not a correction (issue #5).
+  assistantEntries: [],    // from get_tree: [{entryId, parentId, text}]
   state: {},               // last get_state payload
   isStreaming: false,
   compacting: false,        // true while a compaction is in flight
