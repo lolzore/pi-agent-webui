@@ -600,6 +600,12 @@ if [ -n "$SPATH" ]; then
     # a rendered edit diff must still survive its result.
     run "tool cards: empty progress does not blank the card, diffs survive" \
         node "$V/test-tool-card.js" "http://127.0.0.1:$PORT" "$BROWSER"
+    # Issue #12: the auto-expand setting was read in one place only, so it applied
+    # to the cards on screen when the toggle was flipped and to nothing after.
+    # The fix made the reader's click a choice rather than a flag; this checks the
+    # choice works in both directions, which a one-way toggle does not.
+    run "tool cards: auto-expand decides the default and the click toggles both ways" \
+        node "$V/test-auto-expand.js" "http://127.0.0.1:$PORT" "$BROWSER"
     # Issue #67: the streamed arguments preview kept only the last 4000/2000
     # characters, so a long write lost its beginning while it streamed. This
     # drives the real streaming events and checks the beginning survives, the

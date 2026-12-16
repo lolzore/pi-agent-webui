@@ -21,6 +21,7 @@ import { SUBAGENT_TOOLS, backFromSubagent, ensureTick, isLiveRun, noteSubagent }
 import { noteTerminalEnd, noteTerminalStart } from '@/terminals';
 import { setConn, toast } from '@/toasts';
 import { estWriteTokens, fillToolBody, fillToolResultBody, makeDots, makeThinking, makeToolCard, markHollowMessage, markSessionPath, noteToolTimeout, refreshMessages, rememberTiming, removeCompactionLive, renderAssistantMessage, renderCompactionBlock, renderCompactionLive, renderCompactionNoop, saveCompactionFact, setCardRunning, toolResultText } from '@/transcript';
+import { syncToolBodyOpen } from '@/tool-card-body';
 import { $, el, timeStr } from '@/util';
 import { speak } from '@/voice';
 
@@ -251,7 +252,7 @@ export function handleEvent(msg?: any) {
         if (text.trim()) {
           c.body.textContent = text;
           if (c.body.dataset) c.body.dataset.kind = 'output';
-          c.body.classList.remove('hidden');
+          syncToolBodyOpen(c.body);
         }
       }
       // Foreground subagents report progress inside the tool result details:
@@ -301,7 +302,7 @@ export function handleEvent(msg?: any) {
     }
     case 'bash_execution_update': {
       const c = S.bashCards.get(msg.id);
-      if (c) { c.body.textContent += msg.delta || ''; c.body.classList.remove('hidden'); scrollBottom(); }
+      if (c) { c.body.textContent += msg.delta || ''; syncToolBodyOpen(c.body); scrollBottom(); }
       break;
     }
     case 'queue_update':
@@ -548,8 +549,8 @@ export function applyDelta(ev?: any) {
         c.toolName = named;
         c.card.querySelector('.tool-name').textContent = named;
       }
-      c.body.classList.remove('hidden');
       setPendingBody(c.body, liveToolPreview(c.toolName, c._rawArgs));
+      syncToolBodyOpen(c.body);
       // Follow the newest line while the model writes, unless the reader has
       // scrolled up (then it stays where they put it).
       if (c._bodySticky !== false) c.body.scrollTop = c.body.scrollHeight;

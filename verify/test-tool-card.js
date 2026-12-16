@@ -82,6 +82,11 @@ const getJson = (p) => new Promise((res, rej) => {
 
   const res = await evalJs(`(() => {
     const out = {};
+    /* This test is about the card's content surviving events, not about the
+     * collapsed default. With auto-expand off a new card is hidden by design
+     * (issue #12), so ask for expanded cards and restore the setting below. */
+    const wasAutoExpand = SET.autoExpandTools;
+    SET.autoExpandTools = true;
     const ev = (o) => handleRpcMessage(o);
     /* A live turn would take these cards into the live message rather than into
      * #chat (startToolCard appends to S.live when there is one), and the
@@ -126,6 +131,7 @@ const getJson = (p) => new Promise((res, rej) => {
     out.editHasDiff = !!document.querySelector('#chat .tool-card .diffbox .dl.add, .tool-card .diffbox .dl');
 
     document.getElementById('chat').innerHTML = '';
+    SET.autoExpandTools = wasAutoExpand;
     return JSON.stringify(out);
   })()`);
 

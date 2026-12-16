@@ -14,6 +14,7 @@ import { releaseVideosIn } from '@/media';
 import { instanceKey, sameSessionPath } from '@/sessions';
 import { SET, loadSessionUi } from '@/settings-state';
 import { ensureTick, refreshSubagents, subagentSessionKey, updateSubagentsBtn } from '@/subagents';
+import { syncToolBodyOpen } from '@/tool-card-body';
 import { el, timeStr } from '@/util';
 
 /* pi's user messages and the forkable list are both in order, so pair them up as
@@ -359,7 +360,16 @@ export function makeToolCard(name?: any, opts: any = {}) {
   const timerEl = el('span', 'tool-timer hidden');
   head.appendChild(timerEl);
   const body = el('div', 'tool-body hidden');
-  head.onclick = () => body.classList.toggle('hidden');
+  /* A click is the reader's own decision about this card and outranks the
+   * auto-expand default, so it is recorded here and honoured by
+   * syncToolBodyOpen() when later content arrives.
+   *
+   * What gets recorded is the state they chose, not merely that they clicked.
+   * A flag that only says "this card has been touched" cannot express "close it",
+   * so the first click could not close an open card - it re-asserted "open" and
+   * the card never moved. Reading the current state first is what makes the click
+   * a toggle again. */
+  head.onclick = () => { body._manualOpen = body.classList.contains('hidden'); syncToolBodyOpen(body); };
   card.append(head, body);
   const cardObj: Record<string, any> = { card, head, body, stateEl, timerEl, _timer: null, _start: 0, _running: false, _timeoutMs: 0, _bodySticky: true };
   /* While the arguments stream in, the body follows the newest line. If the
@@ -474,7 +484,7 @@ export function fillToolBody(card?: any, args?: any) {
     });
     if (pairs.length > 1) header('total', adds, dels);
     card.body.appendChild(box);
-    card.body.classList.remove('hidden');
+    syncToolBodyOpen(card.body);
   } else if (args !== undefined) {
     card.body.innerHTML = '';
     card.body.dataset.kind = 'args';
@@ -486,7 +496,7 @@ export function fillToolBody(card?: any, args?: any) {
       : JSON.stringify(args, null, 2);
     box.appendChild(pre);
     card.body.appendChild(box);
-    card.body.classList.remove('hidden');
+    syncToolBodyOpen(card.body);
   }
 }
 
@@ -502,13 +512,15 @@ export function renderToolResult(msg?: any) {
     if (card.body.dataset.kind !== 'diff' && (resultText || resultImages)) fillToolResultBody(card.body, msg);
     stopCardTimer(card, msg.isError ? 'error' : 'done');
     card.stateEl.className = `tool-state ${msg.isError ? 'error' : 'done'}`;
-    if (!card.body.textContent.trim() && !card.body.firstChild) card.body.classList.add('hidden');
+    /* Was `if (empty) add('hidden')` - one direction only, so a card with content
+     * stayed open whatever the setting said. The helper decides both ways. */
+    syncToolBodyOpen(card.body);
   } else {
     const { root, bubble } = makeMsgShell('tool', `${msg.toolName || 'tool'} result · ${timeStr(msg.timestamp)}`);
     const c = makeToolCard(msg.toolName || 'tool', { state: msg.isError ? 'error' : 'done' });
     c.stateEl.className = `tool-state ${msg.isError ? 'error' : 'done'}`;
     if (resultText || resultImages) fillToolResultBody(c.body, msg);
-    if (resultText || resultImages) c.body.classList.remove('hidden');
+    syncToolBodyOpen(c.body);
     bubble.appendChild(c.card);
     root.querySelector('.who').remove();
     transcriptHost().appendChild(root);

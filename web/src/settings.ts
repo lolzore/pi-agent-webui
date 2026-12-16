@@ -16,6 +16,7 @@ import { applyAppearanceMode, syncDependentSettings } from '@/settings-ui';
 import { refreshLanSetting, setGamerSpeedVisible, syncCursorUi, syncDoneSoundUi } from '@/settings-tools';
 import { SHORTS_FEEDS } from '@/shorts';
 import { toast } from '@/toasts';
+import { applyAutoExpandToVisibleToolCards } from '@/tool-card-body';
 import { $, el } from '@/util';
 import { currentTtsVoice, speak, ttsVoices } from '@/voice';
 
@@ -345,12 +346,13 @@ $('set-expand-thinking').onchange = (e?: any) => {
 $('set-expand-tools').onchange = (e?: any) => {
   SET.autoExpandTools = e.target.checked;
   saveSettings();
-  document.querySelectorAll('.tool-card .tool-body').forEach((b?: any) => {
-    // An empty body (a tool with no arguments and no output) must stay closed:
-    // expanding it produced a tall blank card that read as a broken tool call.
-    const empty = !b.textContent.trim() && !b.querySelector('img, .img-chip, .diffbox, canvas');
-    b.classList.toggle('hidden', SET.autoExpandTools !== true || empty);
-  });
+  // The setting applies to what is already on screen as well as to new blocks.
+  // It is applied here, on the setting's own change, instead of inside
+  // applySettings() - which runs for every unrelated setting too. The two rules
+  // (an empty body stays closed; a card the reader opened by hand stays open)
+  // live in tool-card-body.ts so this sweep and the render path cannot drift
+  // apart again - the duplicated copy here is what made the toggle look broken.
+  applyAutoExpandToVisibleToolCards();
 };
 $('set-party-confetti').onchange = (e?: any) => {
   SET.partyConfetti = e.target.checked;

@@ -88,6 +88,11 @@ const getJson = (p) => new Promise((res, rej) => {
 
   const res = await evalJs(`(() => {
     const out = {};
+    /* This test checks scrolling and preview content with the body visible.
+     * New cards start collapsed when auto-expand is off (issue #12), so opt
+     * into the expanded default here and restore it before returning. */
+    const wasAutoExpand = SET.autoExpandTools;
+    SET.autoExpandTools = true;
     S.live = null; S.liveDetached = null;
     document.getElementById('chat').innerHTML = '';
     const ev = (o) => handleRpcMessage(o);
@@ -156,6 +161,7 @@ const getJson = (p) => new Promise((res, rej) => {
     out.editLabel = S.toolCards.get('tc-edit-live').card.querySelector('.tool-name').textContent;
     ev({ type: 'message_update', assistantMessageEvent: { type: 'toolcall_end', contentIndex: 0, toolCall: { id: 'tc-edit-live', name: 'edit', arguments: { path: '/tmp/edit-me.js', edits: [{ oldText: 'const oldValue = 1;', newText: 'const newValue = 2;' }] } } } });
     out.editEnd = bodyOf('tc-edit-live');
+    SET.autoExpandTools = wasAutoExpand;
     return JSON.stringify(out);
   })()`);
 
