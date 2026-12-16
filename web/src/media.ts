@@ -371,11 +371,49 @@ export function syncAvatarVideos() {
  * clip: a decorative video behind a minimised window is a decoder and a buffer
  * for nothing. The background only plays when it is meant to be heard or seen,
  * and never on a tab nobody is looking at. */
+/* At most this many transcript media players may be playing at once (issue #11).
+ *
+ * Every playing element holds a decoder. A transcript with a dozen clips in it and
+ * no limit can exhaust them, and the ones that lose go quiet with no explanation -
+ * which reads as a broken player rather than a busy page. One at a time is also
+ * what a reader expects from a chat transcript: starting a clip stops the last one.
+ *
+ * 0 disables the cap. It is a constant rather than a preference because the failure
+ * it prevents is silent: a reader cannot diagnose "too many decoders" from a clip
+ * that will not start. */
+export const MAX_PLAYING_MEDIA = 1;
+
+/* Let one player take the slot: starting it pauses anything else in the
+ * transcript that was playing. Attached at creation, so it covers the video and
+ * audio references alike. */
+export function claimMediaSlot(node?: any) {
+  if (!node || !(MAX_PLAYING_MEDIA > 0)) return;
+  if (typeof node.addEventListener !== 'function') return;
+  node.addEventListener('play', () => {
+    let all: any[] = [];
+    try { all = [...document.querySelectorAll('.msg-attach video, .msg-attach audio')]; } catch { return; }
+    const playing = all.filter((m?: any) => m && !m.paused && m !== node);
+    // Keep the newest MAX_PLAYING_MEDIA - 1 others, so the one just started is not
+    // the one that gets silenced.
+    const keep = Math.max(0, MAX_PLAYING_MEDIA - 1);
+    if (playing.length <= keep) return;
+    for (const m of playing) { try { m.pause(); } catch { /* ignore */ } }
+  });
+}
+
 export function pauseMediaWhenHidden() {
   const hidden = document.visibilityState !== 'visible';
   if (hidden) {
     document.querySelectorAll('#bg-media video').forEach((v?: any) => { if (!v.paused) { try { v.pause(); } catch { /* ignore */ } } });
     document.querySelectorAll('video.avatar').forEach((v?: any) => { if (!v.paused) { try { v.pause(); } catch { /* ignore */ } } });
+    /* Reference media (issue #11): a recording left playing under a backgrounded tab
+     * is the same complaint the background video had, and a reference can now be a
+     * player rather than a link. Paused only - the branch below deliberately does not
+     * resume these, because bringing a recording back by itself would restart
+     * something the reader had stopped, which is a worse surprise than silence. */
+    document.querySelectorAll('.msg-attach video, .msg-attach audio').forEach((m?: any) => {
+      if (!m.paused) { try { m.pause(); } catch { /* ignore */ } }
+    });
   } else {
     const bg: any = document.querySelector('#bg-media video');
     if (bg) {
