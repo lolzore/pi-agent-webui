@@ -101,6 +101,12 @@ const DEFAULT_SETTINGS: Record<string, any> = {
   // second copy of something on screen - and on a busy window it is the one that
   // arrives while a longer answer is still landing.
   noticeModelSwitch: false,
+  // Streamer mode (issue #8): keep the reader's own name off every surface. The
+  // terms are typed by the reader — see web/src/redact.ts for why they are not
+  // detected automatically yet.
+  streamerMode: false,    // off by default: it rewrites what the transcript shows
+  streamerReplace: '',    // '' = use '[redacted]'
+  streamerTerms: '',      // newline/comma separated; each entry 2+ characters
 };
 
 /* Is this routine notice switched on?

@@ -15,6 +15,8 @@ import { noticeOn } from '@/settings-store';
 import { updateStreamUi, updateViewBanner } from '@/stream';
 import { ensureTick, updateSubagentsBtn } from '@/subagents';
 import { toast } from '@/toasts';
+// A leaf module, so this adds no edge to the app <-> settings cycle (issue #8).
+import { redactText } from '@/redact';
 import { buildCompactionSummary, fetchSession, openToolCalls, refreshMessages, removeCompactionLive, renderCompactionLive, renderMessageRow, unobserveMedia } from '@/transcript';
 import { $, el, fmtSize } from '@/util';
 
@@ -54,7 +56,10 @@ export function sessionTitleForDocument() {
 
 export function updateDocumentTitle() {
   const agent = (typeof displayAgentName === 'function' && displayAgentName()) || 'Pi Agent';
-  const session = sessionTitleForDocument();
+  /* Streamer mode (issue #8): the tab title is the first thing a screen share
+   * shows, and a session named after someone is a leak even when every row in the
+   * sidebar is clean. */
+  const session = redactText(sessionTitleForDocument());
   document.title = session ? `${session} — ${agent}` : agent;
 }
 
@@ -280,13 +285,24 @@ export function renderSessions(sessions?: any) {
     const base = current.split(/[\\/]/).pop().replace(/\.jsonl$/, '');
     const match = sessions.find((s?: any) => s.path === current || s.fileName === base);
     const nameInput = $('session-name');
-    if (match && (nameInput.value === base || nameInput.value === '')) {
+    /* The topbar is a display surface too (issue #8): the value shown is the
+     * redacted title. Comparisons still need the raw last auto-filled title,
+     * otherwise a redacted value stops looking like an untouched field and a
+     * session switch / rename would no longer repaint it. `autoTitle` records
+     * that raw title; a value the reader typed by hand does not match it. */
+    const lastAuto = nameInput.dataset.autoTitle || '';
+    const untouched = nameInput.value === base || nameInput.value === ''
+      || nameInput.value === redactText(base)
+      || (!!lastAuto && nameInput.value === redactText(lastAuto));
+    if (match && untouched) {
       // A pending/new session has no title until the first message lands. Do not
       // paint the generic placeholder (or, worse, leave a previous session's name)
       // into the topbar (issue #288).
       const derived = match.pending || match.name === base ? '' : match.name;
-      nameInput.value = derived;
-      nameInput.title = derived ? `${derived} — click to rename` : 'Click to rename';
+      const shown = redactText(derived);
+      nameInput.value = shown;
+      nameInput.title = shown ? `${shown} — click to rename` : 'Click to rename';
+      nameInput.dataset.autoTitle = derived;
       if (derived) S.newSessionPending = false;
     }
   }
@@ -410,7 +426,9 @@ export function renderSessions(sessions?: any) {
         arrow.onclick = (e?: any) => { e.stopPropagation(); toggleForkCollapse(s.path); };
         nameRow.appendChild(arrow);
       }
-      nameRow.appendChild(el('span', 'name-text', s.name));
+      // Streamer mode (issue #8): a session is named after whatever it was called,
+      // which is often a person. The sidebar is on screen, so it is redacted here.
+      nameRow.appendChild(el('span', 'name-text', redactText(s.name)));
       item.appendChild(nameRow);
       item.appendChild(el('div', 's-meta', `${new Date(s.mtime).toLocaleString()} · ${fmtSize(s.size)}`));
       item.onclick = () => switchToSession(s.path);

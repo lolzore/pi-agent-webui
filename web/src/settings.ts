@@ -128,6 +128,11 @@ export function openSettings() {
   if ($('set-notice-session')) $('set-notice-session').checked = !!SET.noticeSessionSwitch;
   if ($('set-notice-instance')) $('set-notice-instance').checked = !!SET.noticeInstanceSwitch;
   if ($('set-notice-model')) $('set-notice-model').checked = !!SET.noticeModelSwitch;
+  if ($('set-streamer-mode')) {
+    $('set-streamer-mode').checked = !!SET.streamerMode;
+    $('set-streamer-replace').value = SET.streamerReplace || '';
+    $('set-streamer-terms').value = SET.streamerTerms || '';
+  }
   $('set-gamer').checked = !!SET.gamerMode;
   if ($('set-gamer-speed')) {
     $('set-gamer-speed').value = String(Number(SET.gamerSpeed) || 16);
@@ -471,6 +476,24 @@ if ($('set-notice-instance')) {
 }
 if ($('set-notice-model')) {
   $('set-notice-model').onchange = (e?: any) => { SET.noticeModelSwitch = e.target.checked; saveSettings(); };
+}
+
+/* Streamer mode (issue #8). The terms are re-read by redact.ts on every call,
+ * so a change here takes effect on the next paint without a reload. */
+if ($('set-streamer-mode')) {
+  $('set-streamer-mode').onchange = (e?: any) => {
+    SET.streamerMode = e.target.checked;
+    saveSettings();
+    /* Redaction happens at render time, so this applies to everything rendered
+     * from now on. Blocks already in the transcript keep what they were rendered
+     * with until the transcript is next built - a session switch, a reload, or
+     * the next message. Re-rendering the whole transcript here was the obvious
+     * move but it imports transcript.ts into settings.ts, which closes a cycle
+     * through app.ts for a checkbox; not worth it for a setting nobody toggles
+     * often. */
+  };
+  $('set-streamer-replace').onchange = (e?: any) => { SET.streamerReplace = e.target.value; saveSettings(); };
+  $('set-streamer-terms').onchange = (e?: any) => { SET.streamerTerms = e.target.value; saveSettings(); };
 }
 $('btn-bg-crop').onclick = () => openCropper('bg');
 

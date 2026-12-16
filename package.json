@@ -18,7 +18,7 @@
     "typecheck:desktop": "tsc -p pi-electron/tsconfig.json --noEmit",
     "typecheck:all": "npm run typecheck:core && npm run typecheck:desktop",
     "verify": "./verify-matrix.sh",
-    "lint": "oxlint web/src bridge scripts verify/test-bash-timeout.js verify/test-open-issues.js verify/test-duplicate-live-rows.js verify/test-live-row-duplicate-adopt.js verify/test-pending-dots.js verify/test-provider-advanced.js verify/test-prov-adv-style.js verify/test-setup-pi-choice.js verify/test-agent-wedge.js verify/test-session-rename.js verify/test-composer-preview.js verify/test-light-mode.js verify/test-notice-toggles.js verify/test-avatar-sides.js verify/test-auto-expand.js"
+    "lint": "oxlint web/src bridge scripts verify/test-bash-timeout.js verify/test-open-issues.js verify/test-duplicate-live-rows.js verify/test-live-row-duplicate-adopt.js verify/test-pending-dots.js verify/test-provider-advanced.js verify/test-prov-adv-style.js verify/test-setup-pi-choice.js verify/test-agent-wedge.js verify/test-session-rename.js verify/test-composer-preview.js verify/test-light-mode.js verify/test-notice-toggles.js verify/test-avatar-sides.js verify/test-auto-expand.js verify/test-streamer-redact.js"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

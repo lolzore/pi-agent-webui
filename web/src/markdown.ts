@@ -5,6 +5,7 @@
  * global, so nothing else changed. Behaviour is unchanged.
  */
 import { escapeHtml } from '@/util';
+import { redactText } from '@/redact';
 
 /* A small eye, drawn rather than typed: it inherits the button's colour and
  * stays crisp at any zoom. */
@@ -15,7 +16,10 @@ export const CODE_EYE_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" ari
 
 export function renderMarkdown(src?: any) {
   const parts: any[] = [];
-  const segments = String(src ?? '').split(/```/);
+  /* Streamer mode (issue #8). Redacted before parsing rather than on the output,
+   * so a name cannot end up inside markup, an attribute or a href by accident -
+   * and so a code fence that happens to contain the name is cleaned too. */
+  const segments = String(redactText(src ?? '')).split(/```/);
   segments.forEach((seg?: any, i?: any) => {
     if (i % 2 === 1) { // fenced code block (first line may be a language tag)
       const nl = seg.indexOf('\n');
@@ -139,7 +143,10 @@ export function renderMarkdown(src?: any) {
 
 /* Plain text for TTS / clipboard: drop code blocks and markdown noise. */
 export function stripMarkdown(src?: any) {
-  return String(src ?? '')
+  /* Streamer mode (issue #8). This is what the speech buttons and TTS read, so
+   * redacting here covers both without touching the text that gets copied -
+   * putting a placeholder into someone's clipboard would corrupt code. */
+  return String(redactText(src ?? ''))
     .replace(/```[\s\S]*?```/g, ' (code block omitted) ')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')

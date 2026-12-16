@@ -10,6 +10,8 @@ import { openMenu } from '@/model-menu';
 import { applyDefaultModel } from '@/models';
 import { refreshSessions, sameSessionPath, switchToSession } from '@/sessions';
 import { toast } from '@/toasts';
+// Leaf modules, so these add no edge to the app <-> settings cycle (issue #8).
+import { redactText, streamerModeOn } from '@/redact';
 import { fetchSession } from '@/transcript';
 import { $, el } from '@/util';
 import { speak } from '@/voice';
@@ -101,34 +103,87 @@ export function openSessionMenu(s?: any, anchor?: any) {
 
 /* Download a session file. showSaveFilePicker is a real "where do you want it"
  * dialog; the plain anchor fallback still saves to the download folder. */
+/* Streamer mode (issue #8): an export is the one surface that leaves the window.
+ * A transcript redacted on screen and then shared as a .jsonl has leaked anyway,
+ * which undoes the point of the mode.
+ *
+ * So the file is rewritten, not just the view. Only string VALUES are touched -
+ * never keys, never structure - because a redacted key would produce a file that
+ * parses and means something else, and a streamer needs a file pi can still read.
+ * A line that is not JSON is redacted as text rather than dropped, so the export
+ * stays the same length as the original.
+ *
+ * Returns null when the mode is off, and the caller then streams the file through
+ * untouched: with the mode off, nothing about an export changes. */
+function redactJsonDeep(v: any): any {
+  if (typeof v === 'string') return redactText(v);
+  if (Array.isArray(v)) return v.map(redactJsonDeep);
+  if (v && typeof v === 'object') {
+    const o: Record<string, any> = {};
+    for (const k of Object.keys(v)) o[k] = redactJsonDeep(v[k]);
+    return o;
+  }
+  return v;
+}
+
+export async function scrubbedSessionBlob(s?: any): Promise<any> {
+  if (!streamerModeOn()) return null;
+  const url = api(`/api/session-file?path=${encodeURIComponent(s.path)}`);
+  const res: any = await fetch(url);
+  if (!res.ok) throw new Error(`bridge said ${res.status}`);
+  const text = await res.text();
+  const out = String(text).split('\n').map((line: string) => {
+    if (!line.trim()) return line;
+    try { return JSON.stringify(redactJsonDeep(JSON.parse(line))); } catch { return redactText(line); }
+  });
+  return new Blob([out.join('\n')], { type: 'application/jsonl' });
+}
+
 export async function exportSession(s?: any) : Promise<any> {
   const url = api(`/api/session-file?path=${encodeURIComponent(s.path)}`);
-  const name = String(s.fileName || 'session.jsonl');
+  // The suggested filename can carry the name too.
+  const name = redactText(String(s.fileName || 'session.jsonl'));
+  let blob: any = null;
+  try {
+    blob = await scrubbedSessionBlob(s);
+  } catch (e: any) {
+    /* A failed scrub must NOT fall back to the raw file. An export that silently
+     * skips redaction is worse than no export: the reader believes it is clean. */
+    toast(`Export stopped — the session could not be scrubbed for streamer mode (${e && e.message ? e.message : e})`, 'error');
+    return;
+  }
   try {
     if (window.showSaveFilePicker) {
       const handle: any = await window.showSaveFilePicker({
         suggestedName: name,
         types: [{ description: 'pi session', accept: { 'application/jsonl': ['.jsonl'] } }],
       });
-      const res: any = await fetch(url);
-      if (!res.ok) throw new Error(`bridge said ${res.status}`);
-      const blob: any = await res.blob();
       const w: any = await handle.createWritable();
-      await w.write(blob);
+      // The scrubbed blob when there is one, the file itself when there is not.
+      await w.write(blob || await (await fetch(url)).blob());
       await w.close();
-      toast(`Exported ${name}`);
+      toast(blob ? `Exported ${name} (scrubbed for streamer mode)` : `Exported ${name}`);
       return;
     }
   } catch (e: any) {
     if (e && e.name === 'AbortError') return;   // cancelled in the dialog
   }
   const a = el('a');
-  a.href = url;
+  let revoke = '';
+  if (blob) {
+    // An <a download> pointing at the bridge would hand over the unscrubbed file,
+    // so the rewritten content goes out as an object URL instead.
+    revoke = URL.createObjectURL(blob);
+    a.href = revoke;
+  } else {
+    a.href = url;
+  }
   a.download = name;
   document.body.appendChild(a);
   a.click();
   a.remove();
-  toast(`Exporting ${name}`);
+  if (revoke) setTimeout(() => { try { URL.revokeObjectURL(revoke); } catch { /* already gone */ } }, 4000);
+  toast(blob ? `Exporting ${name} (scrubbed for streamer mode)` : `Exporting ${name}`);
 }
 
 export async function deleteSession(s?: any) : Promise<any> {
