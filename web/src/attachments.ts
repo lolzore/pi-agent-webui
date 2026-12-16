@@ -8,6 +8,8 @@ import { S, api, ensureWhisper } from '@/app';
 import { saveDraft, syncComposerText } from '@/composer';
 import { SET } from '@/settings-state';
 import { toast } from '@/toasts';
+// A leaf module, so this adds no edge to the app <-> settings cycle (issue #11).
+import { hideUploadProgress, showUploadProgress, updateUploadProgress } from '@/upload-progress';
 import { EYE_SVG, zoomImage } from '@/transcript';
 import { $, el, fmtSize } from '@/util';
 import { blobToWav, sttEndpointUrl } from '@/voice';
@@ -93,6 +95,48 @@ export function fileKind(f?: any) {
   return 'file';
 }
 
+/* The raw-body route, over XMLHttpRequest rather than fetch.
+ *
+ * fetch cannot report upload progress - there is no event to listen to - and this
+ * is the route the largest files take, which is exactly where waiting is longest.
+ * XHR's upload.onprogress is the one that works, and it is the whole reason for
+ * the difference here.
+ *
+ * Memory is the other half of the criterion, and it is already handled by choosing
+ * this route at all: the File goes out as the body and the browser streams it, so a
+ * 400 MB video is never held in a string. The base64 route below is bounded at 8 MB
+ * for the same reason - base64 inflates by a third, and a whole file as a data URL
+ * is the thing that blows up a tab.
+ *
+ * Throws on failure, like the fetch path it replaces. */
+function uploadRawWithProgress(file?: any): Promise<any> {
+  const q = `name=${encodeURIComponent(file.name || 'file')}&mimeType=${encodeURIComponent(file.type || '')}`;
+  const total = Number(file.size) || 0;
+  showUploadProgress(file && file.name);
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', api(`/api/upload-raw?${q}`));
+    if (xhr.upload && typeof xhr.upload.addEventListener === 'function') {
+      xhr.upload.addEventListener('progress', (e?: any) => {
+        if (e && e.lengthComputable) updateUploadProgress(e.loaded, e.total || total);
+      });
+    }
+    xhr.onload = () => {
+      let d: any = null;
+      try { d = JSON.parse(xhr.responseText || '{}'); } catch { d = null; }
+      if (xhr.status >= 200 && xhr.status < 300 && d && d.ok) resolve(d);
+      else reject(new Error((d && d.error) || `upload failed (bridge said ${xhr.status})`));
+    };
+    xhr.onerror = () => reject(new Error('the upload could not reach the bridge'));
+    xhr.onabort = () => reject(new Error('upload cancelled'));
+    xhr.ontimeout = () => reject(new Error('the upload timed out'));
+    try {
+      xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+    } catch { /* a header the browser refuses is not worth failing over */ }
+    xhr.send(file);
+  }).finally(() => hideUploadProgress());
+}
+
 /* Upload a file to the workspace (bridge saves it under uploads/) so the
  * agent can read it with its tools. Returns {path, size}. */
 export async function uploadFile(file?: any) : Promise<any> {
@@ -102,13 +146,9 @@ export async function uploadFile(file?: any) : Promise<any> {
   // the largest file anyone uploads, and it only ever gets stored, never sent to
   // the model.
   if (file.size > 8 * 1024 * 1024) {
-    const q = `name=${encodeURIComponent(file.name || 'file')}&mimeType=${encodeURIComponent(file.type || '')}`;
-    const d: any = await (await fetch(api(`/api/upload-raw?${q}`), {
-      method: 'POST',
-      headers: { 'Content-Type': file.type || 'application/octet-stream' },
-      body: file,
-    })).json();
-    if (!d.ok) throw new Error(d.error || 'upload failed');
+    // Issue #11: with progress, because this is the route a large file takes and
+    // the one where a slow connection looks like a hang.
+    const d: any = await uploadRawWithProgress(file);
     if (d.duplicate) toast(`“${file.name}” was uploaded before — reusing it`, 'warning');
     return d;
   }

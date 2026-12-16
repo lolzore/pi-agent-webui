@@ -566,6 +566,8 @@ function startAgent() {
       ? path.join(WEBUI_DIR, 'compaction-thinking.js') : null,
     nativePi && fs.existsSync(path.join(WEBUI_DIR, 'bash-timeout.js'))
       ? path.join(WEBUI_DIR, 'bash-timeout.js') : null,
+    nativePi && fs.existsSync(path.join(WEBUI_DIR, 'gui-enhancements.js'))
+      ? path.join(WEBUI_DIR, 'gui-enhancements.js') : null,
   ].filter(Boolean);
   const extensionArg = extensionPaths.map((p?: any) => ` --extension ${shellArg(p)}`).join('');
   const command = agentMode === 'plain'

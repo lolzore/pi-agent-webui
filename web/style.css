@@ -1849,6 +1849,21 @@ body { display: flex; }
 .msg-attach-name { font-size: 11px; color: var(--text-dim); margin-top: 4px; }
 .msg-attach-file { display: inline-block; font-size: 12.5px; color: var(--accent); }
 .msg-attach-bad { font: 11px var(--mono); color: var(--text-dim); word-break: break-all; }
+/* Audio (issue #11): a player rather than a link. Narrower than the video frame,
+   because a recording does not need the height and the transcript is read more than
+   it is listened to. */
+.msg-attach audio.msg-audio {
+  display: block; width: min(420px, 100%); height: 32px; margin-bottom: 2px;
+}
+/* "Show in folder" (issue #11). Quieter than the reference it belongs to: it is an
+   affordance, not part of the message. */
+.msg-attach .msg-reveal {
+  font-size: 11px; padding: 1px 8px; margin-top: 4px;
+  color: var(--text-dim);
+  border-color: color-mix(in srgb, var(--text-dim) 35%, var(--border));
+}
+.msg-attach .msg-reveal:hover:not(:disabled) { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.msg-attach .msg-reveal:disabled { opacity: 0.55; cursor: default; }
 
 /* ── font picker ── */
 .font-row { display: flex; gap: 6px; align-items: center; }
@@ -2620,3 +2635,27 @@ body.hide-tools .msg.tool { display: none; }
   /* A font that is not installed falls back silently; the preview showing the
      fallback is the honest result, so nothing extra is needed for that case. */
 }
+/* Upload progress (issue #11). Fixed, because an upload can outlive whatever panel
+ * started it - a background video is often set from Settings, and the dialog closes.
+ * Small and out of the way: it reports, it does not ask for attention. */
+.upload-progress {
+  position: fixed; right: 16px; bottom: 16px; z-index: 9000;
+  min-width: 240px; max-width: 340px;
+  padding: 8px 10px; border-radius: 8px;
+  background: color-mix(in srgb, var(--bg-panel) calc(var(--ui-alpha) * 100%), var(--bg));
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  font-size: 11.5px; color: var(--text);
+}
+.upload-progress.hidden, .upload-progress[hidden] { display: none; }
+.upload-progress-track {
+  height: 5px; border-radius: 3px; overflow: hidden;
+  background: color-mix(in srgb, var(--text-dim) 25%, transparent);
+  margin-bottom: 6px;
+}
+.upload-progress-fill {
+  height: 100%; width: 0;
+  background: var(--accent);
+  transition: width 120ms linear;
+}
+.upload-progress-label { color: var(--text-dim); word-break: break-word; }

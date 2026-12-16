@@ -134,7 +134,7 @@ if [ "$CHANGED_ONLY" = 1 ]; then
       bridge/session-modes.ts|bridge/session-modes.js) add_targets "test-plain-chat.js test-endpoints.js" ;;
       bridge/plain-models.ts|bridge/plain-models.js) add_targets "test-plain-models.js test-plain-chat.js" ;;
       bridge/goals.ts|bridge/goals.js) add_targets "test-goals.js test-goal-controls.js test-goals-session-cwd.js test-endpoints-container.js" ;;
-      bridge/agent.ts|bridge/agent.js) add_targets "test-agent-env.js test-stale-session-cwd.js test-plain-models.js test-goals.js test-goal-controls.js test-ui-issues.js test-resume-at-start.js test-plain-chat.js test-endpoints-container.js test-rpc-ids.js test-bash-stream.js test-settings-broadcast.js test-ext-dialog-ids.js test-ext-dialog-wedge.js test-ext-dialog-page.js test-fork-broadcast.js test-edit-fork-entry.js test-edit-branch-file.js test-agent-wedge.js test-session-rename.js" ;; 
+      bridge/agent.ts|bridge/agent.js) add_targets "test-agent-env.js test-stale-session-cwd.js test-plain-models.js test-goals.js test-goal-controls.js test-ui-issues.js test-resume-at-start.js test-plain-chat.js test-endpoints-container.js test-rpc-ids.js test-bash-stream.js test-settings-broadcast.js test-ext-dialog-ids.js test-ext-dialog-wedge.js test-ext-dialog-page.js test-fork-broadcast.js test-edit-fork-entry.js test-edit-branch-file.js test-agent-wedge.js test-session-rename.js test-gui-enhancements.js" ;;
       bridge/session-fork.ts|bridge/session-fork.js) add_targets "test-edit-branch-file.js" ;;
       bridge/compaction-thinking.ts|bridge/compaction-thinking.js) add_targets "test-compaction-thinking-extension.js test-compaction-extension-loaded.js" ;;
       bridge/routes/pi.ts|bridge/routes/pi.js) add_targets "test-goals.js test-goal-controls.js test-goals-session-cwd.js test-pi-config.js test-searxng.js test-providers-tab.js test-provider-add.js test-mcp-config.js test-endpoints-container.js" ;;
@@ -143,8 +143,8 @@ if [ "$CHANGED_ONLY" = 1 ]; then
       bridge/routes/statistics.ts|bridge/routes/statistics.js) add_targets "test-statistics.js" ;;
       bridge/routes/pets.ts|bridge/routes/pets.js) add_targets "test-pet-library.js test-pet.js" ;;
       bridge/routes/system.ts|bridge/routes/system.js) add_targets "test-system-fonts.js" ;;
-      bridge/routes/*.ts|bridge/routes/*.js) add_targets "test-endpoints.js test-endpoints-container.js test-bridge-hardening.js" ;;
-      bridge/sessions.ts|bridge/sessions.js) add_targets "test-session-lines.js test-sidebar-anchor.js test-pending-row-session.js test-statistics.js test-scan-error.js test-scan-missing.js test-session-scan-cache.js test-session-rename.js" ;;
+      bridge/routes/*.ts|bridge/routes/*.js) add_targets "test-endpoints.js test-endpoints-container.js test-bridge-hardening.js test-reveal.js" ;;
+      bridge/sessions.ts|bridge/sessions.js) add_targets "test-session-lines.js test-sidebar-anchor.js test-pending-row-session.js test-statistics.js test-scan-error.js test-scan-missing.js test-session-scan-cache.js test-gui-enhancements.js test-session-rename.js" ;;
       bridge/llama.ts|bridge/llama.js) add_targets "test-providers-tab.js test-provider-add.js test-llama-probe.js" ;;
       bridge/*.ts|bridge/*.js) add_targets "test-endpoints.js test-endpoints-container.js" ;;
       web/src/extension-ui.ts) add_targets "test-goals.js test-ui-issues.js test-extension-errors.js test-ext-dialog-page.js" ;;
@@ -482,6 +482,17 @@ if [ -n "$SPATH" ]; then
   # keep showing the old branch.
   run "fork: every other connected window hears about it" \
       node "$V/test-fork-broadcast.js"
+  # Issue #11: the reference tool takes a path from the agent, which is not a
+  # trusted caller - so the guard is the feature. This checks the shipped module
+  # refuses every way of leaving the working directory, and does not name back the
+  # path it was asked about.
+  run "gui extensions: the reference tool only references files inside the workspace" \
+      node "$V/test-gui-enhancements.js"
+  # Issue #11: the reveal endpoint runs a file manager, so the guard is the feature
+  # and "no shell" is the other half. Neither needs a bridge or a browser, which is
+  # why the guard can be tested exhaustively rather than sampled.
+  run "reveal: the path guard holds and nothing goes through a shell" \
+      node "$V/test-reveal.js"
   # Issue #17: a pi that stops answering was invisible to every existing check -
   # the page's heartbeat asks the bridge over HTTP, and a bridge whose agent has
   # gone silent is still healthy. This wedges the agent for real and checks the
@@ -593,6 +604,16 @@ if [ -n "$SPATH" ]; then
     # fetches the file.
     run "streamer mode: every display surface redacts, the file href does not" \
         node "$V/test-streamer-redact.js" "http://127.0.0.1:$PORT" "$BROWSER"
+    # Issue #11: a reference the agent produces has to render as a reference - audio
+    # as a player rather than a link, and every kind offering the folder action.
+    run "file references: audio and video play, every kind offers the folder" \
+        node "$V/test-file-references.js" "http://127.0.0.1:$PORT" "$BROWSER"
+    # Issue #11: a large upload used to be indistinguishable from a hang, because
+    # fetch cannot report progress. This drives a real 9 MB upload and checks the
+    # bar tracks it and is removed afterwards - including the decoder cap, which
+    # bounds how many players on the page hold one at a time.
+    run "upload progress: a large upload reports, and the decoder cap holds" \
+        node "$V/test-upload-progress.js" "http://127.0.0.1:$PORT" "$BROWSER"
     # Issue #1: the message sent in a new chat was wiped from the transcript by
     # the user's own message_end (pi emits one), because that rebuilt the
     # transcript from a session file that had not been written yet.

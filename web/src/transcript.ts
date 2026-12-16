@@ -10,8 +10,9 @@ import { setTranscriptTarget } from '@/app';
 import { S, addCopyButton, addSpeakButton, addToolButton, api, asArray, chat, chatScroller, copyText, estStatsText, fmtElapsed, makeMsgShell, messageBlock, pinSoon, restoreReading, rpc, scrollBottom, showViewedContext, stampForkIds, startCardTimer, stopCardTimer, transcriptHost, updateJumpTop, updateTotals, usageStats } from '@/app';
 import { startAssistantEdit, startEdit } from '@/composer';
 import { formatTok, renderMarkdown, stripMarkdown } from '@/markdown';
-import { releaseVideosIn } from '@/media';
 import { redactText } from '@/redact';
+import { claimMediaSlot, releaseVideosIn } from '@/media';
+import { toast } from '@/toasts';
 import { instanceKey, sameSessionPath } from '@/sessions';
 import { SET, loadSessionUi } from '@/settings-state';
 import { ensureTick, refreshSubagents, subagentSessionKey, updateSubagentsBtn } from '@/subagents';
@@ -37,6 +38,85 @@ export function takeForkable(text?: any) {
 /* One "[Attached …: name → path]" line as the file it names. The bridge serves
  * the uploads directory back (and nothing outside it); a path that is gone or
  * outside falls back to the plain reference, so nothing is hidden. */
+/* Pull the "[Attached …: name → path]" lines out of a block of text and say what
+ * is left. Both a person's upload and the agent's own reference_file tool produce
+ * them, so both readers use this rather than each keeping its own idea of the
+ * format. */
+function splitAttachmentRefs(text?: any) {
+  const refs: any[] = [];
+  const body = String(text ?? '').replace(/^\[Attached (video|audio|pdf|file): (.*?) → (.*?)\]$/gm, (_m?: any, kind?: any, name?: any, p?: any) => {
+    refs.push({ kind, name, path: p });
+    return '';
+  }).replace(/\n{3,}/g, '\n\n').trim();
+  return { refs, body };
+}
+
+/* "Show me where that is" (issue #11).
+ *
+ * The bridge opens the folder on ITS machine, which is not the reader's machine
+ * when the bridge is on a server. The bridge cannot know that - only the page can,
+ * from whether it is looking at a remote instance - so the response says which host
+ * did it and this words the two cases differently. Saying "opened" when it opened
+ * somewhere else would be worse than not offering the button. */
+async function revealNow(realPath?: any, shownPath?: any) {
+  try {
+      const d: any = await fetch(api('/api/reveal'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: realPath }),
+      }).then((r?: any) => r.json());
+      if (d && d.ok) {
+        const remote = !!(S && (S.remote || S.remoteName));
+        toast(remote
+          ? `Opened on the bridge host${d.host ? ` (${d.host})` : ''} — that is not this machine.`
+          : `${d.note || 'Opened'}: ${d.path || shownPath}`);
+      } else {
+        // A headless bridge has no file manager. That is reported, not hidden.
+        toast((d && d.error) || 'could not open that folder', 'warning');
+      }
+    } catch (e: any) {
+      toast(`Could not open that folder: ${e && e.message ? e.message : e}`, 'error');
+    }
+}
+
+function revealButton(realPath?: any, shownPath?: any) {
+  const b = el('button', 'btn small msg-reveal', 'show in folder');
+  b.type = 'button';
+  b.onclick = async () => {
+    b.disabled = true;
+    try {
+      await revealNow(realPath, shownPath);
+    } finally {
+      b.disabled = false;
+    }
+  };
+  return b;
+}
+
+/* Can the bridge actually serve this path? It serves its uploads directory and
+ * nothing outside it, while reference_file accepts any path inside the working
+ * directory - so an ordinary project file produced a link or a player whose fetch
+ * 403s. Probing before handing the reader a control means nothing on screen fails
+ * quietly: a file the bridge cannot serve is named, and the folder is offered
+ * instead. (issue #11)
+ *
+ * This is deliberately not "serve the workspace too". That would be the other way
+ * to close this finding, and it is the bridge's call to make, not the page's: it
+ * widens what an HTTP endpoint will read off disk from one directory to the whole
+ * working tree. The page reports the gap instead of opening it. */
+async function bridgeCanServe(url?: any): Promise<boolean> {
+  try {
+    const r: any = await fetch(url, { method: 'GET', headers: { Range: 'bytes=0-0' }, cache: 'no-store' });
+    return !!r && r.ok;
+  } catch { return false; }
+}
+
+/*
+ * NOTE FOR MERGING: streamer mode (issue #8, PR #31) also changes this function,
+ * running the name and path through redactText(). The two changes are additive and
+ * touch adjacent lines, so expect a small conflict; the resolution is both - keep
+ * this branch's audio branch and reveal buttons, and #8's shownName/shownPath.
+ */
 export function attachmentRefNode(ref?: any) {
   const wrap = el('div', 'msg-attach');
   const url = api(`/api/upload-file?path=${encodeURIComponent(ref.path)}`);
@@ -54,12 +134,36 @@ export function attachmentRefNode(ref?: any) {
     v.controls = true;
     v.preload = 'metadata';
     v.src = url;
+    claimMediaSlot(v);   // issue #11: one decoder at a time
     v.onerror = () => {
+      /* Not "this failed" - the usual reason is that the path is an ordinary
+       * project file and the bridge only serves its uploads directory. Saying
+       * which it is saves the reader chasing a broken player. */
       v.remove();
-      wrap.appendChild(el('div', 'msg-attach-bad', `[Attached video: ${shownName} → ${shownPath}]`));
+      wrap.appendChild(el('div', 'msg-attach-bad',
+        `${shownName} — the bridge cannot serve this path (it serves its uploads directory only). ${shownPath}`));
     };
     wrap.appendChild(v);
     wrap.appendChild(el('div', 'msg-attach-name', shownName));
+    wrap.appendChild(revealButton(ref.path, shownPath));
+    return wrap;
+  }
+  /* Audio was a plain link, which meant copying a path into something else to hear
+   * it. Everything else here plays where it is, so this does too. */
+  if (ref.kind === 'audio') {
+    const au = el('audio', 'msg-audio');
+    au.controls = true;
+    au.preload = 'metadata';
+    au.src = url;
+    claimMediaSlot(au);   // issue #11: one decoder at a time
+    au.onerror = () => {
+      au.remove();
+      wrap.appendChild(el('div', 'msg-attach-bad',
+        `${shownName} — the bridge cannot serve this path (it serves its uploads directory only). ${shownPath}`));
+    };
+    wrap.appendChild(au);
+    wrap.appendChild(el('div', 'msg-attach-name', shownName));
+    wrap.appendChild(revealButton(ref.path, shownPath));
     return wrap;
   }
   const a = el('a', 'msg-attach-file', shownName);
@@ -67,7 +171,20 @@ export function attachmentRefNode(ref?: any) {
   a.target = '_blank';
   a.rel = 'noreferrer';
   a.title = shownPath;
+  a.addEventListener('click', async (e?: any) => {
+    if (a.dataset.served === 'yes') return;   // already proved servable once
+    e.preventDefault();
+    e.stopPropagation();
+    if (await bridgeCanServe(url)) {
+      a.dataset.served = 'yes';
+      window.open(url, '_blank', 'noreferrer');
+      return;
+    }
+    toast(`${shownName} is not in the bridge's uploads directory, so it cannot be opened here. Showing the folder instead.`, 'warning');
+    await revealNow(ref.path, ref.path);
+  });
   wrap.appendChild(a);
+  wrap.appendChild(revealButton(ref.path, ref.path));
   return wrap;
 }
 
@@ -283,9 +400,17 @@ export function renderAssistantMessage(msg?: any, timing?: any, opts: any = {}) 
     if (block.type === 'text') {
       if (firstToolAt >= 0 && bi < firstToolAt) continue;   // narration for a hidden call
       textBlocks.push(block.text);
-      const d = el('div', 'md');
-      d.innerHTML = renderMarkdown(block.text);
-      bubble.appendChild(d);
+      /* The same "[Attached …: name → path]" lines a person's upload produces, drawn
+       * as the references they name. renderUserMessage has always done this; the
+       * reference_file tool (issue #11) emits them from the agent's side, and
+       * without this an agent's reference arrived as a path in prose. */
+      const { refs, body } = splitAttachmentRefs(block.text);
+      for (const ref of refs) bubble.appendChild(attachmentRefNode(ref));
+      if (body) {
+        const d = el('div', 'md');
+        d.innerHTML = renderMarkdown(body);
+        bubble.appendChild(d);
+      }
     } else if (block.type === 'thinking') {
       bubble.appendChild(makeThinking(block.thinking || ''));
     } else if (block.type === 'toolCall') {
@@ -654,9 +779,24 @@ export function fillToolResultBody(box?: any, msg?: any) {
     box.appendChild(el('br'));
   };
   const writeText = (text?: any) => {
-    // A newline at the end of a pre-wrap block is a break, not a blank line.
-    const s = String(redactText(text == null ? '' : text));
-    box.appendChild(document.createTextNode(s.endsWith('\n') ? s.slice(0, -1) : s));
+    const raw = String(text == null ? '' : text);
+    if (!raw) return;
+    /* HREFs need the unredacted path, while everything shown must be redacted
+     * (issues #8 and #11). Split markers from the raw text, but keep
+     * indentation/blank lines untouched when there is no marker. */
+    const { refs, body } = splitAttachmentRefs(raw);
+    if (!refs.length) {
+      const s = redactText(raw);
+      sep();
+      box.appendChild(document.createTextNode(s.endsWith('\n') ? s.slice(0, -1) : s));
+      return;
+    }
+    for (const ref of refs) { sep(); box.appendChild(attachmentRefNode(ref)); }
+    if (body) {
+      const s = redactText(body);
+      sep();
+      box.appendChild(document.createTextNode(s.endsWith('\n') ? s.slice(0, -1) : s));
+    }
   };
   for (const b of c) {
     if (b && b.type === 'image') {

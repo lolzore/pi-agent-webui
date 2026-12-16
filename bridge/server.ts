@@ -23,6 +23,7 @@ import sessionStoreFactory from './sessions.js';
 import statisticsRoutesFactory from './routes/statistics.js';
 import sessionRoutesFactory from './routes/sessions.js';
 import mediaRoutesFactory from './routes/media.js';
+import revealRoutesFactory from './routes/reveal.js';
 import llamaRoutesFactory from './routes/llama.js';
 import subagentRoutesFactory from './routes/subagents.js';
 import sourceRoutesFactory from './routes/source.js';
@@ -1497,6 +1498,18 @@ const mediaRoutes = mediaRoutesFactory({
   proxyHttp: proxyHttp,
   splitProxyPath: splitProxyPath,
 });
+/* Issue #11: open a referenced file's folder. Runs a file manager on this machine,
+ * so the path guard lives in the route rather than here. */
+const revealRoutes = revealRoutesFactory({
+  WORKSPACE_DIR: WORKSPACE_DIR,
+  UPLOAD_DIRS: UPLOAD_DIRS,
+  fs: fs,
+  path: path,
+  execFile: execFile,
+  jsonOut: jsonOut,
+  os: os,
+  log: (m?: any) => console.log(m),
+});
 const llamaRoutes = llamaRoutesFactory({
   PI_SETTINGS_FILE: PI_SETTINGS_FILE,
   fetchLlamaModels: fetchLlamaModels,
@@ -1953,6 +1966,7 @@ async function handleRequest(req?: any, res?: any) : Promise<any> {
   if (statisticsRoutes.match(req)) { await statisticsRoutes.handle(req, res); return; }
   if (sessionRoutes.match(req)) { await sessionRoutes.handle(req, res); return; }
   if (mediaRoutes.match(req)) { await mediaRoutes.handle(req, res); return; }
+  if (revealRoutes.match(req)) { await revealRoutes.handle(req, res); return; }
   if (llamaRoutes.match(req)) { await llamaRoutes.handle(req, res); return; }
   if (subagentRoutes.match(req)) { await subagentRoutes.handle(req, res); return; }
   if (sourceRoutes.match(req)) { await sourceRoutes.handle(req, res); return; }
