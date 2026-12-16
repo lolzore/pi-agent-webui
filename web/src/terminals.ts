@@ -8,6 +8,7 @@
  */
 import { rpc } from '@/app';
 import { openMenu, openMenuEl } from '@/model-menu';
+import { redactText } from '@/redact';
 import { toast } from '@/toasts';
 import { $, cssEscape, el } from '@/util';
 
@@ -118,6 +119,10 @@ export function openTerminalsMenu(force?: any) {
   const items: any[] = [...terminals.values()].map((t?: any) => {
     const expanded = terminalsExpanded.has(t.id);
     const elapsed = terminalsElapsed(Date.now() - t.startedAt);
+    /* Streamer mode (issue #8): a command can carry the reader's home path and
+     * the session can be named after them - both are visible rows. */
+    const command = String(redactText(t.command || ''));
+    const session = t.session ? String(redactText(t.session)) : '';
     /* Three states, because the row has three meanings: waiting on the agent,
      * still going after the agent refused, and forgotten on the next click. */
     const stop = el('button', 'btn small', t.closing ? '…' : t.stale ? 'forget' : 'stop');
@@ -132,11 +137,11 @@ export function openTerminalsMenu(force?: any) {
       // The preview carries the live elapsed (issue #139); clicking expands to
       // the whole command instead of closing it.
       label: expanded
-        ? t.command
-        : `${elapsed} · ${t.command.length > 60 ? `${t.command.slice(0, 57)}…` : t.command}`,
+        ? command
+        : `${elapsed} · ${command.length > 60 ? `${command.slice(0, 57)}…` : command}`,
       hint: expanded
-        ? `${elapsed} · started ${new Date(t.startedAt).toLocaleTimeString()}${t.session ? ` · ${t.session}` : ''} · click to collapse`
-        : `click to expand${t.session ? ` · ${t.session}` : ''}`,
+        ? `${elapsed} · started ${new Date(t.startedAt).toLocaleTimeString()}${session ? ` · ${session}` : ''} · click to collapse`
+        : `click to expand${session ? ` · ${session}` : ''}`,
       trailing: stop,
       onTrailing: () => closeTerminal(t.id),
       keepOpen: true,
@@ -169,15 +174,17 @@ export function paintTerminalsRows() {
     const row = stop && stop.closest('.model-item');
     if (!row) continue;
     const elapsed = terminalsElapsed(Date.now() - t.startedAt);
+    const command = String(redactText(t.command || ''));
+    const session = t.session ? String(redactText(t.session)) : '';
     const label = row.querySelector('.model-label');
     if (label && !terminalsExpanded.has(t.id)) {
-      label.textContent = `${elapsed} · ${t.command.length > 60 ? `${t.command.slice(0, 57)}…` : t.command}`;
+      label.textContent = `${elapsed} · ${command.length > 60 ? `${command.slice(0, 57)}…` : command}`;
     }
     const hint = row.querySelector('.model-provider');
     if (hint) {
       hint.textContent = terminalsExpanded.has(t.id)
-        ? `${elapsed} · started ${new Date(t.startedAt).toLocaleTimeString()}${t.session ? ` · ${t.session}` : ''} · click to collapse`
-        : `click to expand${t.session ? ` · ${t.session}` : ''}`;
+        ? `${elapsed} · started ${new Date(t.startedAt).toLocaleTimeString()}${session ? ` · ${session}` : ''} · click to collapse`
+        : `click to expand${session ? ` · ${session}` : ''}`;
     }
     /* The button has to follow the row. Without this the click sets `closing`
      * and the row still offers a live "stop": the command is being stopped, and

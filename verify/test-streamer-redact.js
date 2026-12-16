@@ -217,6 +217,56 @@ const NAME = 'jane.doe';
       restoreTopbar();
     }
 
+    /* 8c. More visible surfaces: terminal rows and branch-menu previews. */
+    setMode(true, NAME, '');
+    if (typeof terminals !== 'undefined' && typeof openTerminalsMenu === 'function') {
+      const tid = 'verify-streamer-terminal';
+      terminals.set(tid, {
+        id: tid,
+        command: 'ls /home/' + NAME + '/project',
+        startedAt: Date.now(),
+        session: 'session with ' + NAME,
+      });
+      try {
+        openTerminalsMenu(true);
+        const menu = document.querySelector('.menu-terminals');
+        out.terminalMenuRedacted = !!menu && (menu.textContent || '').indexOf(NAME) < 0;
+        out.terminalMenuText = menu ? (menu.textContent || '').slice(0, 160) : 'no menu';
+      } finally {
+        terminals.delete(tid);
+        if (typeof closeAllMenus === 'function') closeAllMenus();
+      }
+    } else {
+      out.terminalMenuRedacted = false;
+      out.terminalMenuText = 'terminals not exposed';
+    }
+    if (typeof openBranchesMenu === 'function' && typeof closeAllMenus === 'function') {
+      const realRpc = rpc;
+      rpc = async (cmd) => {
+        if (cmd && cmd.type === 'get_tree') {
+          return {
+            tree: [{ entry: { id: 'u1', message: { role: 'user', content: [{ type: 'text', text: 'branch about ' + NAME }] } }, children: [] }],
+            leafId: 'u1',
+          };
+        }
+        return {};
+      };
+      try {
+        await openBranchesMenu(document.getElementById('session-name'));
+        const menus = [...document.querySelectorAll('.model-menu')];
+        const menu = menus[menus.length - 1];
+        out.branchMenuRedacted = !!menu && (menu.textContent || '').indexOf(NAME) < 0;
+        out.branchMenuText = menu ? (menu.textContent || '').slice(0, 160) : 'no menu';
+      } finally {
+        rpc = realRpc;
+        closeAllMenus();
+      }
+    } else {
+      out.branchMenuRedacted = false;
+      out.branchMenuText = 'branches not exposed';
+    }
+    setMode(false, '', '');
+
     /* 9. the export. This is the surface that leaves the window, so a transcript
      *    cleaned on screen and then shared as a .jsonl has leaked anyway.
      *    fetch is stubbed for the duration: the point is what the scrub does to a
@@ -376,6 +426,8 @@ const NAME = 'jane.doe';
   want('...and the derived title tooltip', res.topbarRenderTitleClean === true, res.topbarRenderTitleClean);
   want('...and a redacted topbar still repaints on a session switch', res.topbarRenderSwitches === true, res.topbarRenderSwitches);
   want('with the mode off the topbar shows the original name', res.topbarOffRestores === true, res.topbarOffRestores);
+  want('the terminals menu redacts commands and session names', res.terminalMenuRedacted === true, res.terminalMenuText);
+  want('the branches menu redacts message previews', res.branchMenuRedacted === true, res.branchMenuText);
 
   let bad = 0;
   for (const c of checks) {

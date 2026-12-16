@@ -12,6 +12,7 @@ import { hideComposerPreview, refreshComposerPreview, setComposerPreviewChangeHa
 import { startRunClock } from '@/clock';
 import { renderQueue } from '@/goals';
 import { ctxLabel } from '@/markdown';
+import { redactText } from '@/redact';
 import { instanceKey, refreshSessions, startNewSession } from '@/sessions';
 import { SET, saveSettings } from '@/settings-state';
 import { reloadPi } from '@/settings-tools';
@@ -309,7 +310,7 @@ export async function handleBuiltinCommand(name?: any, arg?: any) : Promise<any>
         const cu = d && d.contextUsage;
         const toks = cu && cu.tokens != null ? `${Math.round(cu.tokens)}/${Math.round(cu.contextWindow)}` : '–';
         const cost = d && d.cost && d.cost.total != null ? `$${Number(d.cost.total).toFixed(3)}` : '–';
-        toast(`Session: ${(S.state && S.state.sessionName) || '(unnamed)'} · context ${toks} · cost ${cost}`);
+        toast(`Session: ${redactText((S.state && S.state.sessionName) || '(unnamed)')} · context ${toks} · cost ${cost}`);
       } catch { /* ignore */ }
       return true;
     }

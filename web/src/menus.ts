@@ -189,7 +189,7 @@ export async function exportSession(s?: any) : Promise<any> {
 export async function deleteSession(s?: any) : Promise<any> {
   const ok: any = await askDialog({
     title: 'Delete this session?',
-    body: `${s.name}\n${s.path}`,
+    body: `${redactText(s.name)}\n${redactText(s.path)}`,
     hint: 'The file is removed from disk. This cannot be undone.',
     okLabel: 'delete',
     danger: true,
@@ -227,7 +227,7 @@ export async function deleteSession(s?: any) : Promise<any> {
       }
     }
     await refreshSessions(true);
-    toast(`Deleted ${s.name}`);
+    toast(`Deleted ${redactText(s.name)}`);
   } catch (e: any) {
     toast(`Delete failed: ${e.message}`, 'error');
   }
@@ -262,7 +262,9 @@ export async function openBranchesMenu(a?: any, b?: any) : Promise<any> {
   }
   const describe = (entry?: any) => {
     const m = entry && entry.message;
-    const text = m ? String((m.content || []).map((c?: any) => c.text || '').join(' ')).replace(/\s+/g, ' ').trim() : '';
+    /* Branch rows and the fork dialog body show a slice of the message; it is
+     * a transcript surface too, so redact before truncating (issue #8). */
+    const text = m ? redactText(String((m.content || []).map((c?: any) => c.text || '').join(' ')).replace(/\s+/g, ' ').trim()) : '';
     return `${m ? m.role : (entry && entry.type) || 'entry'}: ${text.slice(0, 70) || entry.id}`;
   };
   const items: any[] = [];

@@ -17,11 +17,13 @@
  * answer" is not expressible through this RPC at all: "at" is the only position
  * that keeps an entry, and the handler never sends it.
  *
- * The consequence is that forking here destroys the question as well as the
- * answer, which is worse than the thing it was meant to fix. The assistant-edit
- * path therefore does not fork. This test holds that line, in both directions -
- * that the response edit does NOT fork, and that editing an earlier message
- * STILL does, so the fix cannot be implemented by switching forking off.
+ * The bridge therefore adds `fork_branch_at`: it writes a session fork whose
+ * active branch ends at the chosen entry (inclusive) and switches pi to it.
+ * Editing an assistant response passes the parent question's entry, so the
+ * question is kept while the response and its tail leave the active branch;
+ * the edited text is then sent as the next turn. Editing an earlier message
+ * still uses pi's own fork RPC. This test holds both directions, including that
+ * the old fork-before-question RPC is no longer used for a response edit.
  *
  * Usage: node test-edit-fork-entry.js <baseUrl> <browserPath>
  */
