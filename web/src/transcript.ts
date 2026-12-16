@@ -11,6 +11,7 @@ import { S, addCopyButton, addSpeakButton, addToolButton, api, asArray, chat, ch
 import { startEdit } from '@/composer';
 import { formatTok, renderMarkdown, stripMarkdown } from '@/markdown';
 import { releaseVideosIn } from '@/media';
+import { redactText } from '@/redact';
 import { instanceKey, sameSessionPath } from '@/sessions';
 import { SET, loadSessionUi } from '@/settings-state';
 import { ensureTick, refreshSubagents, subagentSessionKey, updateSubagentsBtn } from '@/subagents';
@@ -39,6 +40,15 @@ export function takeForkable(text?: any) {
 export function attachmentRefNode(ref?: any) {
   const wrap = el('div', 'msg-attach');
   const url = api(`/api/upload-file?path=${encodeURIComponent(ref.path)}`);
+  /* Issue #8, closing the gap #11 left behind: a path can contain the reader's
+   * real name (/home/anna/notes.md), so everything a person can READ here is
+   * redacted the same way prose is. The href deliberately is not - it is what
+   * fetches the file, and a redacted path would fetch nothing.
+   *
+   * The tooltip is the worst of the three, because it is the one place the whole
+   * path is offered up on hover rather than passed once. */
+  const shownName = redactText(ref.name);
+  const shownPath = redactText(ref.path);
   if (ref.kind === 'video') {
     const v = el('video', 'msg-video');
     v.controls = true;
@@ -46,17 +56,17 @@ export function attachmentRefNode(ref?: any) {
     v.src = url;
     v.onerror = () => {
       v.remove();
-      wrap.appendChild(el('div', 'msg-attach-bad', `[Attached video: ${ref.name} → ${ref.path}]`));
+      wrap.appendChild(el('div', 'msg-attach-bad', `[Attached video: ${shownName} → ${shownPath}]`));
     };
     wrap.appendChild(v);
-    wrap.appendChild(el('div', 'msg-attach-name', ref.name));
+    wrap.appendChild(el('div', 'msg-attach-name', shownName));
     return wrap;
   }
-  const a = el('a', 'msg-attach-file', ref.name);
+  const a = el('a', 'msg-attach-file', shownName);
   a.href = url;
   a.target = '_blank';
   a.rel = 'noreferrer';
-  a.title = ref.path;
+  a.title = shownPath;
   wrap.appendChild(a);
   return wrap;
 }
@@ -477,9 +487,12 @@ export function fillToolBody(card?: any, args?: any) {
       const a = lines.filter((l?: any) => l.t === 'add').length;
       const d = lines.filter((l?: any) => l.t === 'del').length;
       adds += a; dels += d;
-      header(idx === 0 ? filePath : '…', a, d);
+      header(idx === 0 ? redactText(filePath) : '…', a, d);
       for (const { t, s } of lines) {
-        box.appendChild(el('div', `dl ${t}`, s));
+        // A diff of a config or a source file can carry the name in a path or an
+        // author line, so the added and removed lines are redacted like any other
+        // output rather than treated as data.
+        box.appendChild(el('div', `dl ${t}`, redactText(s)));
       }
     });
     if (pairs.length > 1) header('total', adds, dels);
@@ -489,11 +502,14 @@ export function fillToolBody(card?: any, args?: any) {
     card.body.innerHTML = '';
     card.body.dataset.kind = 'args';
     const box = el('div', 'diffbox');
-    if (filePath) box.appendChild(el('div', 'diff-file', filePath));
+    if (filePath) box.appendChild(el('div', 'diff-file', redactText(filePath)));
     const pre = el('div', 'dl');
-    pre.textContent = typeof lowerArgs.content === 'string'
+    // Tool arguments are written by the agent and are the one part of a card that
+    // is guaranteed to be read aloud by anything that renders them, so they go
+    // through the same pass as the results do.
+    pre.textContent = redactText(typeof lowerArgs.content === 'string'
       ? lowerArgs.content
-      : JSON.stringify(args, null, 2);
+      : JSON.stringify(args, null, 2));
     box.appendChild(pre);
     card.body.appendChild(box);
     syncToolBodyOpen(card.body);
@@ -591,8 +607,12 @@ export function fillToolResultBody(box?: any, msg?: any) {
   // The body holds a result now, not arguments and not a diff, so anything that
   // asks what is in here gets the right answer.
   if (box.dataset) box.dataset.kind = 'result';
+  /* Every write in this function goes through redactText(). toolResultText() is
+   * redacted too, but it is only used to decide whether there is content at all -
+   * the DOM is written here, and redacting the string that measures the body does
+   * nothing for the string that reaches the screen. (issue #8) */
   if (c == null) return;
-  if (typeof c === 'string') { box.textContent = c; return; }
+  if (typeof c === 'string') { box.textContent = redactText(c); return; }
   if (!Array.isArray(c)) {
     // Unwrap the shapes a result actually arrives in before giving up and
     // printing JSON - see toolResultText. Issue #7: a bash result rendered as
@@ -600,10 +620,10 @@ export function fillToolResultBody(box?: any, msg?: any) {
     if (c && typeof c === 'object') {
       if (Array.isArray(c.content)) { fillToolResultBody(box, { content: c.content }); return; }
       for (const k of ['output', 'text', 'stdout', 'result', 'message']) {
-        if (typeof c[k] === 'string') { box.textContent = c[k]; return; }
+        if (typeof c[k] === 'string') { box.textContent = redactText(c[k]); return; }
       }
     }
-    try { box.textContent = JSON.stringify(c, null, 2); } catch { box.textContent = String(c); }
+    try { box.textContent = redactText(JSON.stringify(c, null, 2)); } catch { box.textContent = redactText(String(c)); }
     return;
   }
   let wrote = false;
@@ -626,7 +646,7 @@ export function fillToolResultBody(box?: any, msg?: any) {
   };
   const writeText = (text?: any) => {
     // A newline at the end of a pre-wrap block is a break, not a blank line.
-    const s = String(text == null ? '' : text);
+    const s = String(redactText(text == null ? '' : text));
     box.appendChild(document.createTextNode(s.endsWith('\n') ? s.slice(0, -1) : s));
   };
   for (const b of c) {
@@ -652,13 +672,17 @@ export function fillToolResultBody(box?: any, msg?: any) {
  * commands are only displayed as (image)" was (issue #7). The same unwrapping
  * applies to a partial result while a tool is still running. */
 export function toolResultText(msg?: any) {
+  /* Streamer mode (issue #8). Tool output is where a home directory shows up
+   * most - pwd, ls, git, a stack trace - and every surface that shows a result
+   * gets its text from here, so redacting at the extraction points covers the
+   * live view, the final card and the rebuilt-from-history card in one place. */
   const c = msg && msg.content;
   if (c == null) return '';
-  if (typeof c === 'string') return c;
+  if (typeof c === 'string') return redactText(c);
   if (Array.isArray(c)) {
     return c.map((b?: any) => {
       if (!b || typeof b !== 'object') return String(b === undefined || b === null ? '' : b);
-      if (b.type === 'text') return b.text;
+      if (b.type === 'text') return redactText(b.text);
       if (b.type === 'image') return `[image ${b.mimeType || ''}]`;
       return JSON.stringify(b);
     }).join('\n');
@@ -666,7 +690,7 @@ export function toolResultText(msg?: any) {
   if (typeof c === 'object') {
     if (Array.isArray(c.content)) return toolResultText({ content: c.content });
     for (const k of ['output', 'text', 'stdout', 'result', 'message']) {
-      if (typeof c[k] === 'string') return c[k];
+      if (typeof c[k] === 'string') return redactText(c[k]);
     }
   }
   try { return JSON.stringify(c, null, 2); } catch { return String(c); }
@@ -676,7 +700,10 @@ export function toolResultText(msg?: any) {
 export function renderBashExecution(msg?: any) {
   const { root, bubble } = makeMsgShell('system', `system · ${timeStr(msg.timestamp)}`);
   root.querySelector('.who').remove();
-  bubble.textContent = `$ ${msg.command}\n${msg.output || '(no output)'}`;
+  /* The command and its output are the two most likely places for the reader's
+   * name to appear in a transcript - a path, a git author line, a prompt that
+   * quotes it back. Redacting the whole line covers both in one place. */
+  bubble.textContent = redactText(`$ ${msg.command}\n${msg.output || '(no output)'}`);
   transcriptHost().appendChild(root);
   scrollBottom();
 }

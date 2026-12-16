@@ -14,6 +14,7 @@ import { alignAvatarVideo, applyThemeColours, avatarStillSrc, mediaNode, release
 import { openTurnMenu } from '@/menus';
 import { openMenu, openThinkingMenu, refreshModels, updateModelBtn, updateThinkingBtn } from '@/model-menu';
 import { petSetState } from '@/pet';
+import { redactText } from '@/redact';
 import { addFolderDialog, assignToFolder, dragSession, loadForkCollapse, refreshSessions, sameSessionPath, switchGen, switchToSession, updateDocumentTitle } from '@/sessions';
 import { maybeShowSetup } from '@/settings-pi';
 import { SET, SETTINGS_CLIENT_ID, loadServerSettings, loadSessionUi, reloadSettingsFromServer, saveSessionUi, saveSettings, settingsLoaded } from '@/settings-state';
@@ -911,7 +912,14 @@ export function applyState(d?: any) {
     if (d.sessionFile) {
       try { localStorage.setItem(lastSessionKey(), d.sessionFile); } catch { /* cache only */ }
     }
-    if (d.sessionName) { $('session-name').value = d.sessionName; S.newSessionPending = false; }
+    if (d.sessionName) {
+      /* The topbar name is a visible display surface (issue #8), so the value
+       * and its tooltip go through the same redaction as the sidebar and title. */
+      const shown = redactText(d.sessionName);
+      $('session-name').value = shown;
+      $('session-name').title = shown ? `${shown} — click to rename` : 'Click to rename';
+      S.newSessionPending = false;
+    }
     // otherwise the derived session name (first user message) fills in via refreshSessions
     updateDocumentTitle();
     if (d.isStreaming !== undefined) S.isStreaming = d.isStreaming;

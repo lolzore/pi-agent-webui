@@ -611,6 +611,12 @@
       <label class="check-label"><input id="set-notice-instance" type="checkbox"> tell me when an agent instance is switched</label>
       <label class="check-label"><input id="set-notice-model" type="checkbox"> tell me when the model is switched</label>
       <div class="hint">A failed switch is always reported, whatever these say. Session, instance and model switches are off by default: each one is already visible on screen.</div>
+      <label>Streamer mode</label>
+      <label class="check-label"><input id="set-streamer-mode" type="checkbox"> hide my name from the transcript, tool output and spoken text</label>
+      <label>Replace it with</label>
+      <input id="set-streamer-replace" type="text" placeholder="[redacted]">
+      <label>Names to hide — one per line, 2 characters or more</label>
+      <textarea id="set-streamer-terms" rows="3" spellcheck="false" placeholder="jane.doe&#10;Jane Doe"></textarea>
       <label>Background volume</label>
       <div class="rate-row">
         <input id="set-bg-volume" type="range" min="0" max="100" step="5">

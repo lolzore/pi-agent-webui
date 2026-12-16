@@ -576,6 +576,13 @@ if [ -n "$SPATH" ]; then
     # written before these keys existed cannot accidentally switch one on.
     run "notices: off by default, per-notice, and errors are never suppressible" \
         node "$V/test-notice-toggles.js" "http://127.0.0.1:$PORT" "$BROWSER"
+    # Issue #8: streamer mode. PR #31 shipped this with no test, which is how a
+    # redaction feature goes wrong quietly - the failure is not a crash, it is one
+    # surface being missed while the others look fine. This walks the boundaries,
+    # including that the href on a file reference is left alone because it is what
+    # fetches the file.
+    run "streamer mode: every display surface redacts, the file href does not" \
+        node "$V/test-streamer-redact.js" "http://127.0.0.1:$PORT" "$BROWSER"
     # Issue #1: the message sent in a new chat was wiped from the transcript by
     # the user's own message_end (pi emits one), because that rebuilt the
     # transcript from a session file that had not been written yet.

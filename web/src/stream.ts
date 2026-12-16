@@ -13,6 +13,7 @@ import { handleExtensionUi } from '@/extension-ui';
 import { refreshGoals, renderQueue } from '@/goals';
 import { ctxLabel, formatTok, renderMarkdown, stripMarkdown } from '@/markdown';
 import { maybeCelebrate } from '@/party';
+import { redactText } from '@/redact';
 import { petNoteTool, petSetState } from '@/pet';
 import { refreshSessions, sameSessionPath, switchToSession, updateDocumentTitle } from '@/sessions';
 import { SET } from '@/settings-state';
@@ -664,7 +665,10 @@ export function partialJsonString(raw?: any, key?: any) {
  * ask for. */
 export function setPendingBody(body?: any, text?: any) {
   if (!body) return;
-  const s = String(text == null ? '' : text);
+  /* Streamer mode (issue #8). This is the live tool-argument preview, so it shows
+   * the command being written - the place a path appears while it is still being
+   * typed, before toolResultText() ever sees the finished call. */
+  const s = String(redactText(text == null ? '' : text));
   /* "..." and "\u2026" both count, and the whole run goes: matching a single
    * character left two dots behind in front of the three animated ones. A lone
    * trailing period is not an ellipsis and is left alone. */
