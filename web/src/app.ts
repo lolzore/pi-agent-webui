@@ -14,7 +14,7 @@ import { alignAvatarVideo, applyThemeColours, avatarStillSrc, mediaNode, release
 import { openTurnMenu } from '@/menus';
 import { openMenu, openThinkingMenu, refreshModels, updateModelBtn, updateThinkingBtn } from '@/model-menu';
 import { petSetState } from '@/pet';
-import { redactText } from '@/redact';
+import { redactText, setStreamerIdentity } from '@/redact';
 import { addFolderDialog, assignToFolder, dragSession, loadForkCollapse, refreshSessions, sameSessionPath, switchGen, switchToSession, updateDocumentTitle } from '@/sessions';
 import { maybeShowSetup } from '@/settings-pi';
 import { SET, SETTINGS_CLIENT_ID, loadServerSettings, loadSessionUi, reloadSettingsFromServer, saveSessionUi, saveSettings, settingsLoaded } from '@/settings-state';
@@ -2695,6 +2695,28 @@ loadServerSettings().then(() => {
 connect();
 updateInstanceBtn();
 
+/* Streamer mode's automatic identity (OS username, home folder and hostname).
+ * Fetched lazily once per page; once it lands the transcript is repainted if
+ * the mode is already on so paths and standalone names are hidden right away. */
+let streamerIdentityReq: any = null;
+export function ensureStreamerIdentity() : Promise<any> {
+  if (!streamerIdentityReq) {
+    streamerIdentityReq = fetch(api('/api/streamer-identity'), { cache: 'no-store' })
+      .then((r?: any) => r.json())
+      .then((d?: any) => {
+        if (d && d.ok) {
+          setStreamerIdentity(d);
+          if (SET.streamerMode) refreshMessages().catch(() => {});
+        }
+        return d;
+      })
+      .catch(() => null);
+  }
+  return streamerIdentityReq;
+}
+if (SET.streamerMode) ensureStreamerIdentity();
+
+
 /* thinking level: the button opens the same dropdown as the model picker */
 if ($('thinking-btn')) $('thinking-btn').onclick = (e?: any) => { e.stopPropagation(); openThinkingMenu(); };
 
@@ -2703,7 +2725,8 @@ chat.addEventListener('contextmenu', (e?: any) => {
   const node = e.target.closest('.msg');
   if (!node || node.classList.contains('compaction')) return;
   e.preventDefault();
-  openTurnMenu(node, { x: e.clientX, y: e.clientY });
+  const attach = e.target && e.target.closest ? e.target.closest('.msg-attach') : null;
+  openTurnMenu(node, { x: e.clientX, y: e.clientY }, attach);
 });
 
 /* instances: the button opens the switcher, and the dots refresh in the

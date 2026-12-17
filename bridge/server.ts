@@ -1551,6 +1551,7 @@ const sourceRoutes = sourceRoutesFactory({
 const systemRoutes = systemRoutesFactory({
   execFile: execFile,
   fs: fs,
+  os: os,
   path: path,
 });
 const petRoutes = petRoutesFactory({

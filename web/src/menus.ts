@@ -12,7 +12,7 @@ import { refreshSessions, sameSessionPath, switchToSession } from '@/sessions';
 import { toast } from '@/toasts';
 // Leaf modules, so these add no edge to the app <-> settings cycle (issue #8).
 import { redactText, streamerModeOn } from '@/redact';
-import { fetchSession } from '@/transcript';
+import { fetchSession, revealReference } from '@/transcript';
 import { $, el } from '@/util';
 import { speak } from '@/voice';
 
@@ -327,7 +327,9 @@ export async function forkAt(entryId?: any, text?: any) : Promise<any> {
  * assistant turn the fork point is the user message that started it, so walk
  * back to the nearest one. Reading a session the agent has not loaded cannot be
  * forked in place - the agent has to switch to it first, which the menu says. */
-export function openTurnMenu(node?: any, at?: any) {
+function revealShown(attach?: any) { return redactText(attach && attach.dataset ? attach.dataset.revealPath || '' : ''); }
+
+export function openTurnMenu(node?: any, at?: any, attach?: any) {
   const m = node._msg || null;
   let forkNode = node;
   if (!forkNode.dataset.fork) {
@@ -360,6 +362,15 @@ export function openTurnMenu(node?: any, at?: any) {
     });
   }
   if (m && m.role === 'assistant' && !S.viewSession) items.push({ label: 'clone session here', hint: 'copy the session up to now', onPick: () => cloneHere() });
+  if (attach && attach.dataset && attach.dataset.revealPath) {
+    const revealedPath = attach.dataset.revealPath;
+    items.push({
+      label: 'show in folder',
+      hint: redactText(attach.dataset.revealName || ''),
+      onPick: () => revealReference(revealedPath, revealShown(attach)),
+    });
+    if (items.length > 1) items.splice(items.length - 1, 0, { sep: true });
+  }
   const md = node.querySelector('.md');
   const text = md ? md.innerText : '';
   if (text) {
@@ -367,6 +378,7 @@ export function openTurnMenu(node?: any, at?: any) {
     items.push({ label: 'copy text', onPick: () => copyText(text, 'Copied the message') });
     items.push({ label: 'speak', onPick: () => speak(stripMarkdown(text)) });
   }
+
   // Right-clicking a word you just dragged over is how you copy in every other
   // app. This menu replaces the browser's, so it has to offer it itself.
   const selected = selectedText();

@@ -82,8 +82,12 @@ process.on('exit', cleanup);
     res.cursorHidden = !!(document.getElementById('row-cursor-size') && document.getElementById('row-cursor-size').classList.contains('hidden'));
     res.streamerHidden = !!(document.getElementById('set-streamer-replace') && document.getElementById('set-streamer-replace').classList.contains('hidden'));
     res.hintsGone = !/failed switch is always reported|Shown on your own messages|bash call does not specify/.test(document.getElementById('settings-dialog').textContent || '');
-    /* #3: preview sits inside the font row rather than on a row of its own */
-    res.fontPreviewInline = !!document.getElementById('font-preview') && !!document.getElementById('font-preview').closest('.font-row');
+    /* #3 follow-up: preview lives inside the font picker menu, not the row */
+    res.fontPreviewNotInRow = !document.querySelector('.font-row #font-preview');
+    const gl = [...document.querySelectorAll('#tab-general .settings-grid > label')].map((n) => (n.textContent || '').trim());
+    const order = ['Agent name', 'Agent pfp', 'Your name', 'Your pfp'];
+    res.settingsRowsOrdered = order.every((name, i) => gl.indexOf(name) >= 0 && (i === 0 || gl.indexOf(name) > gl.indexOf(order[i - 1])));
+    res.settingsRowsExact = order.every((name) => gl.includes(name));
     res.userNameField = !!document.getElementById('set-user-name');
     res.userPreviewField = !!document.getElementById('set-user-avatar-preview');
     /* #9: jumpToTop is immediate (no busy spinner timeout) */
@@ -153,7 +157,8 @@ process.on('exit', cleanup);
   if (!out.cursorHidden) fail('cursor size/hotspot are visible without a custom cursor');
   if (!out.streamerHidden) fail('streamer replace/terms are visible while streamer mode is off');
   if (!out.hintsGone) fail('one of the removed #46 hint lines is still in settings');
-  if (!out.fontPreviewInline) fail('font preview is not beside the font control');
+  if (!out.fontPreviewNotInRow) fail('font preview is still inside the font row');
+  if (!out.settingsRowsOrdered || !out.settingsRowsExact) fail('settings rows are not Agent name / Agent pfp / Your name / Your pfp in order');
   if (!out.userNameField || !out.userPreviewField) fail('#7 user name or avatar preview control is missing');
   if (!out.jumpImmediate) fail('#9 jumpToTop still waits/spins instead of scrolling immediately: ' + JSON.stringify(out));
   if (!out.confettiInFun) fail('the confetti toggle is not inside the Fun tab (issue #267): ' + JSON.stringify(out.confettiInFun));

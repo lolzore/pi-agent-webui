@@ -7,6 +7,7 @@
 import { api, initSession, send, waitForAgentReady } from '@/app';
 import { askDialog } from '@/menus';
 import { fixLlamaConfig, llamaConfiguredUrls, llamaEnvOverride, llamaRegistered, refreshModels } from '@/model-menu';
+import { redactText } from '@/redact';
 import { reloadPi } from '@/settings-tools';
 import { toast } from '@/toasts';
 import { $, el } from '@/util';
@@ -1050,12 +1051,12 @@ export function openAuthProviderMenu() {
     for (const id of ids) {
       const p = authProviders[id] || {};
       const row = el('div', 'model-item');
-      row.appendChild(el('span', 'model-label', p.name && p.name !== id ? `${p.name} · ${id}` : id));
+      row.appendChild(el('span', 'model-label', redactText(p.name && p.name !== id ? `${p.name} · ${id}` : id)));
       const state = p.auth === 'key' ? `key ${p.keyMasked || ''}`.trim()
         : p.auth === 'oauth' ? 'oauth'
           : p.auth === 'other' ? 'protected'
             : '';
-      if (state) row.appendChild(el('span', 'model-provider', state));
+      if (state) row.appendChild(el('span', 'model-provider', redactText(state)));
       if (p.custom) row.appendChild(el('span', 'model-provider', 'custom'));
       if (p.models) row.appendChild(el('span', 'model-provider', `${p.models} models`));
       // mousedown would blur the input and close the menu before the click lands

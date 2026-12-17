@@ -11,7 +11,7 @@ import { SET as settings_state_SET, SETTINGS_CLIENT_ID as settings_state_SETTING
 import { finishRunClock as clock_finishRunClock, lastAssistantTs as clock_lastAssistantTs, paintRunStat as clock_paintRunStat, restoreRunClock as clock_restoreRunClock, stampTurnTimer as clock_stampTurnTimer, startRunClock as clock_startRunClock, startTurnTimer as clock_startTurnTimer } from '@/clock';
 import { applyAppearanceMode as settings_ui_applyAppearanceMode } from '@/settings-ui';
 import { noticeOn as store_noticeOn } from '@/settings-store';
-import { redactText as redact_redactText, streamerModeOn as redact_streamerModeOn } from '@/redact';
+import { redactText as redact_redactText, setStreamerIdentity as redact_setStreamerIdentity, streamerModeOn as redact_streamerModeOn } from '@/redact';
 import { hideUploadProgress as upload_hideUploadProgress, showUploadProgress as upload_showUploadProgress, updateUploadProgress as upload_updateUploadProgress } from '@/upload-progress';
 import { claimMediaSlot as media_claimMediaSlot } from '@/media';
 import { VIDEO_SRC as media_VIDEO_SRC, alignAvatarVideo as media_alignAvatarVideo, applyBackgroundMedia as media_applyBackgroundMedia, applyBgAudio as media_applyBgAudio, applyThemeColours as media_applyThemeColours, armBgAudioUnlock as media_armBgAudioUnlock, avatarClockAt as media_avatarClockAt, avatarClockNow as media_avatarClockNow, avatarStillCache as media_avatarStillCache, avatarStillPending as media_avatarStillPending, avatarStillSrc as media_avatarStillSrc, captureAvatarStill as media_captureAvatarStill, defaultFaviconHref as media_defaultFaviconHref, favIconPainted as media_favIconPainted, isVideoSrc as media_isVideoSrc, mediaNode as media_mediaNode, pauseMediaWhenHidden as media_pauseMediaWhenHidden, releaseMedia as media_releaseMedia, releaseVideosIn as media_releaseVideosIn, syncAvatarVideos as media_syncAvatarVideos, updateFavicon as media_updateFavicon } from '@/media';
@@ -496,6 +496,7 @@ export function installGlobals(): void {
   globals.set("adoptedMessages", () => transcript_adoptedMessages);
   globals.set("attachmentRefNode", () => transcript_attachmentRefNode);
   globals.set("redactText", () => redact_redactText);
+  globals.set("setStreamerIdentity", () => redact_setStreamerIdentity);
   globals.set("streamerModeOn", () => redact_streamerModeOn);
   globals.set("showUploadProgress", () => upload_showUploadProgress);
   globals.set("updateUploadProgress", () => upload_updateUploadProgress);

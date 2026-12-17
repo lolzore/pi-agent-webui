@@ -58,19 +58,14 @@ function splitAttachmentRefs(text?: any) {
  * from whether it is looking at a remote instance - so the response says which host
  * did it and this words the two cases differently. Saying "opened" when it opened
  * somewhere else would be worse than not offering the button. */
-async function revealNow(realPath?: any, shownPath?: any) {
+async function revealNow(realPath?: any, _shownPath?: any) {
   try {
       const d: any = await fetch(api('/api/reveal'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path: realPath }),
       }).then((r?: any) => r.json());
-      if (d && d.ok) {
-        const remote = !!(S && (S.remote || S.remoteName));
-        toast(remote
-          ? `Opened on the bridge host${d.host ? ` (${d.host})` : ''} — that is not this machine.`
-          : `${d.note || 'Opened'}: ${d.path || shownPath}`);
-      } else {
+      if (!d || !d.ok) {
         // A headless bridge has no file manager. That is reported, not hidden.
         toast((d && d.error) || 'could not open that folder', 'warning');
       }
@@ -79,18 +74,11 @@ async function revealNow(realPath?: any, shownPath?: any) {
     }
 }
 
-function revealButton(realPath?: any, shownPath?: any) {
-  const b = el('button', 'btn small msg-reveal', 'show in folder');
-  b.type = 'button';
-  b.onclick = async () => {
-    b.disabled = true;
-    try {
-      await revealNow(realPath, shownPath);
-    } finally {
-      b.disabled = false;
-    }
-  };
-  return b;
+/* Right-click action for a reference (issue #11 follow-up): "show in folder"
+ * belongs in the reference's context menu, not as a permanent button under every
+ * embed. Exported for menus.ts. */
+export async function revealReference(realPath?: any, shownPath?: any) {
+  await revealNow(realPath, shownPath);
 }
 
 /* Can the bridge actually serve this path? It serves its uploads directory and
@@ -119,6 +107,8 @@ async function bridgeCanServe(url?: any): Promise<boolean> {
  */
 export function attachmentRefNode(ref?: any) {
   const wrap = el('div', 'msg-attach');
+  wrap.dataset.revealPath = String(ref.path || '');
+  wrap.dataset.revealName = String(ref.name || '');
   const url = api(`/api/reference-file?path=${encodeURIComponent(ref.path)}`);
   /* Issue #8, closing the gap #11 left behind: a path can contain the reader's
    * real name (/home/anna/notes.md), so everything a person can READ here is
@@ -143,7 +133,6 @@ export function attachmentRefNode(ref?: any) {
     };
     wrap.appendChild(img);
     wrap.appendChild(el('div', 'msg-attach-name', shownName));
-    wrap.appendChild(revealButton(ref.path, shownPath));
     return wrap;
   }
   if (ref.kind === 'video') {
@@ -162,7 +151,6 @@ export function attachmentRefNode(ref?: any) {
     };
     wrap.appendChild(v);
     wrap.appendChild(el('div', 'msg-attach-name', shownName));
-    wrap.appendChild(revealButton(ref.path, shownPath));
     return wrap;
   }
   /* Audio was a plain link, which meant copying a path into something else to hear
@@ -180,7 +168,6 @@ export function attachmentRefNode(ref?: any) {
     };
     wrap.appendChild(au);
     wrap.appendChild(el('div', 'msg-attach-name', shownName));
-    wrap.appendChild(revealButton(ref.path, shownPath));
     return wrap;
   }
   const a = el('a', 'msg-attach-file', shownName);
@@ -201,7 +188,6 @@ export function attachmentRefNode(ref?: any) {
     await revealNow(ref.path, ref.path);
   });
   wrap.appendChild(a);
-  wrap.appendChild(revealButton(ref.path, ref.path));
   return wrap;
 }
 
@@ -464,6 +450,11 @@ export function renderAssistantMessage(msg?: any, timing?: any, opts: any = {}) 
    * before the "(empty message)" fallback below, which is what a failed turn used
    * to display. */
   if (msg.errorMessage || msg.stopReason === 'error') bubble.appendChild(makeErrorBlock(msg));
+  const onlyReferenceCall = blocks.length > 0 && blocks.every((b?: any) =>
+    b && (b.type === 'toolCall' && b.name === 'reference_file' || b.type === 'text' && !String(b.text || '').trim()));
+  /* The embed row comes from the tool result; an empty assistant shell for a
+   * reference-only turn is not a message the reader should see. */
+  if (onlyReferenceCall && !bubble.childNodes.length) return;
   if (!bubble.childNodes.length) bubble.appendChild(el('div', 'md', '(empty message)'));
   transcriptHost().appendChild(root);
   markHollowMessage(root);
@@ -680,14 +671,18 @@ function rawResultText(content?: any): string {
 
 /* Render a reference_file result as a real transcript embed row (issue #11). */
 export function renderReferenceResult(msg?: any): boolean {
-  const raw = rawResultText(msg && msg.content);
+  const raw = rawResultText(msg && msg.content !== undefined ? msg.content : msg && msg.result);
   const { refs, body } = splitAttachmentRefs(raw);
   if (!refs.length) return false;
+  const host = transcriptHost();
+  const id = msg && msg.toolCallId != null ? String(msg.toolCallId) : '';
+  if (id && [...host.querySelectorAll('.msg[data-ref-tool]')].some((n?: any) => n.dataset.refTool === id)) return true;
   const ts = msg && msg.timestamp ? msg.timestamp : Date.now();
   const { root, bubble } = makeMsgShell('assistant', timeStr(ts));
+  if (id) root.dataset.refTool = id;
   for (const ref of refs) bubble.appendChild(attachmentRefNode(ref));
   if (body) { const d = el('div', 'md'); d.innerHTML = renderMarkdown(body); bubble.appendChild(d); }
-  transcriptHost().appendChild(root);
+  host.appendChild(root);
   scrollBottom();
   return true;
 }

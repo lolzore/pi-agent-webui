@@ -7,18 +7,18 @@
  * stay global, so nothing else changed. Behaviour is unchanged.
  */
 import { setJumpTopDockH } from '@/app';
-import { AVATAR_ALL, S, animateAvatarGroup, api, displayAgentName, measureJumpTopDock, refreshAvatars, startGamerAccent, stopGamerAccent } from '@/app';
+import { AVATAR_ALL, S, animateAvatarGroup, api, displayAgentName, ensureStreamerIdentity, measureJumpTopDock, refreshAvatars, startGamerAccent, stopGamerAccent } from '@/app';
 import { applyCustomCursor } from '@/appearance';
 import { hideComposerPreview, paintComposerPreview } from '@/composer-preview';
 import { absorbFromParam } from '@/instances';
 import { applyBackgroundMedia, applyBgAudio, applyThemeColours, updateFavicon } from '@/media';
 import { openMenu } from '@/model-menu';
 import { applyPetSettings } from '@/pet';
-import { updateDocumentTitle } from '@/sessions';
+import { refreshSessions, updateDocumentTitle } from '@/sessions';
 import { SET, saveSettings } from '@/settings-state';
 import { SHORTS_FEEDS, shortsAreDesktopOnly } from '@/shorts';
 import { toast } from '@/toasts';
-import { markHollowMessages } from '@/transcript';
+import { markHollowMessages, refreshMessages } from '@/transcript';
 import { $, el } from '@/util';
 
 /* ── settings notes behind a ? (issue #219) ──────────────────────────────
@@ -198,12 +198,25 @@ export function syncDependentSettings() {
   }
 }
 
+/* Streamer mode (issue #8 follow-up): turning it on or off has to change what
+ * is on screen now, not only future renders. The transcript is rebuilt from
+ * the session (redaction happens while painting), the sidebar title and the
+ * topbar session name are repainted, and existing notice rows re-render through
+ * redactText on their next paint. */
+export function refreshStreamerRedaction() {
+  updateDocumentTitle();
+  refreshSessions().catch(() => {});
+  refreshMessages().catch(() => {});
+  if (SET.streamerMode) ensureStreamerIdentity();
+}
+
 export function applySettings() {
   // The name lives in the instance button now (it doubles as "who you are
   // looking at"), so guard it: a page without it must not break every setting.
   const nameEl = $('instance-name') || $('agent-title');
   if (nameEl) nameEl.textContent = displayAgentName() || 'pi agent';
   updateDocumentTitle();
+  if (SET.streamerMode) ensureStreamerIdentity();
   const tts = $('btn-tts');
   if (tts) {
     tts.textContent = S.autoTts ? 'TTS on' : 'TTS off';
@@ -435,7 +448,10 @@ export function fontMenuItems() {
 
 export async function openFontMenu() : Promise<any> {
   await loadSystemFonts();
-  openMenu($('set-font'), fontMenuItems(), { title: 'font', width: 340, search: 'search fonts…', below: true });
+  openMenu($('set-font'), fontMenuItems(), {
+    title: 'font', width: 340, search: 'search fonts…', below: true,
+    previewText: 'The quick brown fox jumps over the lazy dog. 0123456789 {}[]();:<> — Abc abc',
+  });
 }
 
 /* Clicking the font field itself opens the picker, like every other dropdown.

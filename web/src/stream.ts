@@ -209,6 +209,17 @@ export function handleEvent(msg?: any) {
        * had just drawn was wiped and nothing put it back: the message you sent
        * disappeared until the page was reloaded, which read the file. Reproduced
        * every time (issue #1). */
+      if (msg.message && msg.message.role === 'toolResult' && String(msg.message.toolName || '') === 'reference_file') {
+        const refCard = S.toolCards.get(msg.message.toolCallId);
+        if (refCard) { S.toolCards.delete(msg.message.toolCallId); try { refCard.card.remove(); } catch { /* gone */ } }
+        renderReferenceResult({
+          toolName: 'reference_file',
+          toolCallId: msg.message.toolCallId,
+          content: msg.message.content,
+          timestamp: msg.message.timestamp || Date.now(),
+        });
+        break;
+      }
       if (msg.message && msg.message.role && msg.message.role !== 'assistant') break;
       finalizeLive(msg.message);
       break;
@@ -282,7 +293,7 @@ export function handleEvent(msg?: any) {
       if (String(msg.toolName || '') === 'reference_file') {
         const refCard = S.toolCards.get(msg.toolCallId);
         if (refCard) { S.toolCards.delete(msg.toolCallId); try { refCard.card.remove(); } catch { /* gone */ } }
-        renderReferenceResult({ toolName: 'reference_file', content: msg.result, timestamp: Date.now() });
+        renderReferenceResult({ toolName: 'reference_file', toolCallId: msg.toolCallId, content: msg.result, timestamp: msg.timestamp || Date.now() });
         break;
       }
       if (String(msg.toolName || '') === 'bash') noteTerminalEnd(msg.toolCallId);

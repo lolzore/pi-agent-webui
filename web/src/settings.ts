@@ -12,7 +12,7 @@ import { loadPetLibrary, syncPetOptionVisibility } from '@/pet';
 import { closeAuthProviderMenu, loadAuthProviders, loadExtensionsTab, loadPiProviders, stopPiProvidersRetry } from '@/pi-panel';
 import { loadPiConfig, loadSearxngConfig } from '@/settings-pi';
 import { SET, saveSettings } from '@/settings-state';
-import { applyAppearanceMode, syncDependentSettings } from '@/settings-ui';
+import { applyAppearanceMode, refreshStreamerRedaction, syncDependentSettings } from '@/settings-ui';
 import { refreshLanSetting, setGamerSpeedVisible, syncCursorUi, syncDoneSoundUi } from '@/settings-tools';
 import { SHORTS_FEEDS } from '@/shorts';
 import { toast } from '@/toasts';
@@ -503,16 +503,13 @@ if ($('set-streamer-mode')) {
     SET.streamerMode = e.target.checked;
     syncStreamerFields();
     saveSettings();
-    /* Redaction happens at render time, so this applies to everything rendered
-     * from now on. Blocks already in the transcript keep what they were rendered
-     * with until the transcript is next built - a session switch, a reload, or
-     * the next message. Re-rendering the whole transcript here was the obvious
-     * move but it imports transcript.ts into settings.ts, which closes a cycle
-     * through app.ts for a checkbox; not worth it for a setting nobody toggles
-     * often. */
+    /* Apply the toggle to what is already on screen immediately: rebuild the
+     * transcript and repaint the sidebar/topbar rather than waiting for the next
+     * message or session switch. */
+    refreshStreamerRedaction();
   };
-  $('set-streamer-replace').onchange = (e?: any) => { SET.streamerReplace = e.target.value; saveSettings(); };
-  $('set-streamer-terms').onchange = (e?: any) => { SET.streamerTerms = e.target.value; saveSettings(); };
+  $('set-streamer-replace').onchange = (e?: any) => { SET.streamerReplace = e.target.value; saveSettings(); refreshStreamerRedaction(); };
+  $('set-streamer-terms').onchange = (e?: any) => { SET.streamerTerms = e.target.value; saveSettings(); refreshStreamerRedaction(); };
 }
 $('btn-bg-crop').onclick = () => openCropper('bg');
 

@@ -103,6 +103,7 @@ const getJson = (p) => new Promise((res, rej) => {
     out.markerNotProse = text.indexOf('[Attached audio:') < 0 && text.indexOf('[Attached video:') < 0;
     out.surroundingProseKept = /Here is the recording/.test(text) && /Let me know how that looks/.test(text);
     out.revealButtons = bubble.querySelectorAll('.msg-reveal').length;
+    out.revealData = bubble.querySelectorAll('.msg-attach[data-reveal-path]').length;
     out.audioHasControls = bubble.querySelector('audio.msg-audio') ? bubble.querySelector('audio.msg-audio').controls : null;
     out.videoHasControls = bubble.querySelector('video.msg-video') ? bubble.querySelector('video.msg-video').controls : null;
 
@@ -114,17 +115,21 @@ const getJson = (p) => new Promise((res, rej) => {
         audio: !!node.querySelector('audio'),
         video: !!node.querySelector('video'),
         link: !!node.querySelector('a.msg-attach-file'),
-        reveal: !!node.querySelector('.msg-reveal'),
+        reveal: !!(node.dataset && node.dataset.revealPath),
       };
     }
     out.kinds = kinds;
 
-    /* 3. the button is wired to the endpoint, not to something in the page */
-    const ref = attachmentRefNode({ kind: 'file', name: 'notes.md', path: '/srv/project/notes.md' });
-    const btn = ref.querySelector('.msg-reveal');
-    out.buttonIsEnabled = btn ? !btn.disabled : null;
-    out.buttonHasHandler = btn ? typeof btn.onclick === 'function' : null;
-    out.buttonLabel = btn ? btn.textContent : null;
+    /* 3. "show in folder" belongs in the reference's right-click menu */
+    host.replaceChildren();
+    renderAssistantMessage({ timestamp: Date.now(), content: [{ type: 'text', text: MARKER_FILE }] });
+    const mrow = [...host.querySelectorAll('.msg.assistant')].pop();
+    const mref = mrow ? mrow.querySelector('.msg-attach') : null;
+    if (mref) mref.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+    const cmenu = [...document.querySelectorAll('.model-menu')].pop();
+    out.contextMenuReveal = !!cmenu && /show in folder/i.test(cmenu.textContent || '');
+    out.contextMenuNoButton = !mrow || !mrow.querySelector('.msg-reveal');
+    if (typeof closeAllMenus === 'function') closeAllMenus();
 
     /* 4. a reference player is paused when the tab is hidden, like every other
      *    player here. visibilityState is not something a test can arrange from
@@ -181,7 +186,7 @@ const getJson = (p) => new Promise((res, rej) => {
     out.toolResultText = trRow ? trRow.textContent.replace(/\s+/g, ' ').trim() : '';
     out.toolResultAudio = trRow ? trRow.querySelectorAll('audio').length : 0;
     out.toolResultAttach = trRow ? trRow.querySelectorAll('.msg-attach').length : 0;
-    out.toolResultReveal = trRow ? trRow.querySelectorAll('.msg-reveal').length : 0;
+    out.toolResultReveal = trRow ? trRow.querySelectorAll('.msg-attach[data-reveal-path]').length : 0;
     out.toolResultMarkerGone = trRow ? trRow.textContent.indexOf('[Attached audio') < 0 : false;
     out.toolResultNotToolCard = !!(trRow && !trRow.querySelector('.tool-card'));
 
@@ -241,6 +246,22 @@ const getJson = (p) => new Promise((res, rej) => {
     out.routeContentType = good.headers.get('content-type') || '';
     const bad = await fetch(api('/api/reference-file?path=' + encodeURIComponent('/etc/passwd')));
     out.routeOutside = bad.status;
+    // the embed must actually decode through the route, not just carry the URL
+    const chatEl = document.getElementById('chat');
+    const imgWrap = attachmentRefNode({ kind: 'image', name: 'ref-probe.png', path: up.path });
+    chatEl.appendChild(imgWrap);
+    const imgEl = imgWrap.querySelector('img');
+    if (imgEl) await new Promise((r) => { if (imgEl.complete) r(); else { imgEl.onload = r; imgEl.onerror = r; } });
+    out.imageDecoded = !!(imgEl && imgEl.naturalWidth > 0);
+    imgWrap.remove();
+    // live event path: message_end + tool_execution_end must make one embed row
+    chatEl.replaceChildren();
+    const liveMsg = { role: 'toolResult', toolName: 'reference_file', toolCallId: 'live-ref-1', timestamp: Date.now(), content: [{ type: 'text', text: '[Attached file: notes.md → /srv/project/notes.md]' }] };
+    handleRpcMessage({ type: 'message_end', message: liveMsg });
+    handleRpcMessage({ type: 'tool_execution_end', toolCallId: 'live-ref-1', toolName: 'reference_file', result: { content: liveMsg.content } });
+    out.liveRefRows = chatEl.querySelectorAll('.msg[data-ref-tool="live-ref-1"]').length;
+    out.liveRefCards = chatEl.querySelectorAll('.tool-card').length;
+    chatEl.replaceChildren();
     return JSON.stringify(out);
   })()`));
   if (!extra.videoRoute || !extra.audioRoute) fail('video/audio references do not use /api/reference-file: ' + JSON.stringify(extra));
@@ -256,23 +277,24 @@ const getJson = (p) => new Promise((res, rej) => {
   want('an image reference is redacted in streamer mode', extra.redactedImage === true);
   want('clicking an image reference opens the image viewer', extra.zoomOpened === true);
   want('reference-file serves an uploaded file and refuses /etc/passwd', extra.routeInside === 200 && extra.routeOutside === 403, extra);
+  want('the image embed actually decodes through the served route', extra.imageDecoded === true, extra.imageDecoded);
+  want('live message_end + tool_execution_end produce one embed row and no tool card', extra.liveRefRows === 1 && extra.liveRefCards === 0, { rows: extra.liveRefRows, cards: extra.liveRefCards });
   want('audio renders as a player, not a link', res.audioIsAPlayer, res.audioIsAPlayer);
   want('video renders as a player', res.videoIsAPlayer, res.videoIsAPlayer);
   want('the audio player has controls', res.audioHasControls === true, res.audioHasControls);
   want('the video player has controls', res.videoHasControls === true, res.videoHasControls);
   want('the marker does not survive as prose', res.markerNotProse, res.markerNotProse);
   want('the prose around it is kept', res.surroundingProseKept, res.surroundingProseKept);
-  want('every reference offers "show in folder"', res.revealButtons >= 2, res.revealButtons);
+  want('references no longer carry a permanent show-in-folder button', res.revealButtons === 0 && res.revealData >= 2, { buttons: res.revealButtons, data: res.revealData });
+  want('right-clicking a reference opens a menu with show in folder', res.contextMenuReveal === true && res.contextMenuNoButton === true, { menu: res.contextMenuReveal, noButton: res.contextMenuNoButton });
 
   const k = res.kinds || {};
   want('audio is a player on its own', k.audio && k.audio.audio === true, k.audio);
   want('video is a player on its own', k.video && k.video.video === true, k.video);
   want('a plain file is still a link', k.file && k.file.link === true && !k.file.audio, k.file);
   want('a pdf is still a link', k.pdf && k.pdf.link === true && !k.pdf.audio, k.pdf);
-  want('every kind gets the button', ['audio', 'video', 'file', 'pdf'].every((x) => k[x] && k[x].reveal === true), k);
+  want('every kind exposes its path for the right-click menu', ['audio', 'video', 'file', 'pdf'].every((x) => k[x] && k[x].reveal === true), k);
 
-  want('the button is enabled and wired', res.buttonIsEnabled === true && res.buttonHasHandler === true, { enabled: res.buttonIsEnabled, handler: res.buttonHasHandler });
-  want('and says what it does', /folder/i.test(String(res.buttonLabel || '')), res.buttonLabel);
   want('a reference player can be tested for the pause rule', res.pauseTestable === true, res.pauseTestable);
   want('an audio reference is paused when the tab is hidden', res.referencePausedWhenHidden === true, res.referencePausedWhenHidden);
   want('...and so is a video reference', res.referenceVideoPausedWhenHidden === true, res.referenceVideoPausedWhenHidden);
@@ -282,7 +304,7 @@ const getJson = (p) => new Promise((res, rej) => {
   want('...with a player, not the marker as prose', res.toolResultAudio === 1, { audio: res.toolResultAudio, text: res.toolResultText });
   want('...as a real embed, not a tool card', res.toolResultNotToolCard === true, res.toolResultNotToolCard);
   want('...wrapped as a reference', res.toolResultAttach === 1, res.toolResultAttach);
-  want('...and still offering the folder', res.toolResultReveal === 1, res.toolResultReveal);
+  want('...and still exposes the reveal path for the context menu', res.toolResultReveal === 1, res.toolResultReveal);
   want('...with the marker gone from the text', res.toolResultMarkerGone === true, res.toolResultText);
   want('a file reference on the same path is a link', res.toolResultLink === 1, res.toolResultLink);
   want('...and its marker is gone too', res.toolResultMarkerGone2 === true, res.toolResultText);

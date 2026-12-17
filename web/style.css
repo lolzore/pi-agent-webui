@@ -2623,10 +2623,8 @@ body.hide-tools .msg.tool { display: none; }
 #pet-overlay[data-state="jumping"] .pet-art { animation: pet-jump 1.2s ease-in-out infinite; }
 #pet-overlay.wandering { transition-property: left, top; transition-timing-function: linear; }
 
-/* Font preview (issue #3): a small inline sample beside the font control. */
-.font-row .font-preview {
-  flex: 1 1 150px;
-  min-width: 120px;
+/* Font preview (issue #3 follow-up): a live sample inside the font picker menu. */
+.font-preview {
   font-family: var(--chat-font);
   font-size: calc(12px * var(--chat-scale));
   line-height: 1.25;
@@ -2638,6 +2636,13 @@ body.hide-tools .msg.tool { display: none; }
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.model-menu .menu-font-preview {
+  margin: 6px 8px 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg-elev) 70%, transparent);
 }
 /* Upload progress (issue #11). Fixed, because an upload can outlive whatever panel
  * started it - a background video is often set from Settings, and the dialog closes.

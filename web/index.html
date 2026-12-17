@@ -397,11 +397,9 @@
 
   <div class="tab-panel" id="tab-general">
     <div class="settings-grid">
-      <label>Agent name</label>
+      <label for="set-agent-name">Agent name</label>
       <input id="set-agent-name" type="text" placeholder="pi">
-      <label for="set-user-name">Your name</label>
-      <input id="set-user-name" type="text" placeholder="you">
-      <label for="avatar-input">Profile image</label>
+      <label for="avatar-input">Agent pfp</label>
       <div class="avatar-row avatar-settings-row">
         <span id="set-avatar-preview" class="avatar-wrap avatar-big"></span>
         <button id="btn-avatar-upload" class="btn small">upload…</button>
@@ -409,7 +407,9 @@
         <button id="btn-avatar-clear" class="btn small">clear</button>
         <input id="avatar-input" type="file" accept="image/*,video/*,.gif,.mp4,.webm,.mov" hidden>
       </div>
-      <label for="user-avatar-input">Your picture</label>
+      <label for="set-user-name">Your name</label>
+      <input id="set-user-name" type="text" placeholder="you">
+      <label for="user-avatar-input">Your pfp</label>
       <div class="avatar-row avatar-settings-row">
         <span id="set-user-avatar-preview" class="avatar-wrap avatar-big"></span>
         <button id="btn-user-avatar-upload" class="btn small">upload…</button>
@@ -654,7 +654,6 @@
         <input id="set-font" placeholder="System (Segoe UI)" spellcheck="false" autocomplete="off" role="combobox" aria-haspopup="listbox" aria-controls="font-list">
         <datalist id="font-list" hidden></datalist>
         <button id="btn-font-reset" class="btn small" title="Reset to system default">reset</button>
-        <span id="font-preview" class="font-preview">The quick brown fox jumps over the lazy dog. 0123456789 {}[]();:&lt;&gt; — Abc abc</span>
       </div>
       <label>Text size</label>
       <div class="rate-row">

@@ -6,6 +6,7 @@
  */
 import { S, copyText } from '@/app';
 import { refreshSessions } from '@/sessions';
+import { redactText } from '@/redact';
 import { $, el } from '@/util';
 
 /* ───────────────────────── toasts / banner / misc ───────────────────────── */
@@ -26,7 +27,9 @@ export function notice(text?: any, kind = 'info', detail?: any) {
     // Keep the whole notification so the expand arrow has something to show,
     // but cap it: a run that dumps a stack trace on every event must not turn
     // the log into a memory leak.
-    const entry = { t: Date.now(), text: String(text).slice(0, 2000), kind, detail: detail ? String(detail).slice(0, 4000) : null };
+    const safeText = String(redactText(text == null ? '' : text));
+    const safeDetail = detail ? String(redactText(detail)) : null;
+    const entry = { t: Date.now(), text: safeText.slice(0, 2000), kind, detail: safeDetail ? safeDetail.slice(0, 4000) : null };
     S.notices.push(entry);
     if (S.notices.length > 200) S.notices.splice(0, S.notices.length - 200);
     S.noticesUnread = (S.noticesUnread || 0) + 1;
@@ -84,13 +87,15 @@ export function renderNotices() {
     if (n.kind && n.kind !== 'info') meta.appendChild(el('span', 'n-kind', n.kind));
     row.appendChild(meta);
     const body = el('div', 'n-body');
-    body.appendChild(el('div', 'n-text', n.text));
-    if (n.detail) body.appendChild(el('div', 'n-detail', n.detail));
+    const shownText = String(redactText(n.text || ''));
+    const shownDetail = n.detail ? String(redactText(n.detail)) : '';
+    body.appendChild(el('div', 'n-text', shownText));
+    if (shownDetail) body.appendChild(el('div', 'n-detail', shownDetail));
     row.appendChild(body);
     // Most notifications are one or two lines and stay compact. The ones with
     // more text (or a separate detail block) get a small arrow, so the panel
     // can show the whole thing without every row taking half the window.
-    if (n.detail || n.text.length > 150) {
+    if (shownDetail || shownText.length > 150) {
       // Inline expansion still helps for a short detail, but a long stack trace
       // or provider error needs a real page: this arrow opens the notification
       // on its own, full-window, instead of squeezing it into a row.
@@ -150,8 +155,8 @@ export function openNoticeDetail(n?: any) {
   }
   if (body) {
     body.innerHTML = '';
-    body.appendChild(el('div', 'notice-detail-text', n.text || ''));
-    if (n.detail) body.appendChild(el('pre', 'notice-detail-code', n.detail));
+    body.appendChild(el('div', 'notice-detail-text', String(redactText(n.text || ''))));
+    if (n.detail) body.appendChild(el('pre', 'notice-detail-code', String(redactText(n.detail))));
   }
   if (!dlg.open) dlg.showModal();
 }
@@ -165,7 +170,7 @@ if ($('notice-detail-done')) $('notice-detail-done').onclick = closeNoticeDetail
 if ($('notice-detail-copy')) {
   $('notice-detail-copy').onclick = () => {
     if (!noticeDetailCurrent) return;
-    copyText(noticeDetailCurrent.detail || noticeDetailCurrent.text || '', 'Copied the notification');
+    copyText(redactText(noticeDetailCurrent.detail || noticeDetailCurrent.text || ''), 'Copied the notification');
   };
 }
 
@@ -207,7 +212,7 @@ export const QUIET_TOASTS: any[] = [
 export const RECENT_TOASTS: Map<any, any> = new Map();
 
 export function toast(text?: any, kind = 'info') {
-  const key = String(text);
+  const key = String(redactText(text == null ? '' : text));
   const now = Date.now();
   const last = RECENT_TOASTS.get(key);
   if (last !== undefined && now - last < 5000) return;
