@@ -21,6 +21,7 @@ export default function agentSupervision(deps?: any) {
     HOST,
     PI_AGENT_DIR,
     PI_COMMAND,
+    PI_SETTINGS_FILE,
     PORT,
     SESSION_DIR,
     SETTINGS_FILE,
@@ -561,13 +562,19 @@ function startAgent() {
   const nativePi = agentMode !== 'plain'
     && !/^\s*docker\s+exec\b/i.test(PI_COMMAND)
     && /(^|[\s"'/\\])pi(?:\.cmd|\.exe)?(?=[\s"']|$)/.test(PI_COMMAND);
+  let disabledBuiltins: string[] = [];
+  try {
+    const ps: any = JSON.parse(fs.readFileSync(PI_SETTINGS_FILE, 'utf8'));
+    if (ps && ps.webui && Array.isArray(ps.webui.disabledBuiltinExtensions)) {
+      disabledBuiltins = ps.webui.disabledBuiltinExtensions.filter((x?: any) => typeof x === 'string');
+    }
+  } catch { /* no settings yet */ }
+  const builtinPath = (file: string) => (nativePi && !disabledBuiltins.includes(file) && fs.existsSync(path.join(WEBUI_DIR, file)))
+    ? path.join(WEBUI_DIR, file) : null;
   const extensionPaths = [
-    nativePi && fs.existsSync(path.join(WEBUI_DIR, 'compaction-thinking.js'))
-      ? path.join(WEBUI_DIR, 'compaction-thinking.js') : null,
-    nativePi && fs.existsSync(path.join(WEBUI_DIR, 'bash-timeout.js'))
-      ? path.join(WEBUI_DIR, 'bash-timeout.js') : null,
-    nativePi && fs.existsSync(path.join(WEBUI_DIR, 'gui-enhancements.js'))
-      ? path.join(WEBUI_DIR, 'gui-enhancements.js') : null,
+    builtinPath('compaction-thinking.js'),
+    builtinPath('bash-timeout.js'),
+    builtinPath('gui-enhancements.js'),
   ].filter(Boolean);
   const extensionArg = extensionPaths.map((p?: any) => ` --extension ${shellArg(p)}`).join('');
   const command = agentMode === 'plain'

@@ -25,6 +25,7 @@ import { $, el, timeStr } from '@/util';
 import { setAutoTts } from '@/voice';
 
 /* ───────────────────────── composer / sending ───────────────────────── */
+const ROUTINE_COMMANDS = new Set(['compact', 'reload', 'goal-resume', 'goal-pause']);
 
 export { input } from '@/dom';
 
@@ -122,12 +123,9 @@ export async function sendCurrent() : Promise<any> {
     sendText = skillAwareCommand(text);
     if (sendText !== text) name = sendText.slice(1, sendText.indexOf(' ') > 0 ? sendText.indexOf(' ') : undefined).toLowerCase();
 
-    /* A command that reports something opens that report directly, not the
-     * notification list. Two commands opt out: compaction already draws its
-     * outcome inline, and /reload is a visible restart whose progress belongs in
-     * toasts rather than a modal. The flag is cleared in the finally so a later
-     * background notice cannot open anything by accident. */
-    S.noticesFromCommand = name !== 'compact' && name !== 'reload';
+    /* Routine commands (compaction, reload, goal pause/resume) do not open the
+     * notice detail; their answer is a toast. */
+    S.noticesFromCommand = !ROUTINE_COMMANDS.has(name);
     try {
 
     // Client-local slash commands: executed by the UI, never sent to the agent.
@@ -184,7 +182,7 @@ export async function sendCurrent() : Promise<any> {
    * the first notice clears it, and the timer keeps an unrelated background
    * notice from opening minutes later. */
   const sentName = sendText.startsWith('/') ? sendText.slice(1).split(/\s+/, 1)[0].toLowerCase() : '';
-  if (sentName && sentName !== 'compact' && sentName !== 'reload') {
+  if (sentName && !ROUTINE_COMMANDS.has(sentName)) {
     S.noticesFromCommand = true;
     clearTimeout(commandNoticeTimer);
     commandNoticeTimer = setTimeout(() => { S.noticesFromCommand = false; }, 30000);

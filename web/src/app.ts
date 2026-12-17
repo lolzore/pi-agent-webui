@@ -25,7 +25,7 @@ import { handleRpcMessage, updateStreamUi, updateViewBanner } from '@/stream';
 import { ensureTick, openSubagentsMenu, updateSubagentsBtn } from '@/subagents';
 import { noteAgentGone } from '@/terminals';
 import { closeNoticesDialog, hideBanner, openNoticesDialog, renderNotices, setConn, showBanner, toast, updateBell } from '@/toasts';
-import { isSessionFile, refreshMessages, removeCompactionLive, resetForkQueue, takeForkable, yieldToPage } from '@/transcript';
+import { isSessionFile, refreshMessages, removeCompactionLive, resetForkQueue, takeForkable } from '@/transcript';
 import { $, el } from '@/util';
 import { chat } from '@/dom';
 import { speak, ttsVoicesReady } from '@/voice';
@@ -1942,30 +1942,14 @@ export async function jumpToTop() : Promise<any> {
   const btn = $('btn-jump-top');
   if (!btn) return;
   const sc = chatScroller();
-  // Nothing above to reach: a short conversation, or already at the top.
-  if (sc.scrollHeight - sc.clientHeight <= JUMP_TOP_SHOW_AT) { sc.scrollTop = 0; return; }
-  const before = S.historyRender;
-  S.jumpTopBusy = true;
-  measureJumpTopDock();
-  btn.classList.add('show', 'busy');
-  try {
-    // If a transcript render is still running, its rows land *after* this scroll
-    // and would push the top away again. Wait for it - bounded, so a render that
-    // never finishes cannot leave the button spinning.
-    const waited = Date.now();
-    while (S.historyRender === before && Date.now() - waited < 4000) {
-      await yieldToPage();
-    }
-    S.stickToBottom = false;    // we are deliberately leaving the bottom
-    S.userScrolling = false;
-    lastProgrammaticScroll = Date.now();
-    sc.scrollTop = 0;
-    saveReading();
-  } finally {
-    S.jumpTopBusy = false;
-    btn.classList.remove('busy');
-    updateJumpTop();
-  }
+  // Immediate, like jump-to-bottom: an explicit click is the intent, and the
+  // old wait-for-render spinner sat for its full timeout doing nothing.
+  S.stickToBottom = false;
+  S.userScrolling = false;
+  lastProgrammaticScroll = Date.now();
+  sc.scrollTop = 0;
+  saveReading();
+  updateJumpTop();
 }
 $('btn-jump-top').addEventListener('click', () => { jumpToTop(); });
 $('btn-jump-bottom')?.addEventListener('click', () => { jumpToBottom(); });
@@ -2314,6 +2298,21 @@ export function refreshAvatars() {
       releaseVideosIn(prev);
       prev.replaceChildren();
       prev.style.visibility = 'hidden';
+    }
+  }
+
+  const uprev = $('set-user-avatar-preview');
+  if (uprev) {
+    const localUser = userAvatarWant(false);
+    if (avatarSlotMatches(uprev, localUser)) {
+      uprev.style.visibility = 'visible';
+    } else if (localUser) {
+      const node = avatarNodeFrom(localUser, true);
+      if (node) { releaseVideosIn(uprev); uprev.replaceChildren(...node.childNodes); uprev.style.visibility = 'visible'; }
+    } else {
+      releaseVideosIn(uprev);
+      uprev.replaceChildren();
+      uprev.style.visibility = 'hidden';
     }
   }
   // These two only make sense for a picture that exists. Leaving them visible

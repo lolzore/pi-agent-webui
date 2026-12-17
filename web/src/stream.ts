@@ -21,7 +21,7 @@ import { autoCloseShortsIfOurs, autoOpenShortsIfEnabled } from '@/shorts';
 import { SUBAGENT_TOOLS, backFromSubagent, ensureTick, isLiveRun, noteSubagent } from '@/subagents';
 import { noteTerminalEnd, noteTerminalStart } from '@/terminals';
 import { setConn, toast } from '@/toasts';
-import { estWriteTokens, fillToolBody, fillToolResultBody, makeDots, makeThinking, makeToolCard, markHollowMessage, markSessionPath, noteToolTimeout, refreshMessages, rememberTiming, removeCompactionLive, renderAssistantMessage, renderCompactionBlock, renderCompactionLive, renderCompactionNoop, saveCompactionFact, setCardRunning, toolResultText } from '@/transcript';
+import { estWriteTokens, fillToolBody, fillToolResultBody, makeDots, makeThinking, makeToolCard, markHollowMessage, markHollowMessages, markSessionPath, noteToolTimeout, refreshMessages, rememberTiming, removeCompactionLive, renderAssistantMessage, renderCompactionBlock, renderCompactionLive, renderCompactionNoop, renderReferenceResult, saveCompactionFact, setCardRunning, toolResultText } from '@/transcript';
 import { syncToolBodyOpen } from '@/tool-card-body';
 import { $, el, timeStr } from '@/util';
 import { speak } from '@/voice';
@@ -122,6 +122,7 @@ export function handleEvent(msg?: any) {
         // also arrives for bookkeeping with nothing to report.
         if (S.isStreaming) notifyTurnDone();
         S.isStreaming = false;
+        markHollowMessages();
         if (typeof petSetState === 'function') petSetState('done');
         autoCloseShortsIfOurs();
         // The turn total is stamped after the transcript has been finalised
@@ -278,6 +279,12 @@ export function handleEvent(msg?: any) {
     }
     case 'tool_execution_end': {
       if (typeof petSetState === 'function') petSetState('inferring');
+      if (String(msg.toolName || '') === 'reference_file') {
+        const refCard = S.toolCards.get(msg.toolCallId);
+        if (refCard) { S.toolCards.delete(msg.toolCallId); try { refCard.card.remove(); } catch { /* gone */ } }
+        renderReferenceResult({ toolName: 'reference_file', content: msg.result, timestamp: Date.now() });
+        break;
+      }
       if (String(msg.toolName || '') === 'bash') noteTerminalEnd(msg.toolCallId);
       if (SUBAGENT_TOOLS.has(String(msg.toolName || ''))) {
         const det = (msg.result && msg.result.details) || msg.details || {};
@@ -514,7 +521,9 @@ export function applyDelta(ev?: any) {
     // deltas/end (assistantMessageEvent.partial is stripped by the RPC layer).
     // Track the card by contentIndex so it can appear and grow while the model
     // is still writing the call, instead of popping in fully formed.
-    if (L.toolByIndex.has(ev.contentIndex)) {
+    if (String(ev.toolName || '') === 'reference_file') {
+      // reference_file results render as media embeds, not a tool card
+    } else if (L.toolByIndex.has(ev.contentIndex)) {
       // duplicate start for the same block — keep the card we already have
     } else {
       const card = makeToolCard(ev.toolName || 'tool', { toolCallId: ev.id || `stream-${ev.contentIndex}` });
@@ -554,6 +563,15 @@ export function applyDelta(ev?: any) {
     S.outputSeq++;
     const byIndex = ev.contentIndex != null ? L.toolByIndex.get(ev.contentIndex) : null;
     const existing = byIndex || S.toolCards.get(ev.toolCall.id);
+    if (String(ev.toolCall.name || '') === 'reference_file') {
+      if (existing) {
+        if (existing._contentIndex != null) L.toolByIndex.delete(existing._contentIndex);
+        S.toolCards.delete(ev.toolCall.id);
+        try { existing.card.remove(); } catch { /* gone */ }
+      }
+      renderLive();
+      return;
+    }
     if (existing) {
       // Reuse the card created by toolcall_start (it already has the live
       // preview and the elapsed timer) instead of appending a duplicate.
@@ -1039,6 +1057,7 @@ export function finalizeLive(finalMsg?: any) {
 }
 
 export function startToolCard(msg?: any) {
+  if (String((msg && msg.toolName) || '') === 'reference_file') return null;
   const existing = msg.toolCallId && S.toolCards.get(msg.toolCallId);
   if (existing) {
     // already created by a streaming toolcall_start — just fill in the name

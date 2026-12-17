@@ -1374,6 +1374,13 @@ details.thinking .th-body { white-space: pre-wrap; margin-top: 6px; }
   padding: 1px 0;
 }
 .live-working .live-working-label { letter-spacing: .02em; }
+.live-working .streaming-dots { display: inline-flex; color: var(--accent); }
+.live-working .streaming-dots .dot { animation: bob 1.1s ease-in-out infinite; }
+.live-working .streaming-dots .dot:nth-child(2) { animation-delay: .16s; }
+.live-working .streaming-dots .dot:nth-child(3) { animation-delay: .32s; }
+@media (prefers-reduced-motion: reduce) {
+  .streaming-dots .dot, .loading-dots .dot, .live-working .streaming-dots .dot { animation: none; }
+}
 .agent-stats { color: var(--text-dim); font-weight: 400; font-size: calc(10.5px * var(--chat-scale)); letter-spacing: 0; text-transform: none; }
 
 /* The message header carries numbers that grow while it streams (tokens read and
@@ -2616,24 +2623,21 @@ body.hide-tools .msg.tool { display: none; }
 #pet-overlay[data-state="jumping"] .pet-art { animation: pet-jump 1.2s ease-in-out infinite; }
 #pet-overlay.wandering { transition-property: left, top; transition-timing-function: linear; }
 
-/* Font preview (issue #3). Shows the chosen family and size without leaving the
- * dialog. It reads --chat-font and --chat-size - the same two variables the
- * transcript is styled from (settings-ui.ts sets them together) - so it cannot
- * disagree with what actually gets applied, which is the failure mode a separate
- * copy of the font list would have had. */
-.font-preview {
+/* Font preview (issue #3): a small inline sample beside the font control. */
+.font-row .font-preview {
+  flex: 1 1 150px;
+  min-width: 120px;
   font-family: var(--chat-font);
-  font-size: calc(13px * var(--chat-scale));
-  line-height: 1.5;
-  color: var(--text);
-  padding: 8px 10px;
-  margin-top: 6px;
+  font-size: calc(12px * var(--chat-scale));
+  line-height: 1.25;
+  color: var(--text-dim);
+  padding: 3px 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--bg-elev) calc(var(--ui-alpha) * 100%), transparent);
-  overflow-wrap: anywhere;
-  /* A font that is not installed falls back silently; the preview showing the
-     fallback is the honest result, so nothing extra is needed for that case. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* Upload progress (issue #11). Fixed, because an upload can outlive whatever panel
  * started it - a background video is often set from Settings, and the dialog closes.

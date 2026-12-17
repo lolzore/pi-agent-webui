@@ -8,6 +8,7 @@
 
 const DEFAULT_SETTINGS: Record<string, any> = {
   agentName: 'pi',        // display name next to the agent's messages
+  userName: 'you',        // display name next to the reader's own messages (#7)
   avatar: null,           // dataURL shown next to the agent's name
   userAvatar: null,       // dataURL shown on the reader's own messages (#7)
   userAvatarCrop: null,   // {x, y, z} — manual crop of the reader's picture

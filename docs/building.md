@@ -27,6 +27,57 @@ Individual pieces:
 | `npm run build:desktop` | web + bridge + Electron |
 | `npm run lint` | oxlint over `web/src`, `bridge`, `scripts` and the verify tests |
 
+## Run from a source checkout
+
+```sh
+npm install
+npm run build
+./start-webui.sh          # Linux / macOS
+start-webui.bat           # Windows
+```
+
+`start-webui.sh` / `start-webui.bat` ask once whether pi runs natively or in a
+container, remember the answer in `bridge/agent-source.txt`, and serve the UI on
+<http://localhost:3080>. To run the bridge directly:
+
+```sh
+cd bridge
+npm install
+npm start                 # PORT=3080 by default
+```
+
+To attach to pi running in an existing container:
+
+```sh
+PI_COMMAND="docker exec -i <container> pi --mode rpc" \
+PI_SESSION_DIR="docker:<container>:/root/.pi/agent/sessions" \
+npm start
+```
+
+`start-app-window.bat` opens the same UI in a dedicated Edge/Chrome app window,
+without a toolchain or Electron.
+
+## Desktop app
+
+```sh
+npm --prefix pi-electron ci
+npm --prefix pi-electron start       # development
+npm --prefix pi-electron run dist    # Linux AppImage/.deb, Windows portable .exe
+```
+
+The packaged app starts its own bridge on Electron's Node. pi must still be
+installed, or `PI_COMMAND` must point at a `docker exec` command.
+
+## UI without an agent
+
+```sh
+npm install
+npm --prefix bridge ci
+npm run build:bridge
+cd bridge
+PI_COMMAND="node mock_agent.js" npm start
+```
+
 ## Single-file executable
 
 ```sh

@@ -72,13 +72,24 @@ process.on('exit', cleanup);
     const res = {};
     openSettings();
     await new Promise((r) => setTimeout(r, 300));
-    const general = document.getElementById('tab-general');
-    const controls = [...general.querySelectorAll('input,select,button')].map((el) => el.id).filter(Boolean);
-    res.piIndex = controls.indexOf('set-pi-source');
-    res.lastIndex = controls.length - 1;
-    /* the row's last control: the container picker sits after the source one */
-    res.piIsLast = controls[controls.length - 1] === 'set-pi-container';
-    res.piAfterCursor = controls.indexOf('set-pi-source') > controls.indexOf('set-cursor-hot-y');
+    const piPanel = document.getElementById('tab-pi');
+    const piControls = piPanel ? [...piPanel.querySelectorAll('input,select,button')].map((el) => el.id).filter(Boolean) : [];
+    res.piInPiTab = !!piPanel && piControls.includes('set-pi-source');
+    res.piIsLast = !!piPanel && piControls[piControls.length - 1] === 'set-pi-container';
+    res.piTabHasCompaction = !!piPanel && !!piPanel.querySelector('#set-pi-compaction') && !!piPanel.querySelector('#set-pi-block-images') && !!piPanel.querySelector('#set-default-model');
+    res.httpTimeoutInPi = !!piPanel && !!piPanel.querySelector('#set-pi-http-timeout-off');
+    /* #46: cursor controls are hidden until a cursor exists; streamer fields hidden while off */
+    res.cursorHidden = !!(document.getElementById('row-cursor-size') && document.getElementById('row-cursor-size').classList.contains('hidden'));
+    res.streamerHidden = !!(document.getElementById('set-streamer-replace') && document.getElementById('set-streamer-replace').classList.contains('hidden'));
+    res.hintsGone = !/failed switch is always reported|Shown on your own messages|bash call does not specify/.test(document.getElementById('settings-dialog').textContent || '');
+    /* #3: preview sits inside the font row rather than on a row of its own */
+    res.fontPreviewInline = !!document.getElementById('font-preview') && !!document.getElementById('font-preview').closest('.font-row');
+    res.userNameField = !!document.getElementById('set-user-name');
+    res.userPreviewField = !!document.getElementById('set-user-avatar-preview');
+    /* #9: jumpToTop is immediate (no busy spinner timeout) */
+    S.stickToBottom = true;
+    const jumpBtn = document.getElementById('btn-jump-top');
+    res.jumpHasSpinner = !!(jumpBtn && jumpBtn.classList.contains('busy'));
     res.modeGone = !document.getElementById('set-shorts-mode');
     /* Issue #267: confetti and gamer mode live in the Fun tab, not in General or
      * Appearance. */
@@ -123,10 +134,28 @@ process.on('exit', cleanup);
     await new Promise((r) => setTimeout(r, 300));
     res.electronReelsOpens = !document.getElementById('reels-panel').classList.contains('hidden');
     res.elapsed = [fmtElapsed(600), fmtElapsed(15600), fmtElapsed(59000), fmtElapsed(60000), fmtElapsed(125000), fmtElapsed(3720000)];
+    /* #9: jumpToTop must scroll immediately and not spin/wait. */
+    const sc9 = document.getElementById('chat-scroll');
+    const chat9 = document.getElementById('chat');
+    const prev9 = chat9.innerHTML;
+    for (let i = 0; i < 15; i++) { const d = document.createElement('div'); d.style.height = '120px'; chat9.appendChild(d); }
+    sc9.scrollTop = 900;
+    const t9 = Date.now();
+    if (typeof jumpToTop === 'function') await jumpToTop();
+    res.jumpImmediate = sc9.scrollTop === 0 && (Date.now() - t9) < 500 && !document.getElementById('btn-jump-top').classList.contains('busy');
+    chat9.innerHTML = prev9;
+    sc9.scrollTop = 0;
     return res;
   })()))()`));
-  if (!out.piIsLast) fail(`the pi location is not the last row of General (index ${out.piIndex} of ${out.lastIndex}): ` + JSON.stringify(out));
-  if (!out.piAfterCursor) fail('the pi location is not in General (it must come after that tab\'s own rows, not the cursor ones): ' + JSON.stringify(out));
+  if (!out.piInPiTab || !out.piIsLast) fail('the pi location is not the last row of the PI tab: ' + JSON.stringify(out));
+  if (!out.piTabHasCompaction) fail('PI tab is missing compaction/block-images/default-model controls: ' + JSON.stringify(out));
+  if (!out.httpTimeoutInPi) fail('PI tab has no HTTP timeout control: ' + JSON.stringify(out));
+  if (!out.cursorHidden) fail('cursor size/hotspot are visible without a custom cursor');
+  if (!out.streamerHidden) fail('streamer replace/terms are visible while streamer mode is off');
+  if (!out.hintsGone) fail('one of the removed #46 hint lines is still in settings');
+  if (!out.fontPreviewInline) fail('font preview is not beside the font control');
+  if (!out.userNameField || !out.userPreviewField) fail('#7 user name or avatar preview control is missing');
+  if (!out.jumpImmediate) fail('#9 jumpToTop still waits/spins instead of scrolling immediately: ' + JSON.stringify(out));
   if (!out.confettiInFun) fail('the confetti toggle is not inside the Fun tab (issue #267): ' + JSON.stringify(out.confettiInFun));
   if (out.confettiInGeneral) fail('the confetti toggle is still in the General tab (issue #267)');
   if (out.confettiInAppearance) fail('the confetti toggle is still in the Appearance tab (issue #267)');

@@ -213,6 +213,12 @@ export function applySettings() {
   document.querySelectorAll('.msg.assistant .who .agent-name-label').forEach((e?: any) => {
     e.textContent = displayAgentName() || 'pi';
   });
+  const meName = (SET.userName || '').trim() || 'you';
+  document.querySelectorAll('.msg.user .who .who-text').forEach((e?: any) => {
+    const t = e.textContent || '';
+    const i = t.indexOf(' · ');
+    e.textContent = `${meName}${i >= 0 ? t.slice(i) : ''}`;
+  });
   refreshAvatars();
   applyPetSettings();
   // thinking blocks visibility

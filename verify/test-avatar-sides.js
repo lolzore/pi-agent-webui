@@ -256,6 +256,16 @@ const PNG_USER = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAf
     SET.userAvatar = ${JSON.stringify(PNG_USER)};
     refreshAvatars();
 
+    /* 5d. #7: editable user name updates live rows, and the user avatar
+     * preview follows the same preview path as the agent avatar. */
+    SET.avatar = ${JSON.stringify(PNG_AGENT)}; SET.userAvatar = ${JSON.stringify(PNG_USER)}; applySettings(); refreshAvatars();
+    const uprev = document.getElementById('set-user-avatar-preview');
+    out.userPreviewFilled = !!(uprev && uprev.querySelector('img, video'));
+    SET.userName = 'Alex'; applySettings();
+    const uw = userWho.querySelector('.who-text');
+    out.userNameLive = !!(uw && /Alex/.test(uw.textContent || ''));
+    SET.userName = 'you'; applySettings();
+
     /* 6. narrow screens: still one column, and the reader's bubble stays inside
      *    the window rather than being pushed off it. */
     out.narrow = null;
@@ -295,6 +305,8 @@ const PNG_USER = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAf
     JSON.stringify(res.afterAgentCrop));
 
   want('both sides use the one size dial', res.agentSize === res.userSize && res.agentSize === 34, `${res.agentSize} / ${res.userSize}`);
+  want('the user avatar preview is filled after refresh', res.userPreviewFilled === true, res.userPreviewFilled);
+  want('renaming the reader updates already-rendered user rows live', res.userNameLive === true, res.userNameLive);
 
   // Clearing the picture, and not over-clearing it.
   want('clearing the reader\'s picture removes their avatars', res.userClearedGone, res.userClearedGone);

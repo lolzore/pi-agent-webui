@@ -81,6 +81,7 @@ export async function loadPiConfig() : Promise<any> {
   const box = $('set-pi-compaction');
   const slider = $('set-pi-compaction-threshold');
   const imgBox = $('set-pi-block-images');
+  const httpBox = $('set-pi-http-timeout-off');
   if (!box) return;
   try {
     const d: any = await fetch(api('/api/pi-config'), { cache: 'no-store' }).then((r?: any) => {
@@ -99,6 +100,12 @@ export async function loadPiConfig() : Promise<any> {
       const n = $('set-pi-block-images-note');
       if (n) n.textContent = '';
     }
+    if (httpBox) {
+      httpBox.checked = d && d.httpIdleTimeoutMs === 0;
+      httpBox.disabled = false;
+      const n = $('set-pi-http-timeout-note');
+      if (n) n.textContent = d && d.httpIdleTimeoutMs === 0 ? ' disabled' : '';
+    }
   } catch {
     /* An old bridge has no /api/pi-config at all (issue #91): the checkbox
      * could neither read nor write, and a disabled control with no explanation
@@ -109,9 +116,33 @@ export async function loadPiConfig() : Promise<any> {
     box.title = '';
     if (slider) slider.disabled = true;
     if (imgBox) { imgBox.checked = false; imgBox.disabled = true; imgBox.title = ''; }
+    if (httpBox) { httpBox.checked = false; httpBox.disabled = true; }
     setPiCompactionNote('this bridge is running an older build — restart it to use this setting');
   }
 }
+
+if ($('set-pi-http-timeout-off')) {
+  $('set-pi-http-timeout-off').onchange = async (e?: any) => {
+    const off = !!e.target.checked;
+    const box = e.target;
+    box.disabled = true;
+    try {
+      const r: any = await fetch(api('/api/pi-config'), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ httpIdleTimeoutMs: off ? 0 : 300000 }),
+      });
+      const d: any = await r.json();
+      if (!r.ok || !d.ok) throw new Error(d.error || `failed (${r.status})`);
+      const n = $('set-pi-http-timeout-note');
+      if (n) n.textContent = off ? ' disabled' : '';
+      toast(off ? 'pi HTTP idle timeout disabled — reload pi to apply' : 'pi HTTP idle timeout restored to 300s — reload pi to apply');
+    } catch (err: any) {
+      box.checked = !off;
+      toast(`Could not change the HTTP timeout: ${err.message}`, 'error');
+    } finally { box.disabled = false; }
+  };
+}
+
 /* pi-searxng's config is ~/.pi/searxng.json; the bridge writes it and can prove
  * the endpoint answers. Without this the setup wizard installed a search
  * extension that could only fail with the default localhost:8080 (issue #198). */

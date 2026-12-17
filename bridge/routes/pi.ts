@@ -20,6 +20,7 @@ export default function piRoutes(deps?: any) {
     PROVIDER_ID_RE,
     SESSION_DIR,
     WORKSPACE_DIR,
+    WEBUI_DIR,
     currentSessionPath,
     fs,
     jsonOut,
@@ -58,6 +59,20 @@ const PI_EXT_DIR = path.join(PI_AGENT_DIR, 'extensions');
 const PI_SKILLS_DIR = path.join(PI_AGENT_DIR, 'skills');
 const PI_AGENTS_FILE = path.join(PI_AGENT_DIR, 'AGENTS.md');
 const RESOURCE_ARRAYS: Record<string, any> = { extensions: 'extensions', skills: 'skills' };
+/* Built-in WebUI extensions loaded with --extension in bridge/agent.ts. They are
+ * listed in the Extensions tab so the reader can turn them off; the bridge
+ * stores that choice in pi's settings.json under webui.disabledBuiltinExtensions
+ * and startAgent honours it. */
+const BUILTIN_EXTENSIONS: any[] = [
+  { name: 'Pi gui enhancements', file: 'gui-enhancements.js' },
+  { name: 'Pi bash timeout', file: 'bash-timeout.js' },
+  { name: 'Pi compaction thinking', file: 'compaction-thinking.js' },
+];
+function disabledBuiltins(settings?: any): string[] {
+  const list = settings && settings.webui && Array.isArray(settings.webui.disabledBuiltinExtensions)
+    ? settings.webui.disabledBuiltinExtensions : [];
+  return list.filter((x?: any) => typeof x === 'string');
+}
 
 /* Every skill location pi 1.0+ loads. The agent dir's own `skills/` is not the
  * only one: the shared `~/.agents/skills` is read as well (package-manager.js:
@@ -474,8 +489,9 @@ if (req.url.startsWith('/api/pi-config')) {
       try { j = JSON.parse(body || '{}'); } catch { j = null; }
       const hasCompaction = j && typeof j.compaction === 'object' && j.compaction !== null;
       const hasImages = j && typeof j.images === 'object' && j.images !== null;
-      if (!hasCompaction && !hasImages) {
-        jsonOut(res, 400, { ok: false, error: 'expected { compaction: { reserveTokens, keepRecentTokens } } and/or { images: { blockImages } }' });
+      const hasHttp = j && j.httpIdleTimeoutMs !== undefined;
+      if (!hasCompaction && !hasImages && !hasHttp) {
+        jsonOut(res, 400, { ok: false, error: 'expected compaction, images and/or httpIdleTimeoutMs' });
         return;
       }
       const settings = readPiSettings();
@@ -499,11 +515,19 @@ if (req.url.startsWith('/api/pi-config')) {
         if (!settings.images || typeof settings.images !== 'object') settings.images = {};
         settings.images.blockImages = j.images.blockImages;
       }
+      if (hasHttp) {
+        const n = j.httpIdleTimeoutMs;
+        if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0) {
+          jsonOut(res, 400, { ok: false, error: 'httpIdleTimeoutMs must be a non-negative whole number' });
+          return;
+        }
+        settings.httpIdleTimeoutMs = n;
+      }
       try { writePiSettings(settings); } catch (e: any) {
         jsonOut(res, 500, { ok: false, error: e.message });
         return;
       }
-      jsonOut(res, 200, { ok: true, file: PI_SETTINGS_FILE, compaction: piCompactionConfig(settings), images: piImagesConfig(settings) });
+      jsonOut(res, 200, { ok: true, file: PI_SETTINGS_FILE, compaction: piCompactionConfig(settings), images: piImagesConfig(settings), httpIdleTimeoutMs: typeof settings.httpIdleTimeoutMs === 'number' ? settings.httpIdleTimeoutMs : 300000 });
     });
     return;
   }
@@ -513,6 +537,7 @@ if (req.url.startsWith('/api/pi-config')) {
     file: PI_SETTINGS_FILE,
     compaction: piCompactionConfig(settings),
     images: piImagesConfig(settings),
+    httpIdleTimeoutMs: typeof settings.httpIdleTimeoutMs === 'number' ? settings.httpIdleTimeoutMs : 300000,
   });
   return;
 }
@@ -523,8 +548,18 @@ if (req.url.startsWith('/api/pi-extensions')) {
     const settings = readPiSettings();
     const extPatterns = settings[RESOURCE_ARRAYS.extensions] || [];
     const skillPatterns = settings[RESOURCE_ARRAYS.skills] || [];
-    const extensions = listLooseResources('extensions')
-      .map((r?: any) => Object.assign({}, r, { enabled: resourceEnabled(extPatterns, r.rel, r.name), source: 'local', sourceLabel: 'agent dir', writable: true, deletable: true }));
+    const disabled = disabledBuiltins(settings);
+    const builtinRows = BUILTIN_EXTENSIONS
+      .filter((b?: any) => WEBUI_DIR && fs.existsSync(path.join(WEBUI_DIR, b.file)))
+      .map((b?: any) => ({
+        name: b.name, kind: 'file', rel: b.file, source: 'builtin', sourceLabel: 'built-in',
+        enabled: !disabled.includes(b.file), writable: true, deletable: false, builtin: b.file,
+      }));
+    const extensions = [
+      ...builtinRows,
+      ...listLooseResources('extensions')
+        .map((r?: any) => Object.assign({}, r, { enabled: resourceEnabled(extPatterns, r.rel, r.name), source: 'local', sourceLabel: 'agent dir', writable: true, deletable: true })),
+    ];
     const skills = listSkillResources()
       .map((r?: any) => Object.assign({}, r, {
         // A project's override lives in the project's settings; the state shown
@@ -567,6 +602,18 @@ if (req.url.startsWith('/api/pi-extensions')) {
       }
       const name = safeResourceName(j.name);
       const source = j.source === 'agents' ? 'agents' : 'local';
+      if (j.source === 'builtin' && kind === 'extensions') {
+        const b = BUILTIN_EXTENSIONS.find((x?: any) => x.name === String(j.name || '').trim() || x.file === String(j.name || '').trim());
+        if (!b) return jsonOut(res, 400, { error: 'no such built-in extension' });
+        const settings = readPiSettings();
+        if (!settings.webui || typeof settings.webui !== 'object') settings.webui = {};
+        const set = new Set<string>(disabledBuiltins(settings));
+        if (j.enabled) set.delete(b.file); else set.add(b.file);
+        settings.webui.disabledBuiltinExtensions = [...set];
+        try { writePiSettings(settings); }
+        catch (e: any) { return jsonOut(res, 500, { error: 'could not write settings.json: ' + e.message }); }
+        return jsonOut(res, 200, { ok: true, name: b.name, rel: b.file, enabled: j.enabled, settingsFile: PI_SETTINGS_FILE });
+      }
       const full = name ? resourcePath(kind, name, source) : null;
       if (!full || !fs.existsSync(full)) return jsonOut(res, 400, { error: 'no such resource' });
       const rel = kind + '/' + name;

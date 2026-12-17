@@ -386,6 +386,7 @@
   <div class="hint hidden" id="remote-settings-note"></div>
   <div class="tabs" id="settings-tabs">
     <button class="tab active" data-tab="general">General</button>
+    <button class="tab" data-tab="pi">PI</button>
     <button class="tab" data-tab="voice">Voice</button>
     <button class="tab" data-tab="appearance">Appearance</button>
     <button class="tab" data-tab="fun">Fun</button>
@@ -398,6 +399,8 @@
     <div class="settings-grid">
       <label>Agent name</label>
       <input id="set-agent-name" type="text" placeholder="pi">
+      <label for="set-user-name">Your name</label>
+      <input id="set-user-name" type="text" placeholder="you">
       <label for="avatar-input">Profile image</label>
       <div class="avatar-row avatar-settings-row">
         <span id="set-avatar-preview" class="avatar-wrap avatar-big"></span>
@@ -414,7 +417,6 @@
         <button id="btn-user-avatar-clear" class="btn small">clear</button>
         <input id="user-avatar-input" type="file" accept="image/*,video/*,.gif,.mp4,.webm,.mov" hidden>
       </div>
-      <div class="hint">Shown on your own messages, on the right. It uses the same size as the agent's picture and the same animated-avatar rule above.</div>
       <label>Profile image size</label>
       <div class="rate-row">
         <input id="set-avatar-size" type="range" min="16" max="96" step="2" value="34">
@@ -441,7 +443,6 @@
         <span id="set-bash-timeout-val">5 min</span>
       </div>
       <label></label>
-      <div class="hint">When a bash call does not specify its own timeout, stop it after this long. <b>Off</b> leaves the command unlimited.</div>
       <label id="label-web-search">Web search</label>
       <div class="rate-row">
         <input id="set-searxng-url" type="text" placeholder="http://localhost:8080" style="flex:1;min-width:0">
@@ -450,24 +451,6 @@
       </div>
       <label></label>
       <div class="hint" id="set-searxng-note" data-note-help data-help-target="#label-web-search">pi-searxng reads ~/.pi/searxng.json. Camoufox is only for browsing, not search; give it a running SearXNG instance.</div>
-      <label>Compaction</label>
-      <label class="check-label"><input id="set-auto-continue" type="checkbox"> auto-continue the task after compaction</label>
-      <label id="label-compaction-thinking" class="check-label"><input id="set-compaction-thinking" type="checkbox"> use thinking for /compact<span id="set-compaction-thinking-note" class="hint"></span></label>
-      <label></label>
-      <div class="hint" data-note-help data-help-target="#label-compaction-thinking">when unchecked, /compact and pi's automatic threshold compaction run with thinking off; your level is restored afterwards.</div>
-      <label class="check-label"><input id="set-pi-compaction" type="checkbox"> pi auto-compaction (pi's own threshold compaction)<span id="set-pi-compaction-note"></span></label>
-      <label id="label-compaction-threshold">Compaction threshold</label>
-      <div class="rate-row" id="row-compaction-threshold">
-        <input id="set-pi-compaction-threshold" type="range" min="0" max="9" step="1" title="Compaction threshold">
-        <span id="set-pi-compaction-threshold-val" class="hint threshold-value" role="button" tabindex="0" title="Click to type an exact token count"></span>
-        <input id="set-pi-compaction-threshold-manual" class="threshold-manual hidden" type="number" min="2048" max="1000000" step="1" inputmode="numeric" aria-label="Compaction threshold in tokens">
-      </div>
-      <label></label>
-      <span id="set-pi-compaction-threshold-note" class="hint" data-note-help data-help-target="#label-compaction-threshold">how much free context is left when pi compacts; saved to pi's settings and applied when pi reloads</span>
-      <label id="label-block-images">Agent images</label>
-      <label class="check-label"><input id="set-pi-block-images" type="checkbox"> block images for the agent (pi's own setting)<span id="set-pi-block-images-note"></span></label>
-      <label></label>
-      <div class="hint" data-note-help data-help-target="#label-block-images">pi's <code>images.blockImages</code>: the agent cannot read a picture and attachments never reach the model. This is pi's setting, not a way to hide pictures in the transcript.</div>
       <label>When the agent finishes</label>
       <label class="check-label"><input id="set-done-sound" type="checkbox"> play a sound</label>
       <label></label>
@@ -493,6 +476,35 @@
       <label class="check-label"><input id="set-lan" type="checkbox"> let other devices on this network open this WebUI</label>
       <label></label>
       <div class="hint" id="lan-hint" data-note-help data-help-target="#set-label-network"></div>
+    </div>
+  </div>
+
+
+  <div class="tab-panel hidden" id="tab-pi">
+    <div class="settings-grid">
+      <label>Compaction</label>
+      <label class="check-label"><input id="set-auto-continue" type="checkbox"> auto-continue the task after compaction</label>
+      <label id="label-compaction-thinking" class="check-label"><input id="set-compaction-thinking" type="checkbox"> use thinking for /compact<span id="set-compaction-thinking-note" class="hint"></span></label>
+      <label></label>
+      <div class="hint" data-note-help data-help-target="#label-compaction-thinking">when unchecked, /compact and pi's automatic threshold compaction run with thinking off; your level is restored afterwards.</div>
+      <label class="check-label"><input id="set-pi-compaction" type="checkbox"> pi auto-compaction (pi's own threshold compaction)<span id="set-pi-compaction-note"></span></label>
+      <label id="label-compaction-threshold">Compaction threshold</label>
+      <div class="rate-row" id="row-compaction-threshold">
+        <input id="set-pi-compaction-threshold" type="range" min="0" max="9" step="1" title="Compaction threshold">
+        <span id="set-pi-compaction-threshold-val" class="hint threshold-value" role="button" tabindex="0" title="Click to type an exact token count"></span>
+        <input id="set-pi-compaction-threshold-manual" class="threshold-manual hidden" type="number" min="2048" max="1000000" step="1" inputmode="numeric" aria-label="Compaction threshold in tokens">
+      </div>
+      <label></label>
+      <span id="set-pi-compaction-threshold-note" class="hint" data-note-help data-help-target="#label-compaction-threshold">how much free context is left when pi compacts; saved to pi's settings and applied when pi reloads</span>
+      <label id="label-block-images">Agent images</label>
+      <label class="check-label"><input id="set-pi-block-images" type="checkbox"> block images for the agent (pi's own setting)<span id="set-pi-block-images-note"></span></label>
+      <label></label>
+      <div class="hint" data-note-help data-help-target="#label-block-images">pi's <code>images.blockImages</code>: the agent cannot read a picture and attachments never reach the model. This is pi's setting, not a way to hide pictures in the transcript.</div>
+      <label id="label-pi-http-timeout">HTTP timeout</label>
+      <label class="check-label"><input id="set-pi-http-timeout-off" type="checkbox"> disable HTTP idle timeout (pi&#39;s httpIdleTimeoutMs = 0)<span id="set-pi-http-timeout-note"></span></label>
+      <label></label>
+      <div class="hint" data-note-help data-help-target="#label-pi-http-timeout">pi&#39;s provider HTTP requests run inside the --rpc agent, so this is a real timeout there. Takes effect when pi reloads; off restores the default 300 s.</div>
+      <label></label>
       <label id="label-default-model">Default model</label>
       <div class="rate-row">
         <select id="set-default-model"></select>
@@ -511,7 +523,6 @@
       <p class="hint" id="set-pi-hint" data-note-help data-help-target="#set-label-pi-location"></p>
     </div>
   </div>
-
 
   <div class="tab-panel hidden" id="tab-voice">
     <div class="settings-grid">
@@ -610,12 +621,11 @@
       <label class="check-label"><input id="set-notice-session" type="checkbox"> tell me when a session is switched</label>
       <label class="check-label"><input id="set-notice-instance" type="checkbox"> tell me when an agent instance is switched</label>
       <label class="check-label"><input id="set-notice-model" type="checkbox"> tell me when the model is switched</label>
-      <div class="hint">A failed switch is always reported, whatever these say. Session, instance and model switches are off by default: each one is already visible on screen.</div>
       <label>Streamer mode</label>
       <label class="check-label"><input id="set-streamer-mode" type="checkbox"> hide my name from the transcript, tool output and spoken text</label>
-      <label>Replace it with</label>
+      <label id="label-streamer-replace">Replace it with</label>
       <input id="set-streamer-replace" type="text" placeholder="[redacted]">
-      <label>Names to hide — one per line, 2 characters or more</label>
+      <label id="label-streamer-terms">Names to hide — one per line, 2 characters or more</label>
       <textarea id="set-streamer-terms" rows="3" spellcheck="false" placeholder="jane.doe&#10;Jane Doe"></textarea>
       <label>Background volume</label>
       <div class="rate-row">
@@ -644,11 +654,8 @@
         <input id="set-font" placeholder="System (Segoe UI)" spellcheck="false" autocomplete="off" role="combobox" aria-haspopup="listbox" aria-controls="font-list">
         <datalist id="font-list" hidden></datalist>
         <button id="btn-font-reset" class="btn small" title="Reset to system default">reset</button>
+        <span id="font-preview" class="font-preview">The quick brown fox jumps over the lazy dog. 0123456789 {}[]();:&lt;&gt; — Abc abc</span>
       </div>
-      <!-- Issue #3: what the chosen font actually looks like, without leaving the
-           dialog. It reads --chat-font and --chat-size, the same two variables the
-           transcript is styled from, so it cannot disagree with what gets applied. -->
-      <div id="font-preview" class="font-preview">The quick brown fox jumps over the lazy dog. 0123456789 {}[]();:&lt;&gt; — Abc abc</div>
       <label>Text size</label>
       <div class="rate-row">
         <input id="set-font-size" type="range" min="12" max="20" step="1">
@@ -664,13 +671,13 @@
       <label></label>
       <div class="hint hidden" id="cursor-status"></div>
       <div class="hint" id="cursor-note" data-note-help data-help-target="#label-custom-cursor">Your picture is redrawn at the size below and written out as a PNG, because a browser silently ignores a CSS cursor that is too large or in a format it will not use as one. The hotspot is the pixel that sits on the real pointer tip — usually the top-left corner (0, 0). Everything gets the picture, including text fields; the browser's own text caret is kept.</div>
-      <label>Cursor size</label>
-      <div class="rate-row">
+      <label id="label-cursor-size">Cursor size</label>
+      <div class="rate-row" id="row-cursor-size">
         <input id="set-cursor-size" type="range" min="16" max="128" step="2">
         <span id="set-cursor-size-val">32px</span>
       </div>
-      <label>Hotspot X / Y</label>
-      <div class="rate-row">
+      <label id="label-cursor-hotspot">Hotspot X / Y</label>
+      <div class="rate-row" id="row-cursor-hotspot">
         <input id="set-cursor-hot-x" type="range" min="0" max="127" step="1">
         <input id="set-cursor-hot-y" type="range" min="0" max="127" step="1">
         <span id="set-cursor-hot-val">0, 0</span>

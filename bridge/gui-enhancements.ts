@@ -155,7 +155,8 @@ export default function guiEnhancements(pi: ExtensionApi) {
       // The WebUI's own vocabulary for what a reference is. Anything else is a file.
       const kind = /^\.mp4$|^\.m4v$|^\.webm$|^\.mov$|^\.ogv$|^\.mkv$/.test(ext) ? 'video'
         : /^\.mp3$|^\.wav$|^\.ogg$|^\.m4a$|^\.flac$/.test(ext) ? 'audio'
-          : ext === '.pdf' ? 'pdf' : 'file';
+          : /^\.png$|^\.jpe?g$|^\.gif$|^\.webp$|^\.avif$|^\.bmp$|^\.svg$/.test(ext) ? 'image'
+            : ext === '.pdf' ? 'pdf' : 'file';
       const note = params && typeof params.note === 'string' ? params.note.trim() : '';
       const lines = [`[Attached ${kind}: ${name} → ${resolved}]`];
       if (note) lines.push(note);

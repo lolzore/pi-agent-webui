@@ -1319,6 +1319,7 @@ const piRoutes = piRoutesFactory({
   PROVIDER_ID_RE: PROVIDER_ID_RE,
   SESSION_DIR: SESSION_DIR,
   WORKSPACE_DIR: WORKSPACE_DIR,
+  WEBUI_DIR: __dirname,
   // A resumed session can belong to a different project than the bridge's
   // WORKSPACE_DIR; goal-x follows the session cwd, so the goal endpoints do too.
   currentSessionPath: () => agentStatus.sessionFile || loadLastSession(),
@@ -1337,6 +1338,7 @@ const piRoutes = piRoutesFactory({
 });
 const uploadRoutes = uploadRoutesFactory({
   UPLOAD_DIRS: UPLOAD_DIRS,
+  WORKSPACE_DIR: WORKSPACE_DIR,
   crypto: crypto,
   fs: fs,
   http: http,
@@ -2261,6 +2263,7 @@ const agentSupervisor = agentSupervisorFactory({
   HOST,
   PI_AGENT_DIR,
   PI_COMMAND,
+  PI_SETTINGS_FILE,
   PORT,
   SESSION_DIR,
   SETTINGS_FILE,

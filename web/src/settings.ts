@@ -60,6 +60,14 @@ export function applyDesktopOnlyTabs() {
   }
 }
 
+function syncStreamerFields() {
+  const on = SET.streamerMode === true;
+  for (const id of ['label-streamer-replace', 'set-streamer-replace', 'label-streamer-terms', 'set-streamer-terms']) {
+    const el = $(id);
+    if (el) el.classList.toggle('hidden', !on);
+  }
+}
+
 export function openSettings() {
   applyDesktopOnlyTabs();
   const note = $('remote-settings-note');
@@ -71,6 +79,10 @@ export function openSettings() {
   }
   $('set-agent-name').value = SET.agentName === 'pi' ? '' : SET.agentName;
   $('set-agent-name').placeholder = SET.agentName || 'pi';
+  if ($('set-user-name')) {
+    $('set-user-name').value = SET.userName === 'you' ? '' : (SET.userName || '');
+    $('set-user-name').placeholder = SET.userName || 'you';
+  }
   const prev = $('set-avatar-preview');
   if (SET.avatar) { prev.src = SET.avatar; prev.style.visibility = 'visible'; }
   else prev.style.visibility = 'hidden';
@@ -133,6 +145,7 @@ export function openSettings() {
     $('set-streamer-replace').value = SET.streamerReplace || '';
     $('set-streamer-terms').value = SET.streamerTerms || '';
   }
+  syncStreamerFields();
   $('set-gamer').checked = !!SET.gamerMode;
   if ($('set-gamer-speed')) {
     $('set-gamer-speed').value = String(Number(SET.gamerSpeed) || 16);
@@ -228,6 +241,11 @@ $('set-agent-name').addEventListener('change', (e?: any) => {
   SET.agentName = e.target.value.trim() || 'pi';
   saveSettings();
   toast(`Agent renamed to "${SET.agentName}"`);
+});
+if ($('set-user-name')) $('set-user-name').addEventListener('change', (e?: any) => {
+  SET.userName = e.target.value.trim() || 'you';
+  saveSettings();
+  toast(`You are now shown as "${SET.userName}"`);
 });
 
 $('btn-avatar-upload').onclick = () => $('avatar-input').click();
@@ -483,6 +501,7 @@ if ($('set-notice-model')) {
 if ($('set-streamer-mode')) {
   $('set-streamer-mode').onchange = (e?: any) => {
     SET.streamerMode = e.target.checked;
+    syncStreamerFields();
     saveSettings();
     /* Redaction happens at render time, so this applies to everything rendered
      * from now on. Blocks already in the transcript keep what they were rendered

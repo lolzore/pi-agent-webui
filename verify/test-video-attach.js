@@ -147,7 +147,7 @@ const getJson = (p) => new Promise((res, rej) => {
   if (!res.composerControls) fail('the composer player has no controls');
   if (res.composerReady < 1) fail('the composer player never decoded the clip (readyState ' + res.composerReady + ')');
   if (!res.composerWidth) fail('the composer player decoded no video dimensions');
-  if (!res.playerSrc || !/\/api\/upload-file\?path=/.test(res.playerSrc)) fail('the transcript has no player for the upload: ' + res.playerSrc);
+  if (!res.playerSrc || !/\/api\/(?:upload|reference)-file\?path=/.test(res.playerSrc)) fail('the transcript has no player for the upload: ' + res.playerSrc);
   if (res.playerReady < 1 || !res.playerWidth) fail('the transcript player never decoded the clip (readyState ' + res.playerReady + ')');
   if (res.name !== 'clip.webm') fail('the transcript does not name the file: ' + JSON.stringify(res.name));
   if (res.rawLineShown) fail('the transcript still shows the raw [Attached video: …] line');

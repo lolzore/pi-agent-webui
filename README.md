@@ -65,34 +65,7 @@ PORT=3090 ./pi-webui
 
 If something is already listening on the port, the executable just opens the page instead of starting a second bridge.
 
-To build the executable yourself, see [Building → Single-file executable](#single-file-executable).
-
-### From source, native
-
-```sh
-npm install
-npm run build
-./start-webui.sh          # Linux / macOS
-start-webui.bat           # Windows
-```
-
-The launcher asks once whether pi runs natively or in a container, remembers the answer in `bridge/agent-source.txt`, and serves the UI on <http://localhost:3080>. To run the bridge directly:
-
-```sh
-cd bridge
-npm install
-npm start                 # PORT=3080 by default
-```
-
-To attach to pi running in an existing container:
-
-```sh
-PI_COMMAND="docker exec -i <container> pi --mode rpc" \
-PI_SESSION_DIR="docker:<container>:/root/.pi/agent/sessions" \
-npm start
-```
-
-`start-app-window.bat` opens the same UI in a dedicated Edge/Chrome app window, without a toolchain or Electron.
+To build the executable yourself, see [docs/building.md → Single-file executable](docs/building.md#single-file-executable).
 
 ### Docker
 
@@ -112,18 +85,6 @@ docker compose up -d --build
 - The whisper cache lives at `/app/bridge/whisper`. Add `- ./whisper:/app/bridge/whisper` to the volumes if you use local speech recognition and want the download to survive a rebuild.
 
 To run a container without Compose, use the image built by `docker compose build` and map the port yourself.
-
-### Desktop app
-
-`pi-electron/` is the same UI in an Electron window with the real Instagram, TikTok and YouTube feeds beside the chat.
-
-```sh
-npm --prefix pi-electron ci
-npm --prefix pi-electron start       # development
-npm --prefix pi-electron run dist    # Linux AppImage/.deb, Windows portable .exe
-```
-
-The packaged app starts its own bridge on Electron's Node. pi must still be installed, or `PI_COMMAND` must point at a `docker exec` command.
 
 ### UI without an agent
 
@@ -247,17 +208,10 @@ Under 760 px the sidebar becomes a drawer, the top bar wraps instead of squeezin
 
 ## Building
 
-`npm run build` produces the web bundle and the bridge. The manual build — the
-single-file executable, the Node SEA archives and the Electron desktop app — is
-documented separately:
-
-**→ [docs/building.md](docs/building.md)**
-
-```sh
-npm install
-npm run build            # web bundle + bridge
-npm run typecheck        # strict typecheck for web and bridge
-```
+Manual build instructions — from-source checkout, the single-file executable,
+Node SEA archives, Electron desktop and verification tooling — live in
+[docs/building.md](docs/building.md). The single-file executable and Docker quick
+starts above are the normal way to run the WebUI.
 
 ## Verification
 

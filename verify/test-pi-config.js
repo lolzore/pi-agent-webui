@@ -169,6 +169,7 @@ const postJson = (port, p, body) => new Promise((res, rej) => {
 
   const shown = JSON.parse(await evalJs(`(async () => JSON.stringify(await (async () => {
     openSettings();
+    { const _pt = document.querySelector('#settings-tabs .tab[data-tab="pi"]'); if (_pt) _pt.click(); }
     const t0 = Date.now();
     while (Date.now() - t0 < 5000 && $('set-pi-compaction').checked !== true) await new Promise((r) => setTimeout(r, 100));
     const before = { checked: $('set-pi-compaction').checked, disabled: $('set-pi-compaction').disabled };
@@ -178,6 +179,7 @@ const postJson = (port, p, body) => new Promise((res, rej) => {
     const after = { checked: $('set-pi-compaction').checked, sent: window.__rpcSent.slice() };
     $('settings-dialog').close();
     openSettings();
+    { const _pt = document.querySelector('#settings-tabs .tab[data-tab="pi"]'); if (_pt) _pt.click(); }
     const t1 = Date.now();
     while (Date.now() - t1 < 5000 && $('set-pi-compaction').checked !== false) await new Promise((r) => setTimeout(r, 100));
     after.readBack = $('set-pi-compaction').checked;
@@ -196,6 +198,7 @@ const postJson = (port, p, body) => new Promise((res, rej) => {
    * The slider is now a sparse position list; the label is the actual tokens. */
   const threshold = JSON.parse(await evalJs(`(async () => JSON.stringify(await (async () => {
     openSettings();
+    { const _pt = document.querySelector('#settings-tabs .tab[data-tab="pi"]'); if (_pt) _pt.click(); }
     const t0 = Date.now();
     while (Date.now() - t0 < 5000 && !/16,384 tokens free/.test(($('set-pi-compaction-threshold-val') || {}).textContent || '')) await new Promise((r) => setTimeout(r, 100));
     const before = {
@@ -212,6 +215,7 @@ const postJson = (port, p, body) => new Promise((res, rej) => {
     const after = { value: s.value, label: ($('set-pi-compaction-threshold-val') || {}).textContent || '', disabled: s.disabled };
     $('settings-dialog').close();
     openSettings();
+    { const _pt = document.querySelector('#settings-tabs .tab[data-tab="pi"]'); if (_pt) _pt.click(); }
     const t1 = Date.now();
     while (Date.now() - t1 < 5000 && !/32,768 tokens free/.test(($('set-pi-compaction-threshold-val') || {}).textContent || '')) await new Promise((r) => setTimeout(r, 100));
     const readBack = { value: $('set-pi-compaction-threshold').value, label: ($('set-pi-compaction-threshold-val') || {}).textContent || '' };
@@ -232,6 +236,7 @@ const postJson = (port, p, body) => new Promise((res, rej) => {
    * instead of only being visible in the markup. */
   const big = JSON.parse(await evalJs(`(async () => JSON.stringify(await (async () => {
     openSettings();
+    { const _pt = document.querySelector('#settings-tabs .tab[data-tab="pi"]'); if (_pt) _pt.click(); }
     const s = $('set-pi-compaction-threshold');
     const t0 = Date.now();
     while (Date.now() - t0 < 5000 && !/32,768 tokens free/.test(($('set-pi-compaction-threshold-val') || {}).textContent || '')) await new Promise((r) => setTimeout(r, 100));
@@ -243,6 +248,7 @@ const postJson = (port, p, body) => new Promise((res, rej) => {
     const after = { value: s.value, label: ($('set-pi-compaction-threshold-val') || {}).textContent || '', max };
     $('settings-dialog').close();
     openSettings();
+    { const _pt = document.querySelector('#settings-tabs .tab[data-tab="pi"]'); if (_pt) _pt.click(); }
     const t1 = Date.now();
     while (Date.now() - t1 < 5000 && !/262,144 tokens free/.test(($('set-pi-compaction-threshold-val') || {}).textContent || '')) await new Promise((r) => setTimeout(r, 100));
     after.readBack = { value: $('set-pi-compaction-threshold').value, label: ($('set-pi-compaction-threshold-val') || {}).textContent || '' };
@@ -261,6 +267,7 @@ const postJson = (port, p, body) => new Promise((res, rej) => {
    * sparse steps do not contain, press Enter, and read it back from pi's file. */
   const manualThreshold = JSON.parse(await evalJs(`(async () => JSON.stringify(await (async () => {
     openSettings();
+    { const _pt = document.querySelector('#settings-tabs .tab[data-tab="pi"]'); if (_pt) _pt.click(); }
     const label = $('set-pi-compaction-threshold-val');
     const manual = $('set-pi-compaction-threshold-manual');
     const t0 = Date.now();
@@ -273,6 +280,7 @@ const postJson = (port, p, body) => new Promise((res, rej) => {
     const after = { label: label.textContent, hidden: manual.classList.contains('hidden'), slider: $('set-pi-compaction-threshold').value };
     $('settings-dialog').close();
     openSettings();
+    { const _pt = document.querySelector('#settings-tabs .tab[data-tab="pi"]'); if (_pt) _pt.click(); }
     const t1 = Date.now();
     while (Date.now() - t1 < 5000 && !/48,000 tokens free/.test(label.textContent || '')) await new Promise((r) => setTimeout(r, 100));
     after.readBack = label.textContent;
@@ -295,6 +303,7 @@ const postJson = (port, p, body) => new Promise((res, rej) => {
    * page has no image toggle of its own any more. */
   const imgRow = JSON.parse(await evalJs(`(async () => JSON.stringify(await (async () => {
     openSettings();
+    { const _pt = document.querySelector('#settings-tabs .tab[data-tab="pi"]'); if (_pt) _pt.click(); }
     const t0 = Date.now();
     while (Date.now() - t0 < 5000 && $('set-pi-block-images').checked !== true) await new Promise((r) => setTimeout(r, 100));
     const before = {
@@ -307,6 +316,7 @@ const postJson = (port, p, body) => new Promise((res, rej) => {
     await new Promise((r) => setTimeout(r, 900));
     $('settings-dialog').close();
     openSettings();
+    { const _pt = document.querySelector('#settings-tabs .tab[data-tab="pi"]'); if (_pt) _pt.click(); }
     const t1 = Date.now();
     while (Date.now() - t1 < 5000 && $('set-pi-block-images').checked !== false) await new Promise((r) => setTimeout(r, 100));
     const after = { checked: $('set-pi-block-images').checked };

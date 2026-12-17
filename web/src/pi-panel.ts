@@ -42,11 +42,6 @@ export function extRow(kind?: any, r?: any, reload?: any) {
   const name = el('div', 'prov-id', r.name);
   if (!r.enabled) name.classList.add('ext-off');
   info.appendChild(name);
-  const bits: any[] = [r.kind === 'dir' ? 'directory' : 'file', r.sourceLabel || r.source];
-  if (r.size != null) bits.push(`${Math.max(1, Math.round(r.size / 1024))} KB`);
-  if (r.writable === false) bits.push(r.note || 'read-only here');
-  else bits.push(r.enabled ? 'enabled' : 'disabled');
-  info.appendChild(el('div', 'prov-meta', bits.join(' · ')));
   row.appendChild(info);
 
   // A project skill is enabled in that project's own settings, which this tab
@@ -314,11 +309,6 @@ export async function loadExtensionsTab() : Promise<any> {
       const row = el('div', 'prov-row');
       const info = el('div', 'prov-info');
       info.appendChild(el('div', 'prov-id', p.source));
-      const meta: any[] = [p.form === 'object' ? 'object form' : 'string form'];
-      if (p.filters) {
-        for (const [k, v] of Object.entries(p.filters)) meta.push(`${k}: ${Array.isArray(v) ? v.join(', ') : String(v)}`);
-      }
-      info.appendChild(el('div', 'prov-meta', meta.join(' · ')));
       const del = el('button', 'btn small', 'remove');
       del.title = 'Take this entry out of settings.json. The files it installed under ~/.pi stay where they are.';
       del.onclick = async () => {

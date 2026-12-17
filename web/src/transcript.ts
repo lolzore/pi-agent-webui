@@ -44,7 +44,7 @@ export function takeForkable(text?: any) {
  * format. */
 function splitAttachmentRefs(text?: any) {
   const refs: any[] = [];
-  const body = String(text ?? '').replace(/^\[Attached (video|audio|pdf|file): (.*?) → (.*?)\]$/gm, (_m?: any, kind?: any, name?: any, p?: any) => {
+  const body = String(text ?? '').replace(/^\[Attached (video|audio|image|pdf|file): (.*?) → (.*?)\]$/gm, (_m?: any, kind?: any, name?: any, p?: any) => {
     refs.push({ kind, name, path: p });
     return '';
   }).replace(/\n{3,}/g, '\n\n').trim();
@@ -119,7 +119,7 @@ async function bridgeCanServe(url?: any): Promise<boolean> {
  */
 export function attachmentRefNode(ref?: any) {
   const wrap = el('div', 'msg-attach');
-  const url = api(`/api/upload-file?path=${encodeURIComponent(ref.path)}`);
+  const url = api(`/api/reference-file?path=${encodeURIComponent(ref.path)}`);
   /* Issue #8, closing the gap #11 left behind: a path can contain the reader's
    * real name (/home/anna/notes.md), so everything a person can READ here is
    * redacted the same way prose is. The href deliberately is not - it is what
@@ -129,6 +129,23 @@ export function attachmentRefNode(ref?: any) {
    * path is offered up on hover rather than passed once. */
   const shownName = redactText(ref.name);
   const shownPath = redactText(ref.path);
+  if (ref.kind === 'image') {
+    const img = el('img', 'msg-img msg-ref-img');
+    img.alt = shownName;
+    img.loading = 'lazy';
+    img.src = url;
+    img.title = 'Click to view the image';
+    img.onclick = (e?: any) => { e.stopPropagation(); zoomImage(url); };
+    img.onerror = () => {
+      img.remove();
+      wrap.appendChild(el('div', 'msg-attach-bad',
+        `${shownName} — the bridge cannot serve this path. ${shownPath}`));
+    };
+    wrap.appendChild(img);
+    wrap.appendChild(el('div', 'msg-attach-name', shownName));
+    wrap.appendChild(revealButton(ref.path, shownPath));
+    return wrap;
+  }
   if (ref.kind === 'video') {
     const v = el('video', 'msg-video');
     v.controls = true;
@@ -190,7 +207,7 @@ export function attachmentRefNode(ref?: any) {
 
 export function renderUserMessage(msg?: any) {
   const { text, images } = messageBlock(msg.content);
-  const { root, tools, bubble } = makeMsgShell('user', `you · ${timeStr(msg.timestamp)}`);
+  const { root, tools, bubble } = makeMsgShell('user', `${(SET.userName || '').trim() || 'you'} · ${timeStr(msg.timestamp)}`);
   root._msg = msg;
   /* Marked so a transcript rebuild can tell this row apart from one that came
    * from the session file. A row drawn here from a send exists only in the DOM:
@@ -226,7 +243,7 @@ export function renderUserMessage(msg?: any) {
    * that line names - a playable video, or a chip that opens it - instead of
    * only the path (issue #62). Copy and fork still use the full text. */
   const refs: any[] = [];
-  const bodyText = text.replace(/^\[Attached (video|audio|pdf|file): (.*?) → (.*?)\]$/gm, (_m?: any, kind?: any, name?: any, p?: any) => {
+  const bodyText = text.replace(/^\[Attached (video|audio|image|pdf|file): (.*?) → (.*?)\]$/gm, (_m?: any, kind?: any, name?: any, p?: any) => {
     refs.push({ kind, name, path: p });
     return '';
   }).replace(/\n{3,}/g, '\n\n').trim();
@@ -410,6 +427,8 @@ export function renderAssistantMessage(msg?: any, timing?: any, opts: any = {}) 
     } else if (block.type === 'thinking') {
       bubble.appendChild(makeThinking(block.thinking || ''));
     } else if (block.type === 'toolCall') {
+      // reference_file is rendered from its result as a media embed, not a card.
+      if (block.name === 'reference_file') continue;
       // A call can still be executing when its assistant message is finalised
       // (message_end arrives before the tool runs), and finalizeLive re-renders
       // the message from history here. Keep such a card running, timer and all,
@@ -646,7 +665,38 @@ export function fillToolBody(card?: any, args?: any) {
   }
 }
 
+function rawResultText(content?: any): string {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) return content.filter((b?: any) => b && b.type === 'text').map((b?: any) => b.text || '').join('\n');
+  if (content && typeof content === 'object') {
+    if (Array.isArray(content.content)) return rawResultText(content.content);
+    for (const k of ['output', 'text', 'stdout', 'result', 'message']) {
+      if (typeof content[k] === 'string') return content[k];
+    }
+    try { return JSON.stringify(content, null, 2); } catch { return String(content); }
+  }
+  return content == null ? '' : String(content);
+}
+
+/* Render a reference_file result as a real transcript embed row (issue #11). */
+export function renderReferenceResult(msg?: any): boolean {
+  const raw = rawResultText(msg && msg.content);
+  const { refs, body } = splitAttachmentRefs(raw);
+  if (!refs.length) return false;
+  const ts = msg && msg.timestamp ? msg.timestamp : Date.now();
+  const { root, bubble } = makeMsgShell('assistant', timeStr(ts));
+  for (const ref of refs) bubble.appendChild(attachmentRefNode(ref));
+  if (body) { const d = el('div', 'md'); d.innerHTML = renderMarkdown(body); bubble.appendChild(d); }
+  transcriptHost().appendChild(root);
+  scrollBottom();
+  return true;
+}
+
 export function renderToolResult(msg?: any) {
+  /* A reference_file tool call is not a tool card the reader wants to read: the
+   * referenced media is the output. Draw it as a normal transcript embed row
+   * (issue #11 follow-up). */
+  if (msg && msg.toolName === 'reference_file' && renderReferenceResult(msg)) return;
   const card = S.toolCards.get(msg.toolCallId);
   // A result with no text or picture must not erase the arguments that are
   // already on the card: a bash command that printed nothing would lose the
@@ -1848,6 +1898,14 @@ export function setLiveWorking(m?: any, on?: any) {
     return;
   }
   if (ph) return;
+  /* Only one working row may exist for the turn; clear any older assistant row
+   * that kept one before a new live shell appeared (issue #19). */
+  const scope = m.parentElement || bubble.parentElement;
+  if (scope && scope.querySelectorAll) {
+    for (const other of scope.querySelectorAll('.msg.assistant .live-working')) {
+      if (other.parentElement !== bubble) other.remove();
+    }
+  }
   ph = el('div', 'live-working');
   /* Label first, dots after, so it reads "working...". This was appended the
    * other way round, which rendered as "...working" - the words in the wrong
@@ -1874,6 +1932,15 @@ export function markHollowMessage(m: any) {
      * call returning and the next thinking block (issue #19). */
     setLiveWorking(m, hideThinking && hideTools);
     return;
+  }
+  /* While a turn is running, keep the working row on the newest assistant row
+   * even after its live streaming shell finalises into a tool-call message:
+   * with both block types hidden there is otherwise nothing on screen between
+   * calls (issue #19). */
+  if (hideThinking && hideTools && S.isStreaming) {
+    const host = m.parentElement;
+    const last = host ? [...host.querySelectorAll('.msg.assistant')].pop() : null;
+    if (m === last) { delete m.dataset.hollow; setLiveWorking(m, true); return; }
   }
   setLiveWorking(m, false);
   if (!hideThinking && !hideTools) { delete m.dataset.hollow; return; }
