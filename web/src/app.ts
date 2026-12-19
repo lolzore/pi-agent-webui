@@ -451,7 +451,7 @@ export function connect() {
      * so this page is now showing a branch that is no longer the active one -
      * re-render from the file rather than letting the next turn land on top of a
      * view that has moved (issue #5). */
-    else if (msg.bridge === 'session_forked') {
+    else if (msg.bridge === 'session_forked' || msg.bridge === 'session_edited') {
       refreshMessages().catch(() => {});
     }
     /* The bridge found the agent stopped answering and is restarting it. Say so:

@@ -477,7 +477,7 @@ export function renderAssistantMessage(msg?: any, timing?: any, opts: any = {}) 
    * that is still being written would replace history out from beneath it. The
    * click re-checks, because a row can outlive the state it was drawn in. */
   if (!S.isStreaming) {
-    addToolButton(tools, 'edit', 'Edit this response in place (saves the edited agent message on a new branch; the original session stays in the sidebar)',
+    addToolButton(tools, 'edit', 'Edit this response in place (saves the edited agent message text without sending a prompt or re-running)',
       () => startAssistantEdit(msg, root));
   }
 

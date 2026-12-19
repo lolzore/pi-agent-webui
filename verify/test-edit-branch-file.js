@@ -16,7 +16,7 @@ const modPath = path.resolve(process.argv[2] || 'bridge/session-fork.js');
 const fail = (m) => { console.error('FAIL: ' + m); process.exit(1); };
 
 (async () => {
-  const { createBranchFile, createEditedBranchFile } = await import(pathToFileURL(modPath).href);
+  const { createBranchFile, editMessageInPlace } = await import(pathToFileURL(modPath).href);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'edit-branch-'));
   const source = path.join(dir, '2026-01-01T00-00-00-000Z_root.jsonl');
   const header = { type: 'session', version: 3, id: 'root', timestamp: '2026-01-01T00:00:00.000Z', cwd: '/workspace' };
@@ -63,22 +63,29 @@ const fail = (m) => { console.error('FAIL: ' + m); process.exit(1); };
   const rootIds = fs.readFileSync(forkRoot.path, 'utf8').trim().split('\n').slice(1).map((l) => JSON.parse(l).id);
   if (JSON.stringify(rootIds) !== JSON.stringify(['u1'])) fail('fork at root entry copied wrong entries: ' + JSON.stringify(rootIds));
 
-  // Editing an assistant response replaces its text on a branch ending at that
-  // assistant entry, without creating a new user message or touching the source.
-  if (typeof createEditedBranchFile !== 'function') fail('createEditedBranchFile is not exported');
-  const editFork = createEditedBranchFile(source, 'a1', 'corrected answer', { id: 'edited-id', timestamp: '2026-01-03T00:00:00.000Z' });
-  const editLines = fs.readFileSync(editFork.path, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  // Editing an assistant response in place: same file, same tail, only that
+  // assistant entry's text replaced; a .before-edit copy holds the old file.
+  if (typeof editMessageInPlace !== 'function') fail('editMessageInPlace is not exported');
+  const beforeEdit = fs.readFileSync(source);
+  const edit = editMessageInPlace(source, 'a1', 'corrected answer');
+  if (edit.path !== source) fail('editMessageInPlace wrote a different file: ' + edit.path);
+  const editLines = fs.readFileSync(source, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   const editIds = editLines.slice(1).map((e) => e.id);
-  if (JSON.stringify(editIds) !== JSON.stringify(['u1', 'a1'])) fail('edited branch ids wrong: ' + JSON.stringify(editIds));
+  if (JSON.stringify(editIds) !== JSON.stringify(['u1', 'a1', 'u2', 'a2', 'b1', 'u3', 'a3'])) {
+    fail('in-place edit changed the session entries/tail: ' + JSON.stringify(editIds));
+  }
   const edited = editLines.find((e) => e.id === 'a1');
   if (!edited || !edited.message || edited.message.role !== 'assistant') fail('edited entry is not an assistant message');
-  if (JSON.stringify(edited.message.content) !== JSON.stringify([{ type: 'text', text: 'corrected answer' }])) fail('edited assistant text wrong: ' + JSON.stringify(edited.message.content));
-  if (editLines.some((e) => e.message && e.message.role === 'user' && e.id !== 'u1')) fail('editing a response added a user message');
-  if (!before.equals(fs.readFileSync(source))) fail('editing an assistant response modified the original session file');
+  if (JSON.stringify(edited.message.content) !== JSON.stringify([{ type: 'text', text: 'corrected answer' }])) {
+    fail('edited assistant text wrong: ' + JSON.stringify(edited.message.content));
+  }
+  if (editLines.find((e) => e.id === 'a2').message.content[0].text !== 'second') fail('later message text changed');
+  const backup = edit.backup || (source + '.before-edit');
+  if (!fs.existsSync(backup) || !beforeEdit.equals(fs.readFileSync(backup))) fail('before-edit backup did not preserve the original file');
   let editThrew = false;
-  try { createEditedBranchFile(source, 'u1', 'not assistant', { id: 'bad-edit' }); } catch { editThrew = true; }
+  try { editMessageInPlace(source, 'u1', 'not assistant'); } catch { editThrew = true; }
   if (!editThrew) fail('editing a non-assistant entry was allowed');
 
   fs.rmSync(dir, { recursive: true, force: true });
-  console.log('PASS edit branch file: header, inclusive prefix, active-branch validation, original untouched');
+  console.log('PASS session fork/edit file: inclusive branch prefix, in-place assistant edit, tail preserved, backup kept');
 })().catch((e) => fail(e && e.stack ? e.stack : String(e)));

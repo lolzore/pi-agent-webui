@@ -676,9 +676,10 @@ export async function finishAssistantInlineEdit(newText?: any) : Promise<any> {
   if (!value.trim()) { toast('The response cannot be empty', 'warning'); return; }
   edit.save.disabled = true;
   try {
-    const res: any = await rpc({ type: 'edit_branch_at', entryId: edit.entryId, text: value });
-    if (res && res.state) applyState(res.state);
-    else if (res && res.sessionFile) {
+    const res: any = await rpc({ type: 'edit_message_at', entryId: edit.entryId, text: value });
+    // Stored-text-only edit: the session file is the same, the tail is intact,
+    // no prompt is sent and pi is not switched/re-run.
+    if (res && res.sessionFile && S.state && res.sessionFile !== S.state.sessionFile) {
       const base = S.state || {};
       applyState({ ...base, sessionFile: res.sessionFile, sessionName: null });
     }

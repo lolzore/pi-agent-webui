@@ -1,7 +1,8 @@
 /*
- * Bridge RPC check for inline assistant editing: edit_branch_at writes a branch
- * whose assistant entry is replaced (no user message added), switches the agent
- * to it, and returns the new session file. The source file stays untouched.
+ * Bridge RPC check for inline assistant editing (stored-text-only):
+ * edit_message_at rewrites that assistant entry in the same session file, keeps
+ * the following messages/tail intact, writes a .before-edit backup, sends no
+ * prompt, and does not switch the agent to another session.
  *
  * Usage: node test-edit-branch-rpc.js
  */
@@ -86,31 +87,36 @@ const getJson = (p) => new Promise((res, rej) => {
     ws.send(JSON.stringify({ ...obj, id: n }));
   });
 
-  const res = await req({ type: 'edit_branch_at', entryId: 'a1', text: 'the edited assistant answer' });
-  if (!res.success) { console.error('FAIL: edit_branch_at failed: ' + JSON.stringify(res)); cleanup(); process.exit(1); }
+  const res = await req({ type: 'edit_message_at', entryId: 'a1', text: 'the edited assistant answer' });
+  if (!res.success) { console.error('FAIL: edit_message_at failed: ' + JSON.stringify(res)); cleanup(); process.exit(1); }
   const out = res.data || {};
-  if (!out.sessionFile || out.sessionFile === source) { console.error('FAIL: no new session file returned: ' + JSON.stringify(out)); cleanup(); process.exit(1); }
-  if (!fs.existsSync(out.sessionFile)) { console.error('FAIL: new session file not written: ' + out.sessionFile); cleanup(); process.exit(1); }
+  if (!out.sessionFile || out.sessionFile !== source || !out.inPlace) { console.error('FAIL: edit was not in place on the same session: ' + JSON.stringify(out)); cleanup(); process.exit(1); }
+  if (!fs.existsSync(out.sessionFile)) { console.error('FAIL: session file missing after edit'); cleanup(); process.exit(1); }
   const lines = fs.readFileSync(out.sessionFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   const ids = lines.slice(1).map((e) => e.id);
-  if (JSON.stringify(ids) !== JSON.stringify(['u1', 'a1'])) { console.error('FAIL: branch ids wrong: ' + JSON.stringify(ids)); cleanup(); process.exit(1); }
+  if (JSON.stringify(ids) !== JSON.stringify(['u1', 'a1', 'u2', 'a2'])) { console.error('FAIL: in-place edit changed the session tail: ' + JSON.stringify(ids)); cleanup(); process.exit(1); }
   const edited = lines.find((e) => e.id === 'a1');
   if (!edited || !edited.message || JSON.stringify(edited.message.content) !== JSON.stringify([{ type: 'text', text: 'the edited assistant answer' }])) {
     console.error('FAIL: edited assistant content wrong: ' + JSON.stringify(edited)); cleanup(); process.exit(1);
   }
-  if (lines.slice(1).some((e) => e.message && e.message.role === 'user' && e.id !== 'u1')) {
-    console.error('FAIL: edit_branch_at added a user message'); cleanup(); process.exit(1);
+  if (lines.slice(1).some((e) => e.message && e.message.role === 'user' && e.id !== 'u1' && e.id !== 'u2')) {
+    console.error('FAIL: edit_message_at added a user message'); cleanup(); process.exit(1);
   }
-  if (!before.equals(fs.readFileSync(source))) { console.error('FAIL: source session file was modified'); cleanup(); process.exit(1); }
+  if (!lines.find((e) => e.id === 'a2') || lines.find((e) => e.id === 'a2').message.content[0].text !== 'second') {
+    console.error('FAIL: the following assistant response was changed or dropped'); cleanup(); process.exit(1);
+  }
+  const backup = out.backup || (source + '.before-edit');
+  if (!fs.existsSync(backup) || !before.equals(fs.readFileSync(backup))) { console.error('FAIL: .before-edit backup does not hold the original file'); cleanup(); process.exit(1); }
+  if (fs.existsSync(path.join(sessions, '2026-01-01T00-00-00-000Z_root.jsonl')) === false) { cleanup(); process.exit(1); }
   const msgs = await getJson('/api/session-messages?path=' + encodeURIComponent(out.sessionFile));
   const flat = JSON.stringify(msgs.messages || []);
-  if (!flat.includes('the edited assistant answer') || flat.includes('old answer')) {
-    console.error('FAIL: /api/session-messages does not show the edited response: ' + flat.slice(0, 300)); cleanup(); process.exit(1);
+  if (!flat.includes('the edited assistant answer') || flat.includes('old answer') || !flat.includes('second')) {
+    console.error('FAIL: /api/session-messages does not show the edited response plus the preserved tail: ' + flat.slice(0, 400)); cleanup(); process.exit(1);
   }
-  const bad = await req({ type: 'edit_branch_at', entryId: 'u1', text: 'not allowed' });
+  const bad = await req({ type: 'edit_message_at', entryId: 'u1', text: 'not allowed' });
   if (bad.success) { console.error('FAIL: editing a user entry was accepted'); cleanup(); process.exit(1); }
   ws.close();
   cleanup();
-  console.log('PASS edit branch RPC: assistant entry replaced on a new branch, no user prompt added, source untouched');
+  console.log('PASS edit message RPC: assistant entry rewritten in place, tail preserved, backup kept, no user prompt added');
   process.exit(0);
 })().catch((e) => { console.error('FAIL: ' + (e && e.stack ? e.stack : String(e))); cleanup(); process.exit(1); });

@@ -3,9 +3,9 @@
  * inline in its own transcript bubble, not in the composer and not by sending
  * the edited text as a user prompt.
  *
- * Saving calls the bridge's `edit_branch_at` RPC with the assistant entry id
- * and the edited text; the bridge writes a branch with that assistant entry
- * edited and switches pi to it. The composer is untouched, no sendPrompt is
+ * Saving calls the bridge's `edit_message_at` RPC with the assistant entry id
+ * and the edited text; the bridge rewrites that assistant entry in place in the
+ * same session and keeps the tail. The composer is untouched, no sendPrompt is
  * called, cancelling restores the original nodes, and editing a user message
  * still uses the existing composer fork flow.
  *
@@ -93,13 +93,13 @@ const getJson = (p) => new Promise((res, rej) => {
         });
       }
       if (msg && msg.type === 'fork') return Promise.resolve({ text: 'x' });
-      if (msg && msg.type === 'edit_branch_at') {
+      if (msg && msg.type === 'edit_message_at') {
         responses.push(msg);
         return Promise.resolve({
-          sessionFile: '/tmp/edited.jsonl',
+          sessionFile: S.state.sessionFile || '/tmp/source.jsonl',
           entryId: msg.entryId,
           edited: true,
-          state: { sessionFile: '/tmp/edited.jsonl', sessionName: null },
+          inPlace: true,
         });
       }
       return Promise.resolve({});
@@ -139,7 +139,7 @@ const getJson = (p) => new Promise((res, rej) => {
       const cancel = row.querySelector('.inline-edit-cancel');
       if (cancel) cancel.click();
       await wait(30);
-      out.cancelCalls = calls.filter((m) => m.type === 'edit_branch_at').length;
+      out.cancelCalls = calls.filter((m) => m.type === 'edit_message_at').length;
       out.cancelRestored = !row.querySelector('.inline-edit') && /a response the agent gave/.test(row.textContent || '');
       out.composerUntouchedOnCancel = composer.value;
 
@@ -156,11 +156,11 @@ const getJson = (p) => new Promise((res, rej) => {
       if (save) save.click();
       for (let i = 0; i < 30 && !responses.length; i++) await wait(20);
       await wait(40);
-      out.editCalls = calls.filter((m) => m.type === 'edit_branch_at');
+      out.editCalls = calls.filter((m) => m.type === 'edit_message_at');
       out.editSent = sent.slice();
       out.composerUntouchedOnSave = composer.value;
       out.saveResult = responses.map((m) => ({ entryId: m.entryId, text: m.text }));
-      out.usedForkBeforeQuestion = calls.some((m) => m.type === 'fork');
+      out.usedForkBeforeQuestion = calls.some((m) => m.type === 'fork' || m.type === 'fork_branch_at');
 
       // 4. editing a user message still forks and sends through the composer
       S.editMode = { entryId: 'u9', originalText: 'an earlier question' };
@@ -199,9 +199,9 @@ const getJson = (p) => new Promise((res, rej) => {
   want('...and without setting composer edit mode', res.editModeNotSet === true, res.editModeNotSet);
   want('...with save and cancel controls', res.saveButton && res.cancelButton, res);
   want('cancelling restores the original response and edits nothing', res.cancelRestored && res.cancelCalls === 0 && res.composerUntouchedOnCancel === 'composer draft must stay untouched', { restored: res.cancelRestored, calls: res.cancelCalls });
-  want('saving calls edit_branch_at with the assistant entry and the edited text',
+  want('saving calls edit_message_at with the assistant entry and the edited text',
     res.editCalls.length === 1 && res.editCalls[0].entryId === 'a1' && res.editCalls[0].text === 'the corrected agent response', res.editCalls);
-  want('...without sending the edited text as a user prompt', res.editSent.length === 0 && !res.usedForkBeforeQuestion, { sent: res.editSent, calls: res.editCalls });
+  want('...without sending the edited text as a user prompt or switching branches', res.editSent.length === 0 && !res.usedForkBeforeQuestion, { sent: res.editSent, calls: res.editCalls });
   want('...and leaves the composer untouched', res.composerUntouchedOnSave === 'composer draft must stay untouched', res.composerUntouchedOnSave);
   want('editing an EARLIER MESSAGE still uses fork and sends the revised question', res.userEditForks === true && /revised question/.test(res.userEditSent) && res.userBannerMentionsFork === true, { calls: res.userEditForks, sent: res.userEditSent });
   want('the edit-button tooltip describes inline editing', res.tooltipInPlace === true, res.editTooltip);

@@ -107,18 +107,34 @@ function writeBranchFile(source: string, header: any, kept: any[], targetId: str
   return { path: destination, source, targetId, entries: kept.length, sessionId: newId };
 }
 
-/* Create a branch whose active path ends at an assistant response with that
- * response's text replaced. Editing an agent message is a text edit of the
- * agent's own message, not a new user turn: the user question before it stays,
- * the edited assistant entry stays, and no prompt is sent. The original file
- * remains untouched. */
-export function createEditedBranchFile(sourceFile: string, targetEntryId: string, editedText: string, opts: any = {}): BranchFileResult {
+/* Edit one assistant response's stored text in place, keeping the session file
+ * and every message after it untouched. This is the chosen "stored text only"
+ * semantics: no branch, no tail truncation, no user prompt and no re-run. The
+ * original file is copied to a sidecar `.before-edit` backup first so the
+ * replaced text is recoverable. The entry must be an assistant message on the
+ * active branch. */
+export function editMessageInPlace(sourceFile: string, targetEntryId: string, editedText: string, opts: any = {}): BranchFileResult {
   const fsp = opts.fs || fs;
   const p = opts.path || path;
   const targetId = String(targetEntryId || '');
   if (!targetId) throw new Error('no message was given to edit');
   const source = p.resolve(String(sourceFile || ''));
-  const { header, entries } = parseSessionFile(source, fsp);
+  const raw = fsp.readFileSync(source, 'utf8');
+  const rawLines = String(raw).split('\n');
+  const records: any[] = [];
+  const lineIndexes: number[] = [];
+  for (let i = 0; i < rawLines.length; i++) {
+    const trimmed = rawLines[i].trim();
+    if (!trimmed) continue;
+    let parsed: any;
+    try { parsed = JSON.parse(trimmed); } catch { throw new Error('the session file could not be read (malformed line)'); }
+    records.push(parsed);
+    lineIndexes.push(i);
+  }
+  if (!records.length) throw new Error('the session file is empty');
+  const header = records[0];
+  if (!header || header.type !== 'session') throw new Error('the session file has no session header');
+  const entries = records.slice(1).filter((e?: any) => e && typeof e === 'object' && e.type !== 'session');
   if (!entries.length) throw new Error('the session has no messages to edit');
   if (!entries.every((e?: any) => e && typeof e.id === 'string' && e.id)) {
     throw new Error('this session file has no entry ids; reload it once before editing');
@@ -142,7 +158,7 @@ export function createEditedBranchFile(sourceFile: string, targetEntryId: string
   if (at < 0) throw new Error('that message is not on the active branch');
   const target = chain[at];
   if (!target || !target.message || target.message.role !== 'assistant') {
-    throw new Error('only an assistant response can be edited in place');
+    throw new Error('only an assistant response can be edited');
   }
   const content = Array.isArray(target.message.content) ? target.message.content : [];
   const firstText = content.findIndex((b?: any) => b && b.type === 'text');
@@ -150,6 +166,14 @@ export function createEditedBranchFile(sourceFile: string, targetEntryId: string
   const next = [...rest];
   next.splice(firstText >= 0 ? Math.min(firstText, next.length) : next.length, 0, { type: 'text', text: String(editedText == null ? '' : editedText) });
   const edited = { ...target, message: { ...target.message, content: next } };
-  const kept = chain.slice(0, at).concat([edited]);
-  return writeBranchFile(source, header, kept, targetId, opts, p, fsp);
+  const recordIndex = records.findIndex((r?: any) => r === target);
+  if (recordIndex < 0) throw new Error('could not locate the entry in the session file');
+  const beforeBackup = source + '.before-edit';
+  fsp.writeFileSync(beforeBackup, raw, 'utf8');
+  rawLines[lineIndexes[recordIndex]] = JSON.stringify(edited);
+  const out = rawLines.join('\n');
+  const tmp = `${source}.${process.pid}.${Date.now()}.tmp`;
+  fsp.writeFileSync(tmp, out.endsWith('\n') ? out : out + '\n', 'utf8');
+  fsp.renameSync(tmp, source);
+  return { path: source, source, targetId, entries: entries.length, sessionId: header.id || null, backup: beforeBackup } as any;
 }
