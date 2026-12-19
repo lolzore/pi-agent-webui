@@ -12,6 +12,23 @@ import { openMenu } from '@/model-menu';
 (function () {
   if (!window.piDesktop || typeof window.piDesktop.onContextMenu !== 'function') return;
 
+  const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]';
+  const editableFrom = (node?: any) => (node && node.closest ? node.closest(EDITABLE_SELECTOR) : null);
+
+  /* Decorative media must never own the right-click menu: the main process
+   * needs the editable context-menu event to reach it with the spelling and
+   * grammar suggestions, and a background video sitting behind the page must
+   * not answer with player controls. Editable fields are deliberately left
+   * alone here so that event still fires. */
+  document.addEventListener('contextmenu', (e?: any) => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('#bg-media') || (t.matches && t.matches('video.bg-node, video.avatar, video.fav-source'))) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }, true);
+
   let anchor: any = null;
   function menuAnchor() {
     if (anchor && anchor.isConnected) return anchor;
@@ -30,8 +47,10 @@ import { openMenu } from '@/model-menu';
      * was opened on. */
     let target: any = null;
     try {
-      target = document.elementFromPoint(x, y);
-      if (target && (target.matches('input, textarea, select') || target.isContentEditable)) target.focus();
+      const at = document.elementFromPoint(x, y);
+      const ed = editableFrom(at) || (data.isEditable ? editableFrom(document.activeElement) : null);
+      if (ed) { target = ed; target.focus(); }
+      else if (at && (at as any).isContentEditable) { target = at; target.focus(); }
       else target = null;
     } catch { target = null; }
 

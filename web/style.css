@@ -124,13 +124,14 @@
  * Videos need a real element behind the app (body background-image only
  * handles static images / GIFs). Kept out of the layout entirely. */
 #bg-media {
-  position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
+  position: fixed; inset: 0; z-index: -1; pointer-events: none !important; overflow: hidden;
   user-select: none;
   /* centred so a cropped picture (which is bigger than the frame) stays put
    * inside it, and the frame does the clipping */
   display: flex; align-items: center; justify-content: center;
 }
 #bg-media.hidden { display: none; }
+#bg-media *, #bg-media video, #bg-media img { pointer-events: none !important; }
 #bg-media video, #bg-media img {
   width: 100%; height: 100%; object-fit: cover; object-position: center;
   /* object-position pans, transform zooms - see the cropper */

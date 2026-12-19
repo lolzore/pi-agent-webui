@@ -35,13 +35,23 @@ export function mediaNode(src?: any, cls?: any) {
     node.setAttribute('playsinline', '');
     // A background picture is decoration. Without this the browser offers its
     // own menu on it - speed, sound, loop, "save video as" - which is useless
-    // for a file the user picked locally, and it swallows the right-click that
-    // should reach the page (spell-check suggestions included).
+    // for a file the user picked locally. It must never be the right-click
+    // target either: the textarea beneath it has to keep its spelling menu,
+    // even when a video fills the whole background.
     node.controls = false;
+    node.removeAttribute('controls');
+    node.tabIndex = -1;
+    node.setAttribute('tabindex', '-1');
+    node.style.pointerEvents = 'none';
     node.disablePictureInPicture = true;
     node.setAttribute('disablepictureinpicture', '');
     node.setAttribute('controlslist', 'nodownload noplaybackrate noremoteplayback');
-    node.oncontextmenu = (e?: any) => { e.preventDefault(); e.stopPropagation(); return false; };
+    node.oncontextmenu = (e?: any) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      e.stopPropagation();
+      return false;
+    };
     if (wantsSound) armBgAudioUnlock(node);
   } else {
     node = el('img', cls);
@@ -89,6 +99,17 @@ export function applyThemeColours() {
 
 export function applyBackgroundMedia() {
   const host = $('bg-media');
+  if (host && !host._ctxGuard) {
+    host._ctxGuard = true;
+    // Capture on the background host as a second line of defence: a media
+    // context menu must never replace the composer's spellcheck menu, even if
+    // an embedded video somehow receives the right-click.
+    host.addEventListener('contextmenu', (e?: any) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      e.stopPropagation();
+    }, true);
+  }
   // Another instance brings its own background (its own file, served by its own
   // bridge) - showing this machine's picture behind another machine's chat was
   // the "background carries over" report. How it is shown (volume, crop applied)

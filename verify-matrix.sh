@@ -148,6 +148,8 @@ if [ "$CHANGED_ONLY" = 1 ]; then
       bridge/llama.ts|bridge/llama.js) add_targets "test-providers-tab.js test-provider-add.js test-llama-probe.js" ;;
       bridge/*.ts|bridge/*.js) add_targets "test-endpoints.js test-endpoints-container.js" ;;
       web/src/extension-ui.ts) add_targets "test-goals.js test-ui-issues.js test-extension-errors.js test-ext-dialog-page.js" ;;
+      web/src/context-menu.ts|web/src/media.ts) add_targets "test-context-menu.js test-media-observers.js" ;;
+      pi-electron/main.ts) add_targets "test-context-menu.js" ;;
       web/src/goals.ts) add_targets "test-goals.js test-goal-controls.js" ;;
       web/src/toasts.ts) add_targets "test-ui-issues.js test-stray-one.js" ;;
       web/src/markdown.ts) add_targets "test-markdown-escape.js test-markdown-tables.js test-composer-preview.js" ;;
@@ -156,7 +158,7 @@ if [ "$CHANGED_ONLY" = 1 ]; then
       web/src/agent-source.ts) add_targets "test-setup-pi-choice.js test-agent-source.js" ;;
       web/src/stream.ts) add_targets "test-stray-one.js test-ui-issues.js test-compaction.js test-compaction-noop.js test-tool-preview.js test-issues-284-292.js test-open-issues.js test-pending-dots.js" ;;
       web/src/sessions.ts) add_targets "test-media-observers.js test-ui-issues.js test-resume-at-start.js test-session-folders.js test-rapid-switch.js test-sidebar-anchor.js test-pending-row-session.js test-session-title.js test-fork-edit.js test-plain-chat.js test-run-clock.js test-ctx-sessions.js test-reload-running-tool.js test-issues-284-292.js" ;;
-      web/style.css) add_targets "test-ui-issues.js test-stray-one.js test-goals.js test-settings-grid.js test-settings-paint.js test-pill-stability.js test-run-clock.js test-stream-scroll.js test-scrollbar.js test-ui-uniformity.js test-pet.js test-pet-frames.js test-issues-284-292.js test-prov-adv-style.js test-font-preview.js" ;;
+      web/style.css) add_targets "test-ui-issues.js test-stray-one.js test-goals.js test-settings-grid.js test-settings-paint.js test-pill-stability.js test-run-clock.js test-stream-scroll.js test-scrollbar.js test-ui-uniformity.js test-pet.js test-pet-frames.js test-issues-284-292.js test-prov-adv-style.js test-font-preview.js test-context-menu.js" ;;
       web/src/clock.ts) add_targets "test-run-clock.js" ;;
       web/src/pi-panel.ts) add_targets "test-providers-tab.js test-provider-add.js test-mcp-config.js test-provider-advanced.js test-prov-adv-style.js" ;;
       web/src/model-menu.ts) add_targets "test-font-preview.js test-menu-position.js test-settings-open.js test-slash-menu.js" ;;
@@ -871,6 +873,11 @@ if [ -n "$SPATH" ]; then
     # Shorts tab is the desktop app's, and timers are whole seconds.
     run "ui tweaks: pi location last, no Open with, desktop-only Shorts, whole-second timers" \
         node "$V/test-ui-tweaks.js" "$BROWSER"
+
+    # Right-clicking an editable field keeps spelling/grammar suggestions; a
+    # background video is never the target and its controls menu is suppressed.
+    run "context menu: spelling suggestions win over the background video" \
+        node "$V/test-context-menu.js" "$BROWSER"
 
     # Issues #219/#220/#221/#222: notes behind a ?, compact expandable
     # notifications, "new folder…" last, and no double session switch while the

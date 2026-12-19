@@ -274,7 +274,10 @@ function closePane() {
  * surfaces. The page's own right-click menus (a message, a session) still
  * preventDefault and are untouched. */
 function registerContextMenu(wc?: any) {
-  wc.on('context-menu', (_event?: any, params?: any) => {
+  wc.on('context-menu', (event?: any, params?: any) => {
+    // Do not let Chromium draw its own menu (notably the player-controls menu
+    // on a background video) on top of the themed menu this app builds.
+    try { if (event && typeof event.preventDefault === 'function') event.preventDefault(); } catch { /* not cancelable */ }
     const edit = params.editFlags || {};
     const word = String(params.misspelledWord || '');
     /* In the WebUI, editable right-clicks go to the page's own menu component
@@ -413,8 +416,22 @@ async function main() : Promise<any> {
       preload: path.join(HERE, 'webui-preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
+      spellcheck: true,
     },
   });
+  /* On Linux Electron does not always select a dictionary on its own, which
+   * left params.misspelledWord/dictionarySuggestions empty and made right-click
+   * spelling suggestions disappear. Pick an installed dictionary matching the
+   * app locale (falling back to en-US / en-GB). */
+  try {
+    const ses = win.webContents.session;
+    const available: string[] = ses.availableSpellCheckerLanguages || [];
+    const locale = String(app.getLocale() || 'en-US').replace('_', '-');
+    const base = locale.split('-')[0] || 'en';
+    const wanted = [locale, locale.toLowerCase(), `${base}-US`, `${base}-GB`, 'en-US', 'en-GB']
+      .find((l) => available.includes(l));
+    if (wanted) ses.setSpellCheckerLanguages([wanted]);
+  } catch { /* older Electron or no dictionaries installed */ }
   win.on('resize', layout);
   win.on('closed', () => { win = null; });
   registerContextMenu(win.webContents);
