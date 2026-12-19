@@ -203,10 +203,15 @@ const postJson = (port, p, body) => new Promise((res, rej) => {
   // 2. Switching must not wait for the slow remote UI-settings fetch.
   const speed = JSON.parse(await evalJs(`(async () => {
     const before = S.historyRender || 0;
+    window.__lookRequests = 0;
     const realFetch = window.fetch;
-    window.fetch = (url, opts) => String(url).includes('/api/ui-settings')
-      ? new Promise((res) => setTimeout(() => res(realFetch(url, opts)), 2500))
-      : realFetch(url, opts);
+    window.fetch = (url, opts) => {
+      if (String(url).includes('/api/ui-settings')) {
+        window.__lookRequests++;
+        return new Promise((res) => setTimeout(() => res(realFetch(url, opts)), 2500));
+      }
+      return realFetch(url, opts);
+    };
     const t0 = performance.now();
     try {
       const row = [...document.querySelectorAll('.model-menu .model-item')].find((r) => /Second/.test(r.textContent || ''));
@@ -216,13 +221,15 @@ const postJson = (port, p, body) => new Promise((res, rej) => {
         await new Promise((r) => setTimeout(r, 30));
       }
       const ms = Math.round(performance.now() - t0);
-      return JSON.stringify({ ms, remote: S.remote, open: !!(S.ws && S.ws.readyState === WebSocket.OPEN), rendered: (S.historyRender || 0) > before });
+      await new Promise((r) => setTimeout(r, 120));
+      return JSON.stringify({ ms, remote: S.remote, open: !!(S.ws && S.ws.readyState === WebSocket.OPEN), rendered: (S.historyRender || 0) > before, lookRequests: window.__lookRequests });
     } finally {
       window.fetch = realFetch;
     }
   })()`));
   if (!speed.remote || !speed.open || !speed.rendered) fail('clicking the running instance did not switch/open: ' + JSON.stringify(speed));
   if (speed.ms > 1500) fail('instance switch waited on the remote settings fetch: ' + JSON.stringify(speed));
+  if (speed.lookRequests !== 1) fail('switching made ' + speed.lookRequests + ' remote /api/ui-settings requests instead of one: ' + JSON.stringify(speed));
   console.log('  clicking the running instance switched promptly (' + speed.ms + 'ms) without spawning');
 
   // 3. Isolation: A streaming must not leak into B, and B streaming must not leak back.
@@ -232,6 +239,15 @@ const postJson = (port, p, body) => new Promise((res, rej) => {
   await waitBusy(MAIN_PORT, true, 6000);
   await waitFor("document.getElementById('chat').textContent.includes('AONLY')", 6000, 'A did not start streaming');
   await waitFor("!!document.querySelector('#chat details.thinking .th-body') && /THINKING_ONLY_SECRET/.test(document.querySelector('#chat details.thinking .th-body').textContent || '')", 6000, 'A did not stream its thinking block');
+  await evalJs(`(() => {
+    S.models = [{ id: 'AONLYMODEL', provider: 'a', providerId: 'a' }];
+    S.commands = [{ name: 'a-only-command' }];
+    S.builtinCommands = [{ name: 'a-only-builtin' }];
+    S.levels = ['a-only-level'];
+    S.attachments = [{ name: 'a-only.png', data: 'x', mimeType: 'image/png' }];
+    S.tokPerChar = 0.77;
+    return true;
+  })()`);
   await evalJs(`enterRemoteMode({ url: ${JSON.stringify(URL_B)}, name: 'Second' }).then(() => true)`);
   await waitFor(`S.remote === ${JSON.stringify(URL_B)} && S.ws && S.ws.readyState === WebSocket.OPEN`, 10000, 'did not switch to B mid-stream');
   await sleep(700);
@@ -240,8 +256,17 @@ const postJson = (port, p, body) => new Promise((res, rej) => {
     streaming: S.isStreaming,
     live: !!S.live,
     working: document.querySelectorAll('.msg .live-working').length,
+    models: (S.models || []).map((m) => m && m.id),
+    commands: (S.commands || []).map((c) => c && c.name),
+    builtins: (S.builtinCommands || []).map((c) => c && c.name),
+    levels: (S.levels || []).slice(),
+    attachments: (S.attachments || []).length,
+    tokPerChar: S.tokPerChar,
   })`));
   if (/AONLY|alpha|THINKING_ONLY_SECRET/.test(b1.text) || b1.streaming || b1.live) fail('A\'s live stream leaked into B after switching: ' + JSON.stringify(b1));
+  if (b1.models.includes('AONLYMODEL') || b1.commands.includes('a-only-command') || b1.builtins.includes('a-only-builtin') || b1.levels.includes('a-only-level') || b1.attachments !== 0 || b1.tokPerChar === 0.77) {
+    fail('per-instance state from A survived the switch to B: ' + JSON.stringify(b1));
+  }
   await sleep(500);
   const b2 = await evalJs("document.getElementById('chat').textContent");
   if (/AONLY|alpha|THINKING_ONLY_SECRET/.test(String(b2))) fail('A\'s stream kept writing into B after the switch: ' + String(b2).slice(0, 160));
@@ -281,7 +306,11 @@ const postJson = (port, p, body) => new Promise((res, rej) => {
     window.Audio = function () {
       return { preload: '', src: '', volume: 1, currentTime: 0, addEventListener() {}, play() { window.__played++; return Promise.resolve(); } };
     };
-    SET.doneSound = true; SET.doneNotify = true; SET.doneOnlyUnfocused = false; SET.doneSoundUrl = 'http://example.invalid/finish.wav';
+    SET.doneSound = true; SET.doneNotify = true; SET.doneOnlyUnfocused = true; SET.doneSoundUrl = 'http://example.invalid/finish.wav';
+    // Hidden/minimised window with the default unfocused-only setting: the
+    // background finish notification must work in this real background case.
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.hasFocus = () => false;
     return true;
   })()`);
   // Start a long turn on B, switch back to A while B is still busy, and seed one

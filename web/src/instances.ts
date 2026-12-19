@@ -188,7 +188,9 @@ function scheduleFastInstancePoll() {
   if (instanceFastPoll) return;
   instanceFastPoll = setTimeout(() => {
     instanceFastPoll = null;
-    if (document.visibilityState === 'visible') pollInstances().catch(() => {});
+    // Deliberately no visibility check: a hidden/minimised window is exactly
+    // when another instance's finish notification matters most.
+    pollInstances().catch(() => {});
   }, 1500);
 }
 
@@ -423,6 +425,29 @@ export async function reloadForInstance() : Promise<any> {
   S.ctxDisplayTokens = null;
   S.ctxBaseTokens = null;
   S.ctxTurnPeak = 0;
+  S.ctxWindow = null;
+  S.commands = [];
+  S.builtinCommands = [];
+  S.models = [];
+  S.levels = [];
+  S.tokPerChar = null;
+  S.favSource = '';
+  S.lastCompaction = null;
+  S.lastAutoContinueAt = 0;
+  S.outputSeq = 0;
+  S.compactionSeq = 0;
+  S.userStopped = false;
+  S.forkable = [];
+  S.subagentViewCount = 0;
+  S.attachments = [];
+  try {
+    const attachBox = $('attachments');
+    if (attachBox) { attachBox.replaceChildren(); attachBox.classList.add('hidden'); }
+    const modelSel = $('model-select');
+    if (modelSel) modelSel.replaceChildren();
+    const thinkSel = $('thinking-select');
+    if (thinkSel) thinkSel.replaceChildren();
+  } catch { /* UI not built yet */ }
   S.totals = { read: 0, write: 0 };
   S.lastTurn = null;
   S.lastRun = null;

@@ -295,6 +295,54 @@ const getJson = (p) => new Promise((res, rej) => {
   if (!extra.zoomOpened) fail('clicking an image reference did not open the image viewer');
   if (extra.routeInside !== 200 || extra.routeOutside !== 403) fail('reference-file containment failed: ' + JSON.stringify(extra));
 
+  const hist = JSON.parse(await evalJs(`(async () => {
+    const out = {};
+    const chatEl = document.getElementById('chat');
+    const realFetch = window.fetch;
+    const oldView = S.viewSession;
+    const oldState = S.state;
+    const oldStream = S.isStreaming;
+    const oldGen = S.historyGen;
+    document.querySelectorAll('dialog[open]').forEach((d) => { try { d.close(); } catch {} });
+    const msgs = [
+      { role: 'user', timestamp: 1001, content: [{ type: 'text', text: 'show files' }] },
+      { role: 'assistant', timestamp: 1002, content: [{ type: 'toolCall', id: 'hc1', name: 'reference_file', arguments: { path: 'one.mp3' } }] },
+      { role: 'toolResult', toolName: 'reference_file', toolCallId: 'hc1', timestamp: 1003, content: [{ type: 'text', text: '[Attached audio: one.mp3 → /srv/project/one.mp3]' }] },
+      { role: 'assistant', timestamp: 1004, content: [{ type: 'text', text: 'middle note' }, { type: 'toolCall', id: 'hc2', name: 'reference_file', arguments: { path: 'two.png' } }] },
+      { role: 'toolResult', toolName: 'reference_file', toolCallId: 'hc2', timestamp: 1005, content: [{ type: 'text', text: '[Attached image: two.png → /srv/project/two.png]' }] },
+      { role: 'assistant', timestamp: 1006, content: [{ type: 'text', text: 'final answer' }] },
+    ];
+    S.isStreaming = false;
+    S.viewSession = '/tmp/history-grouping-check.jsonl';
+    window.fetch = async (url, opts) => {
+      const u = String(url || '');
+      if (u.includes('/api/session-messages')) return { ok: true, json: async () => ({ messages: msgs, compactions: [] }) };
+      return realFetch(url, opts);
+    };
+    try {
+      await refreshMessages();
+      const rows = [...chatEl.querySelectorAll('.msg.assistant')];
+      const finalRow = rows[rows.length - 1] || null;
+      out.assistantRows = rows.length;
+      out.finalText = finalRow ? finalRow.querySelector('.bubble').textContent : '';
+      out.refBoxes = chatEl.querySelectorAll('.msg-turn-refs').length;
+      out.refAttaches = finalRow ? finalRow.querySelectorAll('.msg-turn-refs .msg-attach').length : 0;
+      out.middleRefAttaches = rows.slice(0, -1).reduce((n, r) => n + r.querySelectorAll('.msg-turn-refs .msg-attach').length, 0);
+      out.standalone = chatEl.querySelectorAll('.msg[data-ref-tool]').length;
+      out.toolCards = chatEl.querySelectorAll('.tool-card').length;
+    } finally {
+      window.fetch = realFetch;
+      S.viewSession = oldView;
+      S.state = oldState;
+      S.isStreaming = oldStream;
+      S.historyGen = oldGen;
+    }
+    return JSON.stringify(out);
+  })()`));
+  if (hist.assistantRows < 2 || !/final answer/.test(hist.finalText || '')) fail('history rebuild did not draw the final assistant reply: ' + JSON.stringify(hist));
+  if (hist.refBoxes !== 1 || hist.refAttaches !== 2 || hist.middleRefAttaches !== 0) fail('history rebuild did not group both references under only the final assistant message: ' + JSON.stringify(hist));
+  if (hist.standalone !== 0 || hist.toolCards !== 0) fail('history rebuild left standalone reference/tool-card rows: ' + JSON.stringify(hist));
+
   const checks = [];
   const want = (label, ok, detail) => checks.push({ label, ok: ok === true, detail: detail === undefined ? '' : JSON.stringify(detail) });
 
@@ -303,6 +351,7 @@ const getJson = (p) => new Promise((res, rej) => {
   want('an image reference is redacted in streamer mode', extra.redactedImage === true);
   want('clicking an image reference opens the image viewer', extra.zoomOpened === true);
   want('reference-file serves an uploaded file and refuses /etc/passwd', extra.routeInside === 200 && extra.routeOutside === 403, extra);
+  want('a real refreshMessages rebuild groups multiple turn references under only the final assistant row', hist.refBoxes === 1 && hist.refAttaches === 2 && hist.middleRefAttaches === 0 && hist.standalone === 0, hist);
   want('the image embed actually decodes through the served route', extra.imageDecoded === true, extra.imageDecoded);
   want('live reference result attaches under the final assistant reply, not between turns', extra.liveRefGroups === 1 && extra.liveRefRows === 1 && extra.liveRefStandalone === 0 && extra.liveRefCards === 0 && extra.liveAssistantRows === 1, extra);
   want('audio renders as a player, not a link', res.audioIsAPlayer, res.audioIsAPlayer);

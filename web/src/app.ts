@@ -2035,28 +2035,39 @@ export function displayAgentName() {
 
 /* The other instance's own UI settings, read (never written) through the proxy.
  * An older bridge without the endpoint, or one that is unreachable, just leaves
- * the card's name and picture in place. */
-export async function loadRemoteLook() : Promise<any> {
-  if (!S.remote) { S.remoteLook = null; return null; }
+ * the card's name and picture in place. One in-flight request per origin is
+ * shared: both reloadForInstance and initSession ask for the look, and without
+ * this every switch made the same duplicate /api/ui-settings round-trip. */
+let remoteLookReq: any = null;
+let remoteLookReqOrigin: any = null;
+export function loadRemoteLook() : Promise<any> {
+  if (!S.remote) { S.remoteLook = null; return Promise.resolve(null); }
   const origin = S.remote;
-  if (S.remoteLook && S.remoteLook.origin === origin && Date.now() - (S.remoteLook.at || 0) < 30000) return S.remoteLook;
-  try {
-    const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), 6000);
-    const d: any = await fetch(`/proxy/${encodeURIComponent(origin)}/api/ui-settings`, { signal: ctl.signal, cache: 'no-store' })
-      .then((r?: any) => r.json());
-    clearTimeout(t);
-    if (S.remote !== origin) return null;                 // switched again meanwhile
-    S.remoteLook = (d && typeof d === 'object') ? { ...d, origin, at: Date.now() } : null;
-  } catch {
-    if (S.remote === origin) S.remoteLook = null;         // card only
-  }
-  // The switcher's label should read the same name the chat does.
-  const look = instanceLook();
-  if (S.remote && look.name) S.remoteName = look.name;
-  updateInstanceBtn();
-  applySettings();
-  return S.remoteLook;
+  if (S.remoteLook && S.remoteLook.origin === origin && Date.now() - (S.remoteLook.at || 0) < 30000) return Promise.resolve(S.remoteLook);
+  if (remoteLookReq && remoteLookReqOrigin === origin) return remoteLookReq;
+  remoteLookReqOrigin = origin;
+  remoteLookReq = (async () => {
+    try {
+      const ctl = new AbortController();
+      const t = setTimeout(() => ctl.abort(), 6000);
+      const d: any = await fetch(`/proxy/${encodeURIComponent(origin)}/api/ui-settings`, { signal: ctl.signal, cache: 'no-store' })
+        .then((r?: any) => r.json());
+      clearTimeout(t);
+      if (S.remote !== origin) return null;                 // switched again meanwhile
+      S.remoteLook = (d && typeof d === 'object') ? { ...d, origin, at: Date.now() } : null;
+    } catch {
+      if (S.remote === origin) S.remoteLook = null;         // card only
+    }
+    // The switcher's label should read the same name the chat does.
+    const look = instanceLook();
+    if (S.remote && look.name) S.remoteName = look.name;
+    updateInstanceBtn();
+    applySettings();
+    return S.remoteLook;
+  })().finally(() => {
+    if (remoteLookReqOrigin === origin) { remoteLookReq = null; remoteLookReqOrigin = null; }
+  });
+  return remoteLookReq;
 }
 
 /* ── a video avatar is decoded ONCE ─────────────────────────────────────
@@ -2870,12 +2881,11 @@ if ($('btn-instance')) {
   startGoalPoll();
   refreshGoals().catch(() => {});
   // Every eight seconds means a request to every configured instance, all day,
-  // to keep one dot in a menu that is closed almost all of the time. Polled only
-  // while the page is on screen (a hidden tab asking a LAN machine how it is
-  // doing is both wasteful and rude), and the menu is refreshed in place when
-  // it happens to be open.
+  // to keep one dot in a menu that is closed almost all of the time - and to
+  // notice a background instance finishing while this window is hidden or
+  // minimised, which is exactly when the completion notification is wanted.
+  // The menu is refreshed in place when it happens to be open.
   setInterval(() => {
-    if (document.visibilityState !== 'visible') return;
     pollInstances().catch(() => {});
   }, 8000);
 }
