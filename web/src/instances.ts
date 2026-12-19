@@ -4,7 +4,7 @@
  * Split out of app.js (issue #54). Loaded before app.js; the names stay
  * global, so nothing else changed. Behaviour is unchanged.
  */
-import { S, api, connect, loadRemoteLook } from '@/app';
+import { S, api, clearReconnectTimer, connect, loadRemoteLook, notifyTurnDone } from '@/app';
 import { renderQueue } from '@/goals';
 import { avatarStillSrc, isVideoSrc, releaseVideosIn } from '@/media';
 import { askDialog } from '@/menus';
@@ -60,11 +60,22 @@ export function startedForUrl(url?: any) {
   return startedInstances.find((r?: any) => Number(r.port) === port) || null;
 }
 
+const startingInstances: Set<any> = new Set();
 export async function startInstance(instance?: any) : Promise<any> {
+  const key = instance != null ? `i:${instance}` : 'new';
+  if (startingInstances.has(key)) return null;   // a double click must not launch twice
+  startingInstances.add(key);
   try {
     const body = instance ? JSON.stringify({ instance }) : '{}';
     const d: any = await fetch(api('/api/start-instance'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }).then((r?: any) => r.json());
     if (!d.ok) throw new Error(d.error || 'could not start');
+    if (d.alreadyRunning) {
+      toast(`Instance ${d.instance} is already running on port ${d.port}`);
+      await refreshStartedInstances(true);
+      await refreshLocalInstances(true);
+      if (openMenuEl && openMenuEl._instances && instanceMenuAnchor) openInstanceMenu(instanceMenuAnchor, true);
+      return d;
+    }
     toast(`${instance ? 'Restarting' : 'Starting'} instance ${d.instance} on port ${d.port}…`);
     // It takes a moment: the launcher starts a bridge, which starts an agent.
     for (let i = 0; i < 40; i++) {
@@ -74,8 +85,11 @@ export async function startInstance(instance?: any) : Promise<any> {
     }
     await refreshStartedInstances(true);
     if (openMenuEl && openMenuEl._instances && instanceMenuAnchor) openInstanceMenu(instanceMenuAnchor, true);
+    return d;
   } catch (e: any) {
     toast(`Could not start it: ${e.message}`, 'error');
+  } finally {
+    startingInstances.delete(key);
   }
 }
 
@@ -134,6 +148,32 @@ export async function addFoundInstance(found?: any) : Promise<any> {
 }
 
 export function localInstance() { return { id: 'local', name: (SET.agentName || '').trim() || 'this machine', url: location.origin }; }
+export function sameInstanceUrl(a?: any, b?: any) {
+  try { return new URL(String(a || '')).origin === new URL(String(b || '')).origin; } catch { return false; }
+}
+
+/* A fast liveness check for one instance before deciding whether a switcher
+ * click means "switch" or "start". The cached poll can be up to 8 seconds old,
+ * and a stale stopped record must not send the click to the start handler. */
+export async function instanceResponds(url?: any) : Promise<boolean> {
+  if (!url) return false;
+  try {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 900);
+    const r: any = await fetch(`${String(url).replace(/\/$/, '')}/api/health`, { signal: ctl.signal, cache: 'no-store' });
+    clearTimeout(t);
+    if (!r.ok) return false;
+    const d: any = await r.json();
+    return !!(d && d.ok);
+  } catch { return false; }
+}
+
+async function switchOrStartInstance(inst?: any, rec?: any) : Promise<any> {
+  if (!inst) return;
+  if (await instanceResponds(inst.url)) return enterRemoteMode(inst);
+  return startInstance(rec && rec.instance);
+}
+
 export function allInstances() {
   const out: any[] = [localInstance()];
   for (const i of SET.instances || []) if (i && i.url) out.push(i);
@@ -143,24 +183,52 @@ export function instanceStatus(url?: any) {
   return S.instanceStatus[url === location.origin ? 'local' : url] || null;
 }
 
+let instanceFastPoll: any = null;
+function scheduleFastInstancePoll() {
+  if (instanceFastPoll) return;
+  instanceFastPoll = setTimeout(() => {
+    instanceFastPoll = null;
+    if (document.visibilityState === 'visible') pollInstances().catch(() => {});
+  }, 1500);
+}
+
 export async function pollInstances() : Promise<any> {
-  // Discovery rides along with the health poll: by the time the switcher is
-  // clicked, the bridges on this machine are usually already listed.
   refreshLocalInstances().catch(() => {});
+  const activeKey = S.remote || 'local';
+  let anotherBusy = false;
   await Promise.all(allInstances().map(async (inst?: any) => {
     const key = inst.url === location.origin ? 'local' : inst.url;
+    const prev = S.instanceStatus[key] || null;
+    let next: any;
     try {
       const ctl = new AbortController();
       const t = setTimeout(() => ctl.abort(), 4000);
       const d: any = await fetch(`${inst.url}/api/health`, { signal: ctl.signal, cache: 'no-store' }).then((r?: any) => r.json());
       clearTimeout(t);
-      S.instanceStatus[key] = { ok: !!d.ok, busy: !!d.busy, name: d.name || null, at: Date.now() };
+      next = { ok: !!d.ok, busy: !!d.busy, name: d.name || null, at: Date.now() };
     } catch {
-      S.instanceStatus[key] = { ok: false, busy: false, at: Date.now() };
+      next = { ok: false, busy: false, name: null, at: Date.now() };
+    }
+    S.instanceStatus[key] = next;
+    if (next.ok && next.busy && key !== activeKey) anotherBusy = true;
+    /* An agent on an instance you are NOT looking at just finished a turn:
+     * tell the reader (and play the completion sound, per the same settings as
+     * the foreground turn). The active instance announces its own settle over
+     * its socket, so it is excluded here. */
+    if (prev && prev.ok && prev.busy && next.ok && !next.busy && key !== activeKey) {
+      const card = S.instanceCards[inst.url];
+      const display = (card && card.name) || inst.name || (key === 'local' ? ((SET.agentName || '').trim() || 'pi') : key);
+      notifyTurnDone({
+        name: display,
+        session: next.name || prev.name || '',
+        tag: `piwebui-done-${key}`,
+        onClick: key === 'local' ? () => exitRemoteMode() : () => enterRemoteMode(inst),
+      });
     }
   }));
   updateInstanceBtn();
   if (openMenuEl && openMenuEl._instances) refreshInstanceMenuInPlace(openMenuEl);
+  if (anotherBusy) scheduleFastInstancePoll();
 }
 
 /* The other instance's name and picture, for the switcher. /api/instance-card
@@ -313,37 +381,62 @@ function releaseLocalKeepalive() {
 window.addEventListener('pagehide', releaseLocalKeepalive);
 
 export async function reloadForInstance() : Promise<any> {
-  // Opening the keepalive before the old socket closes is half the rule: the
-  // other half is letting go of it only once the socket replacing it is open.
-  // Releasing it up front - which is what the way *back* to this machine did -
-  // left this bridge with no clients at all for the whole rebuild, and the
-  // idle-kill timer can fire on the very agent you are coming back to.
+  // Every switch gets a fresh generation: callbacks, sockets and fetches from
+  // the instance we are leaving check it and drop their result.
+  S.instanceGen = (S.instanceGen || 0) + 1;
+  clearReconnectTimer();
   if (S.remote) ensureLocalKeepalive();
-  try { if (S.ws) { S.ws.onclose = null; S.ws.onerror = null; S.ws.close(); } } catch { /* already gone */ }
+  const oldWs = S.ws;
   S.ws = null;
-  // The instance's look (name, picture, background) before anything is drawn.
+  if (oldWs) {
+    try { oldWs.onopen = null; oldWs.onmessage = null; oldWs.onclose = null; oldWs.onerror = null; oldWs.close(); } catch { /* already gone */ }
+  }
+  // Cancel a transcript load and every RPC still in flight for the old instance.
+  try { if (S.historyAbort) S.historyAbort.abort(); } catch { /* already gone */ }
+  S.historyAbort = null;
+  S.historyGen = (S.historyGen || 0) + 1;
+  S.historyPartial = false;
+  S.renderInto = null;
+  for (const [id, p] of (S.pending || new Map())) {
+    S.pending.delete(id);
+    try { p.reject(new Error('switched instance')); } catch { /* settled */ }
+  }
+  // Drop everything that belonged to the instance we just left.
   S.remoteLook = null;
   S.viewSession = null;
   S.viewSubagent = null;
   S.subagents = new Map();
   S.subagentsFor = null;
   S.sessionsList = [];
+  S.sessionsSig = null;
+  S.pendingSession = null;
+  S.scanErrorShown = null;
   S.forkEntries = [];
+  S.assistantEntries = [];
   S.compactionMarks = [];
   S.compactionLive = null;
   S.compacting = false;
   S.compactionAway = false;
+  S.compactionSession = null;
+  S.compactionQueue = [];
   S.ctxStats = null;
   S.ctxDisplayTokens = null;
   S.ctxBaseTokens = null;
   S.ctxTurnPeak = 0;
   S.totals = { read: 0, write: 0 };
   S.lastTurn = null;
+  S.lastRun = null;
   S.runStartTs = null;
   S.runMs = null;
+  S.agentBusy = null;
   S.state = {};
   S.queue = { steering: [], followUp: [] };
   S.isStreaming = false;
+  S.turnEnded = true;
+  S.turnFinalised = false;
+  S.pendingRefResults = [];
+  S.msgTiming = new Map();
+  S.editMode = null;
   document.body.classList.remove('compacting');
   // The streaming message - and the parked DOM of the instance we are leaving -
   // must go with it. Keeping S.live meant the *old* agent's half-written answer
@@ -360,18 +453,17 @@ export async function reloadForInstance() : Promise<any> {
   S.live = null;
   S.liveDetached = null;
   S.toolCards = new Map();
+  S.bashCards = new Map();
   try { $('chat').replaceChildren(); } catch { /* nothing rendered yet */ }
   try { renderQueue(); updateStreamUi(); updateViewBanner(); } catch { /* not wired yet */ }
   updateSubagentsBtn();
   syncSessionHighlight();
-  // The other instance's identity (and its background), then reconnect: the
-  // socket's onopen runs the whole init against the new one.
-  await loadRemoteLook().catch(() => {});
-  // Unconditionally, both directions: on the way *back* loadRemoteLook() returns
-  // early, and the picture and background would have stayed the other instance's.
+  // Apply the local/instance card look now; the remote settings fetch runs in
+  // the background so it can never hold the socket and transcript hostage.
   applySettings();
   updateInstanceBtn();
   connect();
+  if (S.remote) loadRemoteLook().catch(() => {});
   /* Back on this machine: the keepalive is still the only client this bridge has
    * until the socket above is open, so release it from the new socket's own
    * onopen rather than before it. */
@@ -473,6 +565,9 @@ export function openInstanceMenu(anchor?: any, force?: any) {
     const looking = S.remote ? inst.url === S.remote : here;
     const card = S.instanceCards[inst.url];
     const rec = here ? null : startedForUrl(inst.url);
+    const liveFound = localInstances.some((f?: any) => sameInstanceUrl(f && f.url, inst.url));
+    // A live/healthy bridge always wins over a stale stopped record.
+    const stopped = !!rec && rec.running === false && !(st && st.ok) && !liveFound;
     items.push({
       avatar: instanceAvatar(inst),
       avatarPlaceholder: !instanceAvatar(inst),
@@ -483,9 +578,9 @@ export function openInstanceMenu(anchor?: any, force?: any) {
       active: looking,
       // The control follows the record's live state (issue #138): a stopped
       // instance offered "stop" and no way back.
-      trailing: rec ? (rec.running === false ? startInstanceButton(rec) : stopInstanceButton(rec)) : null,
-      onTrailing: rec ? (rec.running === false ? () => startInstance(rec.instance) : () => stopInstance(rec)) : null,
-      onPick: rec && rec.running === false ? () => startInstance(rec.instance) : () => (here ? exitRemoteMode() : enterRemoteMode(inst)),
+      trailing: rec ? (stopped ? startInstanceButton(rec) : (rec.running === false ? null : stopInstanceButton(rec))) : null,
+      onTrailing: rec ? (stopped ? () => switchOrStartInstance(inst, rec) : (rec.running === false ? null : () => stopInstance(rec))) : null,
+      onPick: () => (here ? exitRemoteMode() : (stopped ? switchOrStartInstance(inst, rec) : enterRemoteMode(inst))),
       onContext: here ? null : (_it?: any, row?: any) => openInstanceContextMenu(row, inst),
     });
   }
@@ -497,21 +592,16 @@ export function openInstanceMenu(anchor?: any, force?: any) {
   for (const found of localInstances) {
     if (!found || !found.url || listed.has(found.url)) continue;
     const rec = startedForUrl(found.url);
-    const stopped = !!rec && rec.running === false;
-    const controls = stopped ? (() => { const c = el('span', 'menu-controls'); c.append(startInstanceButton(rec), forgetInstanceButton(rec)); return c; })() : null;
+    // /api/local-instances only lists bridges that just answered /api/health:
+    // this row is always a live instance, whatever a stale record says.
+    const recLive = !!(rec && rec.running !== false);
     items.push({
-      label: `found: ${String(found.url).replace(/^https?:\/\//, '')}${rec ? (stopped ? '  (stopped here)' : '  (started here)') : ''}`,
-      hint: stopped ? 'start it again, or forget the record' : (found.name || 'another pi agent on this machine - add and switch'),
-      dot: stopped ? null : (found.busy ? 'live-dot' : null),
-      trailing: stopped ? controls : (rec ? stopInstanceButton(rec) : null),
-      onTrailing: stopped
-        ? (_it?: any, e?: any) => {
-            const t = e && e.target;
-            if (t && t.dataset && t.dataset.forgetInstance) forgetInstance(rec);
-            else startInstance(rec.instance);
-          }
-        : (rec ? () => stopInstance(rec) : null),
-      onPick: stopped ? () => startInstance(rec.instance) : () => addFoundInstance(found),
+      label: `found: ${String(found.url).replace(/^https?:\/\//, '')}${recLive ? '  (started here)' : ''}`,
+      hint: found.name || 'another pi agent on this machine - add and switch',
+      dot: found.busy ? 'live-dot' : null,
+      trailing: recLive ? stopInstanceButton(rec) : null,
+      onTrailing: recLive ? () => stopInstance(rec) : null,
+      onPick: () => addFoundInstance(found),
     });
   }
   /* Instances this UI started that are not running: their port is down, so

@@ -58,15 +58,27 @@ async function streamAssistant(text?: any, usage?: any) : Promise<any> {
   send({ type: 'agent_start' });
   send({ type: 'turn_start' });
   send({ type: 'message_start' });
+  /* Tests for instance isolation can ask for a visible thinking block. Keeping
+   * it opt-in leaves every existing prompt's output untouched. */
+  const wantThinking = String(text || '').includes('<<THINK>>');
+  const thinkText = wantThinking ? ('THINKING_ONLY_SECRET ' + 't'.repeat(90)) : '';
+  if (wantThinking) {
+    send({ type: 'message_update', assistantMessageEvent: { type: 'thinking_start', contentIndex: 0 } });
+    for (const c of thinkText.match(/[\s\S]{1,24}/g) || []) {
+      send({ type: 'message_update', assistantMessageEvent: { type: 'thinking_delta', delta: c, contentIndex: 0 } });
+      await new Promise((r?: any) => setTimeout(r, 25));
+    }
+    send({ type: 'message_update', assistantMessageEvent: { type: 'thinking_end', contentIndex: 0 } });
+  }
   const chunks = text.match(/[\s\S]{1,24}/g) || [];
   for (const c of chunks) {
-    send({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: c, contentIndex: 0 } });
+    send({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: c, contentIndex: wantThinking ? 1 : 0 } });
     await new Promise((r?: any) => setTimeout(r, 45));
   }
-  send({ type: 'message_update', assistantMessageEvent: { type: 'text_end', contentIndex: 0 } });
+  send({ type: 'message_update', assistantMessageEvent: { type: 'text_end', contentIndex: wantThinking ? 1 : 0 } });
   const msg: Record<string, any> = {
     role: 'assistant',
-    content: [{ type: 'text', text }],
+    content: wantThinking ? [{ type: 'thinking', thinking: thinkText }, { type: 'text', text }] : [{ type: 'text', text }],
     provider: 'mock', model: state.model.id,
     usage: usage || { input: 120, output: 60, cacheRead: 0, cacheWrite: 0, totalTokens: 180, cost: { total: 0.0012 } },
     stopReason: 'stop',

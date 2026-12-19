@@ -169,11 +169,8 @@ const getJson = (p) => new Promise((res, rej) => {
       }
     }
 
-    /* The path the tool actually uses. reference_file answers with a TOOL RESULT,
-     * which goes renderToolResult -> fillToolResultBody, never through
-     * renderAssistantMessage. Every check above drives the assistant path, so all
-     * of them passed while the one path the tool takes wrote the marker out as
-     * literal text. (issue #11) */
+    /* reference_file results are grouped under the final assistant response of
+     * the turn, never a free-standing tool-result row of their own. */
     host.replaceChildren();
     renderToolResult({
       toolCallId: 'verify-ref-tool-result',
@@ -181,7 +178,15 @@ const getJson = (p) => new Promise((res, rej) => {
       timestamp: Date.now(),
       content: [{ type: 'text', text: MARKER_AUDIO }],
     });
-    const trRow = host.querySelector('.msg');
+    out.toolResultAloneIsNotARow = host.children.length === 0;
+
+    renderAssistantMessage({
+      role: 'assistant', timestamp: Date.now(),
+      content: [{ type: 'text', text: 'Here is the take.' }],
+    }, null, {
+      refResults: [{ toolName: 'reference_file', toolCallId: 'verify-ref-tool-result', timestamp: Date.now(), content: [{ type: 'text', text: MARKER_AUDIO }] }],
+    });
+    const trRow = host.querySelector('.msg.assistant');
     out.toolResultRendered = !!trRow;
     out.toolResultText = trRow ? trRow.textContent.replace(/\s+/g, ' ').trim() : '';
     out.toolResultAudio = trRow ? trRow.querySelectorAll('audio').length : 0;
@@ -189,18 +194,27 @@ const getJson = (p) => new Promise((res, rej) => {
     out.toolResultReveal = trRow ? trRow.querySelectorAll('.msg-attach[data-reveal-path]').length : 0;
     out.toolResultMarkerGone = trRow ? trRow.textContent.indexOf('[Attached audio') < 0 : false;
     out.toolResultNotToolCard = !!(trRow && !trRow.querySelector('.tool-card'));
+    out.toolResultUnderFinal = !!(trRow && trRow.querySelector('.msg-turn-refs'));
 
-    // ...and a plain file reference on the same path, which is a link not a player
     host.replaceChildren();
-    renderToolResult({
-      toolCallId: 'verify-ref-tool-result-2',
-      toolName: 'reference_file',
-      timestamp: Date.now(),
-      content: [{ type: 'text', text: MARKER_FILE }],
+    renderAssistantMessage({
+      role: 'assistant', timestamp: Date.now(),
+      content: [{ type: 'text', text: 'Notes are attached.' }],
+    }, null, {
+      refResults: [{ toolName: 'reference_file', toolCallId: 'verify-ref-tool-result-2', timestamp: Date.now(), content: [{ type: 'text', text: MARKER_FILE }] }],
     });
-    const trRow2 = host.querySelector('.msg');
+    const trRow2 = host.querySelector('.msg.assistant');
     out.toolResultLink = trRow2 ? trRow2.querySelectorAll('.msg-attach-file').length : 0;
     out.toolResultMarkerGone2 = trRow2 ? trRow2.textContent.indexOf('[Attached file') < 0 : false;
+
+    const histMsgs = [
+      { role: 'user', timestamp: 1, content: [{ type: 'text', text: 'show it' }] },
+      { role: 'assistant', timestamp: 2, content: [{ type: 'toolCall', id: 'h1', name: 'reference_file', arguments: {} }] },
+      { role: 'toolResult', toolName: 'reference_file', toolCallId: 'h1', timestamp: 3, content: [{ type: 'text', text: MARKER_FILE }] },
+      { role: 'assistant', timestamp: 4, content: [{ type: 'text', text: 'final answer' }] },
+    ];
+    const grouped = typeof collectTurnReferenceResults === 'function' ? collectTurnReferenceResults(histMsgs) : { map: new Map() };
+    out.historyGroupsUnderFinal = !!(grouped.map.get(histMsgs[3]) && grouped.map.get(histMsgs[3]).length === 1 && !grouped.map.get(histMsgs[1]));
 
     /* A normal tool result with no reference markers is pre-wrap data: its
      * indentation and blank lines must survive verbatim (not pass through the
@@ -254,13 +268,25 @@ const getJson = (p) => new Promise((res, rej) => {
     if (imgEl) await new Promise((r) => { if (imgEl.complete) r(); else { imgEl.onload = r; imgEl.onerror = r; } });
     out.imageDecoded = !!(imgEl && imgEl.naturalWidth > 0);
     imgWrap.remove();
-    // live event path: message_end + tool_execution_end must make one embed row
+    // live event path: the ref result waits and is attached under the final assistant reply
     chatEl.replaceChildren();
+    handleRpcMessage({ type: 'agent_start' });
+    handleRpcMessage({ type: 'message_start', message: { role: 'assistant' } });
+    handleRpcMessage({ type: 'message_update', assistantMessageEvent: { type: 'toolcall_start', contentIndex: 0 } });
+    const refCallMsg = { role: 'assistant', content: [{ type: 'toolCall', id: 'live-ref-1', name: 'reference_file', arguments: { path: 'notes.md' } }], timestamp: Date.now(), stopReason: 'toolUse' };
+    handleRpcMessage({ type: 'message_end', message: refCallMsg });
     const liveMsg = { role: 'toolResult', toolName: 'reference_file', toolCallId: 'live-ref-1', timestamp: Date.now(), content: [{ type: 'text', text: '[Attached file: notes.md → /srv/project/notes.md]' }] };
     handleRpcMessage({ type: 'message_end', message: liveMsg });
     handleRpcMessage({ type: 'tool_execution_end', toolCallId: 'live-ref-1', toolName: 'reference_file', result: { content: liveMsg.content } });
-    out.liveRefRows = chatEl.querySelectorAll('.msg[data-ref-tool="live-ref-1"]').length;
+    handleRpcMessage({ type: 'message_start', message: { role: 'assistant' } });
+    handleRpcMessage({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'The final reply.', contentIndex: 0 } });
+    handleRpcMessage({ type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text: 'The final reply.' }], timestamp: Date.now(), stopReason: 'stop' } });
+    handleRpcMessage({ type: 'agent_settled' });
+    out.liveRefGroups = chatEl.querySelectorAll('.msg.assistant .msg-turn-refs').length;
+    out.liveRefStandalone = chatEl.querySelectorAll('.msg[data-ref-tool]').length;
+    out.liveRefRows = chatEl.querySelectorAll('.msg.assistant .msg-turn-refs .msg-attach').length;
     out.liveRefCards = chatEl.querySelectorAll('.tool-card').length;
+    out.liveAssistantRows = chatEl.querySelectorAll('.msg.assistant').length;
     chatEl.replaceChildren();
     return JSON.stringify(out);
   })()`));
@@ -278,7 +304,7 @@ const getJson = (p) => new Promise((res, rej) => {
   want('clicking an image reference opens the image viewer', extra.zoomOpened === true);
   want('reference-file serves an uploaded file and refuses /etc/passwd', extra.routeInside === 200 && extra.routeOutside === 403, extra);
   want('the image embed actually decodes through the served route', extra.imageDecoded === true, extra.imageDecoded);
-  want('live message_end + tool_execution_end produce one embed row and no tool card', extra.liveRefRows === 1 && extra.liveRefCards === 0, { rows: extra.liveRefRows, cards: extra.liveRefCards });
+  want('live reference result attaches under the final assistant reply, not between turns', extra.liveRefGroups === 1 && extra.liveRefRows === 1 && extra.liveRefStandalone === 0 && extra.liveRefCards === 0 && extra.liveAssistantRows === 1, extra);
   want('audio renders as a player, not a link', res.audioIsAPlayer, res.audioIsAPlayer);
   want('video renders as a player', res.videoIsAPlayer, res.videoIsAPlayer);
   want('the audio player has controls', res.audioHasControls === true, res.audioHasControls);
@@ -300,7 +326,9 @@ const getJson = (p) => new Promise((res, rej) => {
   want('...and so is a video reference', res.referenceVideoPausedWhenHidden === true, res.referenceVideoPausedWhenHidden);
 
   // The path the tool actually takes: a tool result, not an assistant message.
-  want('a reference_file result renders as a row', res.toolResultRendered === true, res.toolResultRendered);
+  want('a reference_file result is not rendered as its own row', res.toolResultAloneIsNotARow === true, res.toolResultAloneIsNotARow);
+  want('...it renders under the final assistant response', res.toolResultRendered === true && res.toolResultUnderFinal === true, { rendered: res.toolResultRendered, grouped: res.toolResultUnderFinal });
+  want('...and history grouping attaches it to the final assistant message only', res.historyGroupsUnderFinal === true, res.historyGroupsUnderFinal);
   want('...with a player, not the marker as prose', res.toolResultAudio === 1, { audio: res.toolResultAudio, text: res.toolResultText });
   want('...as a real embed, not a tool card', res.toolResultNotToolCard === true, res.toolResultNotToolCard);
   want('...wrapped as a reference', res.toolResultAttach === 1, res.toolResultAttach);

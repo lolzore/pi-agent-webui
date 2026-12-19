@@ -45,11 +45,18 @@ export default function instanceRoutes(deps?: any) {
   }
   const alive = (pid?: any) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
-  function list() {
+  async function list() {
     /* A stopped record keeps `running: false` so it stays in the menu with a
-     * start control (issue #119); a running one is decided by its pid, because
-     * a record written by an older bridge has no flag. */
-    return { ok: true, started: readStarted().map((r?: any) => Object.assign({}, r, { running: r.running !== false && alive(r.pid) })) };
+     * start control (issue #119), but a live bridge on that port always wins
+     * over a stale record: otherwise a running instance was labelled stopped
+     * and clicking it asked the launcher to start another copy. */
+    const rows = readStarted();
+    const checked = await Promise.all(rows.map(async (r?: any) => {
+      const pidLive = r.running !== false && alive(r.pid);
+      const up = pidLive ? true : await answers(r.port);
+      return Object.assign({}, r, { running: pidLive || up, external: !pidLive && up });
+    }));
+    return { ok: true, started: checked };
   }
 
   /* The smallest number no *running* instance holds. Instance directories stay
@@ -84,9 +91,26 @@ export default function instanceRoutes(deps?: any) {
   async function startNow(wanted?: any) : Promise<any> {
     /* A restart names its instance; a plain start takes the smallest free one. */
     const asked = Number(wanted);
-    let instance = Number.isFinite(asked) && asked >= 2 ? asked : nextInstance();
+    const requested = Number.isFinite(asked) && asked >= 2 ? asked : null;
+    let instance = requested || nextInstance();
     let port = PORT_BASE + instance;
-    for (let i = 0; i < 20 && await inUse(port); i++) { instance += 1; port = PORT_BASE + instance; }
+    if (requested) {
+      /* Never move a restart onto a different number/port. A running (or
+       * already-starting) requested instance is returned as-is, and a port
+       * held by some other process is an error - both used to fall through to
+       * the loop below and spawn instance N+1 instead, which is how clicking a
+       * running instance created duplicates. */
+      const rec = readStarted().find((r?: any) => Number(r.instance) === requested);
+      const recLive = !!(rec && rec.running !== false && alive(rec.pid));
+      if (recLive || await answers(port)) {
+        return { ok: true, instance: requested, port, url: `http://127.0.0.1:${port}`, alreadyRunning: true };
+      }
+      if (await inUse(port)) {
+        return { code: 409, error: `port ${port} is already in use; refusing to start a duplicate instance` };
+      }
+    } else {
+      for (let i = 0; i < 20 && await inUse(port); i++) { instance += 1; port = PORT_BASE + instance; }
+    }
     const sh = path.join(ROOT, 'start-webui.sh');
     const bat = path.join(ROOT, 'start-webui.bat');
     const hasScript = fs.existsSync(sh) || fs.existsSync(bat);
@@ -226,7 +250,7 @@ export default function instanceRoutes(deps?: any) {
 
   async function handle(req?: any, res?: any) : Promise<any> {
     const only = req.url.split('?')[0];
-    if (only === '/api/local-started' && req.method === 'GET') { jsonOut(res, 200, list()); return; }
+    if (only === '/api/local-started' && req.method === 'GET') { jsonOut(res, 200, await list()); return; }
     if (only === '/api/start-instance' && req.method === 'POST') {
       /* An optional {instance} restarts that one (its home and port); no body
        * means "the next free instance" (issue #119). */

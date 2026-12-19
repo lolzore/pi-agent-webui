@@ -12,7 +12,7 @@
  */
 import * as sessionModes from './session-modes.js';
 import * as plainModels from './plain-models.js';
-import { createBranchFile } from './session-fork.js';
+import { createBranchFile, createEditedBranchFile } from './session-fork.js';
 
 export default function agentSupervision(deps?: any) {
   const {
@@ -962,6 +962,52 @@ async function forkBranchAt(entryId?: any) {
   return { sessionFile: agentStatus.sessionFile || fork.path, entryId: target, state };
 }
 
+/* Edit an assistant response in place on a new branch (inline edit follow-up).
+ * The branch carries the active prefix through that response with its text
+ * replaced; pi is switched to it so the agent's context matches what is shown.
+ * Unlike editing a user message, no prompt is sent and the edited text never
+ * becomes a user turn. */
+async function editBranchAt(entryId?: any, text?: any) {
+  const target = String(entryId || '');
+  if (!target) throw new Error('no message was given to edit');
+  if (!agent || !agent.stdin || !agent.stdin.writable) throw new Error('the agent is not running');
+  if (agentStatus.busy || agentStatus.compacting || agentStatus.resuming) {
+    throw new Error('wait for the agent to finish before editing a response');
+  }
+  if (SESSION_DIR.startsWith('docker:')) {
+    throw new Error('editing a response is not supported for container sessions yet');
+  }
+  const st: any = await bridgeRpc({ type: 'get_state' }, 15000);
+  if (!st || !st.sessionFile) throw new Error('the agent is not in a saved session yet');
+  if (st.isStreaming || st.isCompacting) {
+    throw new Error('wait for the agent to finish before editing a response');
+  }
+  const fork = createEditedBranchFile(st.sessionFile, target, String(text == null ? '' : text), { fs, path });
+  try {
+    const switched: any = await bridgeRpc({ type: 'switch_session', sessionPath: fork.path }, 30000);
+    if (switched && switched.cancelled) throw new Error('the agent cancelled the switch');
+  } catch (e: any) {
+    try { fs.rmSync(fork.path, { force: true }); } catch { /* best effort */ }
+    throw e;
+  }
+  agentStatus.sessionFile = fork.path;
+  agentStatus.sessionName = null;
+  agentStatus.resuming = null;
+  lastResumed = fork.path;
+  lastResumeFailed = null;
+  rememberPlainSession(fork.path);
+  if (agentMode !== 'plain') saveLastSession(fork.path);
+  let state: any = null;
+  try {
+    state = await bridgeRpc({ type: 'get_state' }, 15000);
+    if (state && state.sessionFile) {
+      agentStatus.sessionFile = state.sessionFile;
+      agentStatus.sessionName = state.sessionName || null;
+    }
+  } catch { /* the next get_state will fill this in */ }
+  return { sessionFile: agentStatus.sessionFile || fork.path, entryId: target, state, edited: true };
+}
+
 server.on('upgrade', (req?: any, socket?: any, head?: any) => {
   /* The socket is the whole agent: every RPC, including `bash`, goes over it. A
    * WebSocket handshake carries Origin, so a page on another site can open one to
@@ -1076,6 +1122,16 @@ wss.on('connection', (ws?: any) => {
         broadcast({ bridge: 'session_forked', path: data && data.sessionFile ? data.sessionFile : null }, ws);
       }).catch((e?: any) => {
         wsSend(ws, { bridge: 'rpc', payload: { type: 'response', id: clientId, command: 'fork_branch_at', success: false, error: String((e && e.message) || e) } });
+      });
+      return;
+    }
+    if (msg.type === 'edit_branch_at') {
+      const clientId = msg.id;
+      editBranchAt(msg.entryId, msg.text).then((data?: any) => {
+        wsSend(ws, { bridge: 'rpc', payload: { type: 'response', id: clientId, command: 'edit_branch_at', success: true, data } });
+        broadcast({ bridge: 'session_forked', path: data && data.sessionFile ? data.sessionFile : null }, ws);
+      }).catch((e?: any) => {
+        wsSend(ws, { bridge: 'rpc', payload: { type: 'response', id: clientId, command: 'edit_branch_at', success: false, error: String((e && e.message) || e) } });
       });
       return;
     }

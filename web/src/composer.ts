@@ -593,52 +593,112 @@ export async function startEdit(msg?: any, forkIdx?: any) : Promise<any> {
   input.focus();
 }
 
-/* Edit an agent response (issue #5).
+/* Edit an agent response right in its own bubble (inline edit follow-up).
  *
- * Editing a user message forks at that message and resends the edit, so the
- * conversation continues from it with the old tail left on a branch. For an
- * agent response the branch has to end at the user question that preceded it
- * (keeping that question), then the edited text is sent as the next turn.
- * pi's `fork` RPC can only fork before a user message and would drop the
- * question too, so the bridge's `fork_branch_at` creates the session fork at
- * the parent entry instead. The original session file is untouched, so the
- * discarded response remains reachable from the sidebar. */
-export async function startAssistantEdit(msg?: any) : Promise<any> {
-  /* Only while the agent is idle. The button is not drawn mid-run, but the check
-   * is repeated here because a row can outlive the state it was drawn in. */
+ * The old flow copied the agent's text into the composer and sent it as the
+ * next user prompt, which turned an agent message into a user message. Now the
+ * response itself becomes a textarea inside its transcript row. Saving edits
+ * that assistant entry on a new branch through the bridge's edit_branch_at RPC:
+ * no prompt is sent, the question before it is kept, and the composer is not
+ * touched at all. Cancelling puts the original rendered nodes back. */
+export let activeInlineEdit: any = null;
+
+export function cancelAssistantInlineEdit() : boolean {
+  const edit = activeInlineEdit;
+  if (!edit) return false;
+  activeInlineEdit = null;
+  try {
+    if (edit.row && edit.row.classList) edit.row.classList.remove('inline-editing');
+    if (edit.bubble && edit.originalNodes) edit.bubble.replaceChildren(...edit.originalNodes);
+    if (edit.row && edit.row.querySelector) edit.row.querySelectorAll('.msg-tools button').forEach((b: any) => { b.disabled = false; });
+  } catch { /* row was rebuilt meanwhile */ }
+  return true;
+}
+
+export async function startAssistantEdit(msg?: any, row?: any) : Promise<any> {
   if (S.isStreaming) { toast('Wait for the agent to finish before editing a response', 'warning'); return; }
-  const { text } = messageBlock(msg.content);
-  // The fork ids live on the active branch, and only a tree fetch has them.
+  const { text } = messageBlock(msg && msg.content);
   if (typeof ensureForkTree === 'function') await ensureForkTree();
-  const list: any[] = S.assistantEntries || [];
-  /* The same normalisation takeForkable uses, so a response is matched the way
-   * its user message would be. */
-  const norm = (s?: any) => String(s || '').replace(/\s+/g, ' ').trim();
+  const norm = (v?: any) => String(v || '').replace(/\s+/g, ' ').trim();
   const want = norm(text);
-  /* Two responses can carry identical text. Taking the first unused one keeps a
-   * repeated reply from being matched twice, the same way takeForkable does. */
-  const hit = list.find((a?: any) => norm(a.text) === want && !a.used) || null;
+  const list: any[] = S.assistantEntries || [];
+  let hit: any = list.find((a?: any) => norm(a.text) === want && !a.used) || null;
   if (hit) hit.used = true;
-  if (!hit || !hit.parentId) {
-    toast('Cannot place this response in the session history, so it cannot be replaced', 'error');
+  if (!hit || !hit.entryId) {
+    toast('Cannot place this response in the session history, so it cannot be edited', 'error');
     return;
   }
-  S.editMode = { entryId: hit.parentId, originalText: text, kind: 'assistant' };
-  input.value = text;
-  autoSize();
-  updateEditBanner();
-  input.focus();
+  let targetRow = row;
+  if (!targetRow && chat) {
+    const rows = [...chat.querySelectorAll('.msg.assistant')] as any[];
+    targetRow = rows.find((r?: any) => r._msg === msg)
+      || rows.find((r?: any) => norm((r.querySelector('.bubble') || {}).textContent) === want)
+      || rows[rows.length - 1] || null;
+  }
+  if (!targetRow) { toast('Could not find the message to edit', 'error'); return; }
+  const bubble = targetRow.querySelector('.bubble');
+  if (!bubble) return;
+  if (activeInlineEdit) cancelAssistantInlineEdit();
+
+  const originalNodes = [...bubble.childNodes];
+  const editor = el('div', 'inline-edit');
+  const area = el('textarea', 'inline-edit-text');
+  area.value = text;
+  area.rows = Math.max(3, Math.min(20, text.split('\n').length + 1));
+  area.setAttribute('aria-label', 'Edit agent response');
+  area.spellcheck = true;
+  const actions = el('div', 'inline-edit-actions');
+  const save = el('button', 'btn small primary inline-edit-save', 'save');
+  save.type = 'button';
+  save.title = 'Save this edit as the agent response on a new branch';
+  const cancel = el('button', 'btn small inline-edit-cancel', 'cancel');
+  cancel.type = 'button';
+  actions.append(save, cancel);
+  editor.append(area, actions);
+  bubble.replaceChildren(editor);
+  targetRow.classList.add('inline-editing');
+  targetRow.querySelectorAll('.msg-tools button').forEach((b: any) => { b.disabled = true; });
+  activeInlineEdit = { entryId: hit.entryId, originalText: text, row: targetRow, bubble, originalNodes, area, save };
+  save.onclick = () => { finishAssistantInlineEdit().catch(() => {}); };
+  cancel.onclick = () => cancelAssistantInlineEdit();
+  area.addEventListener('keydown', (e?: any) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelAssistantInlineEdit(); }
+    else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); finishAssistantInlineEdit().catch(() => {}); }
+  });
+  area.focus();
+  try { area.setSelectionRange(area.value.length, area.value.length); } catch { /* ignore */ }
+}
+
+export async function finishAssistantInlineEdit(newText?: any) : Promise<any> {
+  const edit = activeInlineEdit;
+  if (!edit) return;
+  const value = newText !== undefined ? String(newText) : String(edit.area.value || '');
+  if (!value.trim()) { toast('The response cannot be empty', 'warning'); return; }
+  edit.save.disabled = true;
+  try {
+    const res: any = await rpc({ type: 'edit_branch_at', entryId: edit.entryId, text: value });
+    if (res && res.state) applyState(res.state);
+    else if (res && res.sessionFile) {
+      const base = S.state || {};
+      applyState({ ...base, sessionFile: res.sessionFile, sessionName: null });
+    }
+    setForkInFlight(null); setForkSessionKey(null);
+    activeInlineEdit = null;
+    try { edit.row.classList.remove('inline-editing'); } catch { /* rebuilt */ }
+    await refreshMessages();
+    await ensureForkable();
+    toast('Agent response updated');
+  } catch (e: any) {
+    edit.save.disabled = false;
+    toast(`Could not edit the response: ${e.message}`, 'error');
+  }
 }
 
 export function updateEditBanner() {
   const b = $('edit-banner');
   if (S.editMode) {
     b.classList.remove('hidden');
-    /* Say what sending actually does, because the two kinds of edit do
-     * different things and a reader cannot guess which. */
-    const what = S.editMode.kind === 'assistant'
-      ? 'Editing an agent response — sending forks the session from before this response, so the response leaves the active branch and your text replaces it. The original session stays in the sidebar. Original: "'
-      : 'Editing an earlier message — sending will fork the session from that point. Original: "';
+    const what = 'Editing an earlier message — sending will fork the session from that point. Original: "';
     $('edit-banner-text').textContent = `${what}${S.editMode.originalText.slice(0, 60)}${S.editMode.originalText.length > 60 ? '…' : ''}"`;
   } else {
     b.classList.add('hidden');
@@ -657,25 +717,8 @@ export async function finishEdit(newText?: any) : Promise<any> {
   const edit = S.editMode;
   S.editMode = null;
   updateEditBanner();
+  if (!edit) return;
   try {
-    /* pi's own fork RPC cannot keep the user question while dropping the
-     * response (it always forks before a user message), so the bridge creates
-     * the branch at the requested entry - inclusive - and switches pi to it. */
-    if (edit.kind === 'assistant') {
-      const res: any = await rpc({ type: 'fork_branch_at', entryId: edit.entryId });
-      if (res && res.state) applyState(res.state);
-      else if (res && res.sessionFile) {
-        const base = S.state || {};
-        applyState({ ...base, sessionFile: res.sessionFile, sessionName: null });
-      }
-      setForkInFlight(null); setForkSessionKey(null);
-      await refreshMessages();
-      await ensureForkable();
-      startRunClock();
-      sendPrompt(newText, S.attachments.slice(), undefined, true);
-      resetComposer();
-      return;
-    }
     await rpc({ type: 'fork', entryId: edit.entryId });
     // the branch just changed, so anything cached for it is stale
     setForkInFlight(null); setForkSessionKey(null);

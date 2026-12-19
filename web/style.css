@@ -545,6 +545,17 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   padding: 10px 12px; max-height: 340px; overflow-y: auto;
 }
 
+.msg.assistant.inline-editing .bubble { width: 100%; }
+.inline-edit { display: flex; flex-direction: column; gap: 8px; }
+.inline-edit-text {
+  width: 100%; min-height: 84px; resize: vertical;
+  background: var(--bg-elev); color: var(--text);
+  border: 1px solid var(--accent); border-radius: 7px;
+  padding: 8px 10px; font: inherit; line-height: 1.45;
+}
+.inline-edit-text:focus { outline: none; box-shadow: 0 0 0 2px var(--accent-dim); }
+.inline-edit-actions { display: flex; gap: 6px; justify-content: flex-end; }
+
 /* diff view for file edits */
 .diffbox {
   font-family: var(--mono); font-size: 12px; line-height: 1.45;

@@ -134,8 +134,8 @@ if [ "$CHANGED_ONLY" = 1 ]; then
       bridge/session-modes.ts|bridge/session-modes.js) add_targets "test-plain-chat.js test-endpoints.js" ;;
       bridge/plain-models.ts|bridge/plain-models.js) add_targets "test-plain-models.js test-plain-chat.js" ;;
       bridge/goals.ts|bridge/goals.js) add_targets "test-goals.js test-goal-controls.js test-goals-session-cwd.js test-endpoints-container.js" ;;
-      bridge/agent.ts|bridge/agent.js) add_targets "test-agent-env.js test-stale-session-cwd.js test-plain-models.js test-goals.js test-goal-controls.js test-ui-issues.js test-resume-at-start.js test-plain-chat.js test-endpoints-container.js test-rpc-ids.js test-bash-stream.js test-settings-broadcast.js test-ext-dialog-ids.js test-ext-dialog-wedge.js test-ext-dialog-page.js test-fork-broadcast.js test-edit-fork-entry.js test-edit-branch-file.js test-agent-wedge.js test-session-rename.js test-gui-enhancements.js" ;;
-      bridge/session-fork.ts|bridge/session-fork.js) add_targets "test-edit-branch-file.js" ;;
+      bridge/agent.ts|bridge/agent.js) add_targets "test-agent-env.js test-stale-session-cwd.js test-plain-models.js test-goals.js test-goal-controls.js test-ui-issues.js test-resume-at-start.js test-plain-chat.js test-endpoints-container.js test-rpc-ids.js test-bash-stream.js test-settings-broadcast.js test-ext-dialog-ids.js test-ext-dialog-wedge.js test-ext-dialog-page.js test-fork-broadcast.js test-edit-fork-entry.js test-edit-branch-file.js test-edit-branch-rpc.js test-agent-wedge.js test-session-rename.js test-gui-enhancements.js" ;;
+      bridge/session-fork.ts|bridge/session-fork.js) add_targets "test-edit-branch-file.js test-edit-branch-rpc.js" ;;
       bridge/compaction-thinking.ts|bridge/compaction-thinking.js) add_targets "test-compaction-thinking-extension.js test-compaction-extension-loaded.js" ;;
       bridge/routes/pi.ts|bridge/routes/pi.js) add_targets "test-goals.js test-goal-controls.js test-goals-session-cwd.js test-pi-config.js test-searxng.js test-providers-tab.js test-provider-add.js test-mcp-config.js test-endpoints-container.js" ;;
       bridge/routes/sessions.ts|bridge/routes/sessions.js) add_targets "test-resume-at-start.js test-ui-issues.js test-pending-row-session.js test-endpoints.js test-endpoints-container.js test-docker-mode.js test-plain-chat.js test-session-scan-cache.js test-session-rename.js" ;;
@@ -143,11 +143,13 @@ if [ "$CHANGED_ONLY" = 1 ]; then
       bridge/routes/statistics.ts|bridge/routes/statistics.js) add_targets "test-statistics.js" ;;
       bridge/routes/pets.ts|bridge/routes/pets.js) add_targets "test-pet-library.js test-pet.js" ;;
       bridge/routes/system.ts|bridge/routes/system.js) add_targets "test-system-fonts.js" ;;
+      bridge/routes/instances.ts|bridge/routes/instances.js) add_targets "test-start-instance.js test-instance-fixes.js" ;;
       bridge/routes/*.ts|bridge/routes/*.js) add_targets "test-endpoints.js test-endpoints-container.js test-bridge-hardening.js test-reveal.js" ;;
       bridge/sessions.ts|bridge/sessions.js) add_targets "test-session-lines.js test-sidebar-anchor.js test-pending-row-session.js test-statistics.js test-scan-error.js test-scan-missing.js test-session-scan-cache.js test-gui-enhancements.js test-session-rename.js" ;;
       bridge/llama.ts|bridge/llama.js) add_targets "test-providers-tab.js test-provider-add.js test-llama-probe.js" ;;
       bridge/*.ts|bridge/*.js) add_targets "test-endpoints.js test-endpoints-container.js" ;;
       web/src/extension-ui.ts) add_targets "test-goals.js test-ui-issues.js test-extension-errors.js test-ext-dialog-page.js" ;;
+      web/src/instances.ts) add_targets "test-instances.js test-start-instance.js test-instance-keepalive.js test-instance-fixes.js" ;;
       web/src/context-menu.ts|web/src/media.ts) add_targets "test-context-menu.js test-media-observers.js" ;;
       pi-electron/main.ts) add_targets "test-context-menu.js" ;;
       web/src/goals.ts) add_targets "test-goals.js test-goal-controls.js" ;;
@@ -162,7 +164,7 @@ if [ "$CHANGED_ONLY" = 1 ]; then
       web/src/clock.ts) add_targets "test-run-clock.js" ;;
       web/src/pi-panel.ts) add_targets "test-providers-tab.js test-provider-add.js test-mcp-config.js test-provider-advanced.js test-prov-adv-style.js" ;;
       web/src/model-menu.ts) add_targets "test-font-preview.js test-menu-position.js test-settings-open.js test-slash-menu.js" ;;
-      web/src/settings-ui.ts) add_targets "test-ui-issues.js test-settings-grid.js test-settings-open.js test-settings-voices.js test-tts-settings.js test-tts-key.js test-websearch-setup.js test-setup-packages.js test-agent-source.js test-pi-config.js test-issues-284-292.js test-font-preview.js" ;;
+      web/src/settings-ui.ts) add_targets "test-ui-issues.js test-settings-grid.js test-settings-open.js test-settings-voices.js test-tts-settings.js test-tts-key.js test-websearch-setup.js test-setup-packages.js test-agent-source.js test-pi-config.js test-issues-284-292.js test-font-preview.js test-instance-fixes.js" ;;
       web/src/settings-state.ts|web/src/settings-store.ts) add_targets "test-settings-open.js test-tts-key.js test-tts-key-page.js test-settings-grid.js test-pet.js test-issues-284-292.js" ;;
       web/src/app.ts|web/index.html) add_targets "test-providers-tab.js test-provider-add.js test-compaction.js test-compaction-noop.js test-ui-issues.js test-goals.js test-resume-at-start.js test-settings-open.js test-build-assets.js test-menu-position.js test-slash-menu.js test-pi-config.js test-plain-chat.js test-statistics.js test-rpc-ids.js test-bash-stream.js test-settings-broadcast.js test-tts-key.js test-pet.js test-pet-frames.js test-reload-running-tool.js test-ctx-sessions.js test-issues-284-292.js test-font-preview.js" ;;
       web/src/statistics.ts) add_targets "test-statistics.js" ;;
@@ -279,6 +281,8 @@ run "sessionLines: byte-identical, in order, all valid JSON, lazy" \
 
 run "session fork file: copies the active prefix through the target, original untouched" \
     node "$V/test-edit-branch-file.js" bridge/session-fork.js
+run "edit branch RPC: assistant response replaced without a user prompt" \
+    node "$V/test-edit-branch-rpc.js"
 
 run "writeJsonAtomic: whole file, no litter, failure-safe" \
     node "$V/test-atomic-write.js" bridge/llama.js
@@ -846,9 +850,9 @@ if [ -n "$SPATH" ]; then
     # tree is only fetched when a fork actually starts.
     run "fork edit: editing a sent message forks and resends" \
         node "$V/test-fork-edit.js" "$BROWSER"
-    # Issue #5: editing an agent response forks at the question entry (inclusive)
-    # via the bridge's branch helper, without dropping the question.
-    run "assistant edit: the response is replaced on a branch that keeps the question" \
+    # Inline agent response edit: the bubble becomes a textarea, saving calls
+    # edit_branch_at (no user prompt), cancelling restores; user edits still fork.
+    run "assistant edit: responses edit inline without being sent as user text" \
         node "$V/test-edit-fork-entry.js" "http://127.0.0.1:$PORT" "$BROWSER"
 
     # Issue #175: html/svg code blocks can be previewed, copied and closed -
@@ -974,6 +978,10 @@ if [ -n "$SPATH" ]; then
     # second instance and running an agent there past the idle-kill window.
     run "instances: remote work does not stop the busy main agent" \
         node "$V/test-instance-keepalive.js" "$BROWSER"
+    # Instance follow-ups: stale stopped record -> fast switch not start/duplicate,
+    # stream/thinking isolation both ways, background finish notification+sound.
+    run "instances: click-to-switch is fast, isolated, and background finishes notify" \
+        node "$V/test-instance-fixes.js" "$BROWSER"
     # Issue #55: goal-x's state rendered natively, and its TUI widget lines kept
     # out of the browser widget bar. Self-contained: own bridge, own goals dir.
     run "goals: the focused goal renders natively, refreshes, and hides when absent" \

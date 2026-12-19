@@ -90,9 +90,11 @@ export function sessionsSignature(list?: any) {
 }
 
 export async function refreshSessions(force?: any) : Promise<any> {
+  const epoch = S.instanceGen || 0;
   try {
     const res: any = await fetch(api('/api/sessions'));
     const d: any = await res.json();
+    if ((S.instanceGen || 0) !== epoch) return;   // instance switched while the list was in flight
     const list = d.sessions || [];
     // A reload while the bridge is in plain mode has to restore the banner and
     // the row mode even before any agent event arrives.

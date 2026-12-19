@@ -355,6 +355,103 @@ export function makeErrorBlock(msg?: any) {
   return d;
 }
 
+/* Append the inline embeds for a turn's reference_file tool results. */
+function appendReferenceResultsInto(box?: any, results?: any[]) {
+  if (!box || !Array.isArray(results)) return;
+  const seen = box._refIds || (box._refIds = new Set());
+  for (const r of results) {
+    if (!r) continue;
+    const id = r.toolCallId != null ? String(r.toolCallId) : '';
+    if (id && seen.has(id)) continue;
+    const raw = rawResultText(r.content !== undefined ? r.content : r.result);
+    const { refs, body } = splitAttachmentRefs(raw);
+    if (!refs.length && !body) continue;
+    if (id) seen.add(id);
+    for (const ref of refs) box.appendChild(attachmentRefNode(ref));
+    if (body) {
+      const d = el('div', 'md');
+      d.innerHTML = renderMarkdown(body);
+      box.appendChild(d);
+    }
+  }
+}
+
+/* Collect reference_file results per turn and attach them to the final
+ * assistant message of that turn. A turn starts at a user message (or the
+ * beginning of the transcript) and runs until the next user message; every
+ * reference emitted by that turn belongs under its last assistant response, not
+ * as a free-standing row between tool calls. */
+export function collectTurnReferenceResults(msgs?: any[]) {
+  const map: Map<any, any[]> = new Map();
+  const orphans: any[] = [];
+  let refs: any[] = [];
+  let lastAssistant: any = null;
+  const flush = () => {
+    if (refs.length) {
+      if (lastAssistant) {
+        const prev = map.get(lastAssistant) || [];
+        map.set(lastAssistant, prev.concat(refs));
+      } else {
+        orphans.push(...refs);
+      }
+      refs = [];
+    }
+    lastAssistant = null;
+  };
+  for (const m of msgs || []) {
+    if (!m) continue;
+    if (m.role === 'user') { flush(); continue; }
+    if (m.role === 'assistant') lastAssistant = m;
+    else if (m.role === 'toolResult' && m.toolName === 'reference_file') refs.push(m);
+  }
+  flush();
+  return { map, orphans };
+}
+
+/* Live reference_file results are held until the turn's final assistant message
+ * is rendered, then attached beneath it. Deduped by tool call id so the
+ * message_end and tool_execution_end forms of the same result produce one embed. */
+export function notePendingReferenceResult(msg?: any) {
+  if (!msg) return;
+  if (!Array.isArray(S.pendingRefResults)) S.pendingRefResults = [];
+  const id = msg.toolCallId != null ? String(msg.toolCallId) : '';
+  if (id && S.pendingRefResults.some((r?: any) => String(r.toolCallId) === id)) return;
+  S.pendingRefResults.push({
+    toolName: 'reference_file',
+    toolCallId: msg.toolCallId,
+    content: msg.content !== undefined ? msg.content : msg.result,
+    timestamp: msg.timestamp || Date.now(),
+  });
+}
+
+export function clearPendingReferences() {
+  S.pendingRefResults = [];
+}
+
+export function attachPendingReferences(row?: any) {
+  const list: any[] = Array.isArray(S.pendingRefResults) ? S.pendingRefResults.slice() : [];
+  if (!list.length) return false;
+  let target = row;
+  if (!target) {
+    const rows = [...chat.querySelectorAll('.msg.assistant')] as any[];
+    target = rows[rows.length - 1] || null;
+  }
+  const bubble = target && target.querySelector ? target.querySelector('.bubble') : null;
+  if (!bubble) {
+    // No assistant row to hang them under (e.g. a reference-only turn with no
+    // rendered assistant shell): fall back to the old standalone row so nothing
+    // disappears.
+    S.pendingRefResults = [];
+    for (const m of list) renderReferenceResult(m);
+    return true;
+  }
+  let box = bubble.querySelector('.msg-turn-refs');
+  if (!box) { box = el('div', 'msg-turn-refs'); bubble.appendChild(box); }
+  appendReferenceResultsInto(box, list);
+  S.pendingRefResults = [];
+  return true;
+}
+
 export function renderAssistantMessage(msg?: any, timing?: any, opts: any = {}) {
   timing = timingFor(msg, timing);
   const { root, tools, bubble } = makeMsgShell('assistant', timeStr(msg.timestamp));
@@ -380,8 +477,8 @@ export function renderAssistantMessage(msg?: any, timing?: any, opts: any = {}) 
    * that is still being written would replace history out from beneath it. The
    * click re-checks, because a row can outlive the state it was drawn in. */
   if (!S.isStreaming) {
-    addToolButton(tools, 'edit', 'Edit & resend (forks the session before this response so your text replaces it; the original session stays in the sidebar)',
-      () => startAssistantEdit(msg));
+    addToolButton(tools, 'edit', 'Edit this response in place (saves the edited agent message on a new branch; the original session stays in the sidebar)',
+      () => startAssistantEdit(msg, root));
   }
 
   /* Narration that exists only to introduce a tool call is hidden with the tool
@@ -450,6 +547,12 @@ export function renderAssistantMessage(msg?: any, timing?: any, opts: any = {}) 
    * before the "(empty message)" fallback below, which is what a failed turn used
    * to display. */
   if (msg.errorMessage || msg.stopReason === 'error') bubble.appendChild(makeErrorBlock(msg));
+  const referenced = Array.isArray(opts.refResults) ? opts.refResults : [];
+  if (referenced.length) {
+    const box = el('div', 'msg-turn-refs');
+    appendReferenceResultsInto(box, referenced);
+    if (box.childNodes.length) bubble.appendChild(box);
+  }
   const onlyReferenceCall = blocks.length > 0 && blocks.every((b?: any) =>
     b && (b.type === 'toolCall' && b.name === 'reference_file' || b.type === 'text' && !String(b.text || '').trim()));
   /* The embed row comes from the tool result; an empty assistant shell for a
@@ -691,7 +794,10 @@ export function renderToolResult(msg?: any) {
   /* A reference_file tool call is not a tool card the reader wants to read: the
    * referenced media is the output. Draw it as a normal transcript embed row
    * (issue #11 follow-up). */
-  if (msg && msg.toolName === 'reference_file' && renderReferenceResult(msg)) return;
+  /* reference_file results are collected per turn and drawn under that turn's
+   * final assistant message (collectTurnReferenceResults / pending references);
+   * they are never a standalone transcript row of their own. */
+  if (msg && msg.toolName === 'reference_file') return;
   const card = S.toolCards.get(msg.toolCallId);
   // A result with no text or picture must not erase the arguments that are
   // already on the card: a bash command that printed nothing would lose the
@@ -1556,11 +1662,12 @@ export async function refreshMessages(prefetched?: any) : Promise<any> {
    * See renderAssistantMessage. */
   const openTools = openToolCalls(msgs);
   const openLive = !!openTools && !!S.isStreaming && !S.viewSession;
+  const referenceGroups = collectTurnReferenceResults(msgs);
   // Render one message the same way whichever end of the session it came from.
   const drawMessage = (m?: any) => {
     const host = S.renderInto || chat;   // an older batch lives away from the chat
     const firstNew = host.children.length;
-    renderMessageRow(m, { prevTs, facts, openTools, openLive });
+    renderMessageRow(m, { prevTs, facts, openTools, openLive, refResults: referenceGroups.map.get(m) });
     // Stamp whatever node(s) this message produced, so a compaction marker can
     // be anchored to a point in time instead of a shifting position.
     if (m.timestamp != null) {
@@ -1668,6 +1775,9 @@ export async function refreshMessages(prefetched?: any) : Promise<any> {
      * "still loading" sitting under the newest message after everything has
      * arrived. This is the point at which the session is, in fact, loaded. */
     if (!S.userScrolling) scrollBottom(true);
+  }
+  if (referenceGroups.orphans.length) {
+    for (const r of referenceGroups.orphans) renderReferenceResult(r);
   }
   // Put the message that is being streamed right now back: it is not in the
   // session file yet, so the rebuild above could not have rendered it, and it

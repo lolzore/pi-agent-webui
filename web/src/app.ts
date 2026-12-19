@@ -405,10 +405,14 @@ export function connect() {
   // Another instance's socket is reached through the proxy on this origin, so a
   // host that is down cannot take the page with it.
   const wsPath = S.remote ? `/proxy/${encodeURIComponent(S.remote)}/ws` : '/ws';
+  const wsGen = (S.wsGen = (S.wsGen || 0) + 1);
+  const instanceGen = S.instanceGen || 0;
   const ws = new WebSocket(`${proto}://${location.host}${wsPath}`);
   S.ws = ws;
+  const current = () => S.ws === ws && S.wsGen === wsGen && (S.instanceGen || 0) === instanceGen;
 
   ws.onopen = () => {
+    if (!current()) return;
     reconnectDelay = 1000; // a healthy connection resets the backoff
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
     setConn('on');
@@ -416,6 +420,9 @@ export function connect() {
     initSession(true);
   };
   ws.onmessage = (ev?: any) => {
+    // A socket from the instance we just left must not feed events (text,
+    // thinking, tool cards, settle notices) into the new instance.
+    if (!current()) return;
     let msg: any;
     try { msg = JSON.parse(ev.data); } catch { return; }
     if (msg.bridge === 'rpc') handleRpcMessage(msg.payload);
@@ -459,6 +466,7 @@ export function connect() {
     else if (msg.bridge === 'agent_stderr' && msg.text.trim()) console.warn('[pi stderr]', msg.text);
   };
   ws.onclose = () => {
+    if (S.ws !== ws || S.wsGen !== wsGen) return;
     // Everything in here is cleanup, and any one step throwing used to skip the
     // reconnect below - leaving the page sitting there disconnected, with the
     // whole UI quietly broken until a manual reload.
@@ -483,6 +491,11 @@ export function connect() {
     scheduleReconnect();
   };
   ws.onerror = () => { /* onclose follows */ };
+}
+
+export function clearReconnectTimer() {
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+  reconnectDelay = 1000;
 }
 
 /* Reconnect automatically with backoff — a manual page reload used to be the
@@ -744,16 +757,20 @@ export function onAgentExit(msg?: any) {
 }
 
 export async function initSession(resumeLast?: any, prefetched?: any, alreadyDrawn?: any, gen?: any) : Promise<any> {
+  const epoch = S.instanceGen || 0;
   try {
     /* `gen` is set only by switchToSession. If a newer switch has started since
      * this one, nothing below may be applied: `applyState` takes the session
      * file from get_state, and answering about the wrong session is exactly how
      * the highlight ended up on the wrong row. */
-    const stale = () => gen !== undefined && switchGen !== gen;
+    const stale = () => (S.instanceGen || 0) !== epoch || (gen !== undefined && switchGen !== gen);
     await rpc({ type: 'get_state' }).then((d?: any) => { if (!stale()) applyState(d); });
     if (stale()) return;
     if (resumeLast) await resumeLastSession();
     if (stale()) return;
+    // The other instance's face/background loads alongside the transcript; it
+    // must not hold up the switch.
+    loadRemoteLook().catch(() => {});
     /* The transcript is what the person is waiting for, so it starts first and
      * the rest goes alongside it.
      *
@@ -773,15 +790,16 @@ export async function initSession(resumeLast?: any, prefetched?: any, alreadyDra
       refreshLevels(),
       refreshCommands(),
       refreshBuiltinCommands(),
-      loadRemoteLook().catch(() => {}),   // another instance's face and background
       refreshSessions(true),
       refreshStats(),
       refreshGoals(),
     ]);
+    if (stale()) return;
     loadDraft();
     restoreRunClock();
     S.initialized = true;
   } catch (e: any) {
+    if ((S.instanceGen || 0) !== epoch) return;   // old socket was superseded on purpose
     console.error('init failed', e);
     toast(`Init failed: ${e.message}`, 'error');
   }
@@ -2604,7 +2622,7 @@ export function playDoneSound() {
   playBuiltInChime();
 }
 
-export function notifyTurnDone() {
+export function notifyTurnDone(opts: any = {}) {
   const hidden = !document.hasFocus() || document.visibilityState !== 'visible';
   if (SET.doneOnlyUnfocused !== false && !hidden) return;
   if (SET.doneSound) playDoneSound();
@@ -2612,10 +2630,16 @@ export function notifyTurnDone() {
   try {
     if (!('Notification' in window)) return;
     if (Notification.permission === 'granted') {
-      const name = displayAgentName();
-      const session = ($('session-name') && $('session-name').value.trim()) || '';
-      const note = new Notification(`${name} finished`, { body: session || 'The agent finished its turn.', tag: 'piwebui-done', silent: true });
-      note.onclick = () => { try { window.focus(); note.close(); } catch { /* ignore */ } };
+      const name = opts.name || displayAgentName();
+      const session = opts.session || (($('session-name') && $('session-name').value.trim()) || '');
+      const note = new Notification(`${name} finished`, { body: session || 'The agent finished its turn.', tag: opts.tag || 'piwebui-done', silent: true });
+      note.onclick = () => {
+        try {
+          window.focus();
+          if (typeof opts.onClick === 'function') opts.onClick();
+          note.close();
+        } catch { /* ignore */ }
+      };
     } else if (Notification.permission === 'default') {
       Notification.requestPermission();
     }

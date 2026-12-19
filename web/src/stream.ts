@@ -21,7 +21,7 @@ import { autoCloseShortsIfOurs, autoOpenShortsIfEnabled } from '@/shorts';
 import { SUBAGENT_TOOLS, backFromSubagent, ensureTick, isLiveRun, noteSubagent } from '@/subagents';
 import { noteTerminalEnd, noteTerminalStart } from '@/terminals';
 import { setConn, toast } from '@/toasts';
-import { estWriteTokens, fillToolBody, fillToolResultBody, makeDots, makeThinking, makeToolCard, markHollowMessage, markHollowMessages, markSessionPath, noteToolTimeout, refreshMessages, rememberTiming, removeCompactionLive, renderAssistantMessage, renderCompactionBlock, renderCompactionLive, renderCompactionNoop, renderReferenceResult, saveCompactionFact, setCardRunning, toolResultText } from '@/transcript';
+import { attachPendingReferences, clearPendingReferences, estWriteTokens, fillToolBody, fillToolResultBody, makeDots, makeThinking, makeToolCard, markHollowMessage, markHollowMessages, markSessionPath, notePendingReferenceResult, noteToolTimeout, refreshMessages, rememberTiming, removeCompactionLive, renderAssistantMessage, renderCompactionBlock, renderCompactionLive, renderCompactionNoop, saveCompactionFact, setCardRunning, toolResultText } from '@/transcript';
 import { syncToolBodyOpen } from '@/tool-card-body';
 import { $, el, timeStr } from '@/util';
 import { speak } from '@/voice';
@@ -84,6 +84,7 @@ export function handleEvent(msg?: any) {
     }
     case 'agent_start':
       if (typeof petSetState === 'function') petSetState('loading');
+      clearPendingReferences();
       S.ctxTurnPeak = 0;
       S.isStreaming = true;
       S.turnEnded = false;
@@ -121,6 +122,7 @@ export function handleEvent(msg?: any) {
         // Only a turn that was actually running gets the chime - agent_settled
         // also arrives for bookkeeping with nothing to report.
         if (S.isStreaming) notifyTurnDone();
+        attachPendingReferences();
         S.isStreaming = false;
         markHollowMessages();
         if (typeof petSetState === 'function') petSetState('done');
@@ -212,7 +214,7 @@ export function handleEvent(msg?: any) {
       if (msg.message && msg.message.role === 'toolResult' && String(msg.message.toolName || '') === 'reference_file') {
         const refCard = S.toolCards.get(msg.message.toolCallId);
         if (refCard) { S.toolCards.delete(msg.message.toolCallId); try { refCard.card.remove(); } catch { /* gone */ } }
-        renderReferenceResult({
+        notePendingReferenceResult({
           toolName: 'reference_file',
           toolCallId: msg.message.toolCallId,
           content: msg.message.content,
@@ -293,7 +295,7 @@ export function handleEvent(msg?: any) {
       if (String(msg.toolName || '') === 'reference_file') {
         const refCard = S.toolCards.get(msg.toolCallId);
         if (refCard) { S.toolCards.delete(msg.toolCallId); try { refCard.card.remove(); } catch { /* gone */ } }
-        renderReferenceResult({ toolName: 'reference_file', toolCallId: msg.toolCallId, content: msg.result, timestamp: msg.timestamp || Date.now() });
+        notePendingReferenceResult({ toolName: 'reference_file', toolCallId: msg.toolCallId, content: msg.result, timestamp: msg.timestamp || Date.now() });
         break;
       }
       if (String(msg.toolName || '') === 'bash') noteTerminalEnd(msg.toolCallId);
@@ -974,6 +976,10 @@ export function finalizeLiveInPlace(finalMsg?: any, elapsedSec?: any, prefillSec
   pinSoon();
 }
 
+function hasToolCalls(m?: any) {
+  return !!(m && Array.isArray(m.content) && m.content.some((b?: any) => b && b.type === 'toolCall'));
+}
+
 export function finalizeLive(finalMsg?: any) {
   if (S.live) {
     S.outputSeq++;   // one assistant message finished producing something
@@ -999,6 +1005,7 @@ export function finalizeLive(finalMsg?: any) {
      * order and error chrome are not in the live shell. */
     if (!S.liveDetached && canFinalizeLiveInPlace(L, finalMsg)) {
       finalizeLiveInPlace(finalMsg, elapsedSec, prefillSec);
+      if (!hasToolCalls(finalMsg)) attachPendingReferences(L.root);
       updateStreamUi();
       return;
     }
@@ -1030,6 +1037,8 @@ export function finalizeLive(finalMsg?: any) {
       if (!usage) timing.est = estWriteTokens(L);
       rememberTiming(timed, timing);
       renderAssistantMessage(timed, timing);
+      const drawnRow = chat.lastElementChild;
+      if (!hasToolCalls(timed) && drawnRow) attachPendingReferences(drawnRow);
       // The history renderer no longer celebrates (a session switch used to
       // replay every old party emoji, issue #296); a turn that actually just
       // finished still does, including when it had tool calls.
