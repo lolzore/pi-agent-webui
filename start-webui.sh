@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Pi Agent WebUI launcher for Linux and macOS.
 #
-# Same job as start-webui.bat: work out where the pi agent lives (installed
-# natively, or inside a Docker container), then start the bridge that serves the
-# browser UI on http://localhost:3080.
+# Same job as start-webui.bat: start the bridge that serves the browser UI on
+# http://localhost:3080. On first run the WebUI asks once where pi lives and
+# saves the choice to bridge/agent-source.txt (changeable later in Settings -> PI).
 #
 # Usage:
-#   ./start-webui.sh                     # reuse the saved choice, or ask
+#   ./start-webui.sh                     # reuse the saved choice (native by default)
 #   ./start-webui.sh native              # pi installed on this machine
 #   ./start-webui.sh docker <container>  # pi inside that container
-#   ./start-webui.sh reset               # forget the choice and ask again
+#   ./start-webui.sh reset               # forget the saved choice
 #   PORT=3090 ./start-webui.sh           # a different port (a busy one is fine too)
 #   INSTANCE=2 ./start-webui.sh          # a second, separate agent on this PC
 #                                        #   (its own pi home, its own port: 3082)
@@ -121,59 +121,19 @@ if [ -z "$SOURCE" ] && [ -f "$SOURCE_FILE" ]; then
   SOURCE="${SAVED_source:-}"; CONTAINER="${SAVED_container:-}"
 fi
 
-choose_source() {
-  say ""
-  say " Where does your pi agent run?"
-  say "   1. Natively on this machine  (pi CLI installed)"
-  say "   2. Inside a Docker container"
-  printf 'Select [1/2]: '
-  read -r pick || die "no selection made."
-  case "$pick" in
-    1) SOURCE=native ;;
-    2)
-      command -v docker >/dev/null 2>&1 || die "docker is not installed, or not on PATH."
-      local names
-      mapfile -t names < <(docker ps -a --format '{{.Names}}')
-      [ "${#names[@]}" -gt 0 ] || die "no Docker containers found."
-      say " Containers on this machine:"
-      local i=1
-      for n in "${names[@]}"; do say "   $i. $n"; i=$((i + 1)); done
-      printf 'Pick container number [1-%d]: ' "${#names[@]}"
-      read -r num || die "no selection made."
-      [[ "$num" =~ ^[0-9]+$ ]] || die "not a number."
-      CONTAINER="${names[$((num - 1))]:-}"
-      [ -n "$CONTAINER" ] || die "invalid selection."
-      SOURCE=docker
-      ;;
-    *) die "no selection made." ;;
-  esac
-  # Do not use `[ -n "$CONTAINER" ] && echo ...` here: with `set -e`, the
-  # failed test on the native path made the whole launcher exit on the very
-  # first run, right after asking where pi lives. The saved file appeared, so
-  # the next launch skipped the prompt and worked - exactly the "it closes
-  # once, then is fine when reopened" report.
-  if [ -n "$CONTAINER" ]; then
-    { echo "source=$SOURCE"; echo "container=$CONTAINER"; } > "$SOURCE_FILE"
-  else
-    echo "source=$SOURCE" > "$SOURCE_FILE"
-  fi
-}
-
-[ -n "$SOURCE" ] || choose_source
-
+# No saved choice yet: do not ask in the terminal. The bridge starts with the
+# native default so the first-run WebUI setup can ask once and save the answer.
 if [ "$SOURCE" = native ]; then
   command -v pi >/dev/null 2>&1 || die "\"pi\" was not found on PATH. Install it with: npm install -g @earendil-works/pi-coding-agent"
   PI_COMMAND="pi --mode rpc"
   PI_SESSION_DIR="${HOME}/.pi/agent/sessions"
-  say "Using the pi CLI installed on this machine."
-else
+elif [ "$SOURCE" = docker ]; then
   command -v docker >/dev/null 2>&1 || die "docker is not installed, or not on PATH."
   docker start "$CONTAINER" >/dev/null 2>&1 || true
   PI_COMMAND="docker exec -i $CONTAINER pi --mode rpc"
   # The sessions stay inside the container; the bridge reads them through
   # docker exec (listing, transcripts, export and delete all understand this).
   PI_SESSION_DIR="docker:$CONTAINER:/root/.pi/agent/sessions"
-  say "Using pi inside the container \"$CONTAINER\"."
 fi
 
 # ── is the port already taken? ─────────────────────────────────────────────
@@ -205,16 +165,18 @@ fi
 
 # ── start ──────────────────────────────────────────────────────────────────
 # The workspace the agent works in is the repo root: this is the project the
-# WebUI is meant to drive.
-export PORT PI_COMMAND PI_SESSION_DIR
+# WebUI is meant to drive. Leave PI_COMMAND/PI_SESSION_DIR unset when no source
+# was chosen so the bridge reads bridge/agent-source.txt (or defaults native)
+# and the WebUI setup can save the first choice.
+export PORT
 export WORKSPACE_DIR="${WORKSPACE_DIR:-$ROOT}"
+if [ -n "${PI_COMMAND:-}" ]; then export PI_COMMAND; fi
+if [ -n "${PI_SESSION_DIR:-}" ]; then export PI_SESSION_DIR; fi
 
 say ""
 say "Starting the Pi Agent WebUI on http://localhost:${PORT}"
 if [ -n "${PI_INSTANCE_NOTE:-}" ]; then say "  ${PI_INSTANCE_NOTE}"; fi
-say "  agent     : $PI_COMMAND"
 say "  workspace : $WORKSPACE_DIR"
-say "  sessions  : $PI_SESSION_DIR"
 say ""
 say "Press Ctrl+C to stop (the agent process and the whisper server go with it)."
 say "Network access is off unless bridge/lan.json says otherwise - Settings >"

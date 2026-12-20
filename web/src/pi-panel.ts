@@ -485,79 +485,52 @@ export function piProviderLlamaRows(servers?: any, scanning?: any) {
 
 /* The provider currently loaded into the form by the row's edit button. Its
  * full model objects are kept: the textarea only shows ids, and re-saving a
- * provider must not throw away context windows, costs or other per-model
- * settings. */
+ * provider must not throw away fields discovery did not mention (costs,
+ * headers, compat settings, or capabilities learned from an earlier probe). */
 export let editingProvider: any = null;
+/* Model metadata returned by the last discovery, keyed by model id. Saving
+ * overlays these fields onto each model entry so pi gets the endpoint's own
+ * context window, vision input and thinking levels instead of guesses. */
+export let discoveredProviderModels: Record<string, any> = {};
+
+const DISCOVERY_FIELDS: any[] = ['name', 'contextWindow', 'maxTokens', 'reasoning', 'input', 'thinkingLevelMap'];
+
+function rememberDiscoveredModels(models?: any) {
+  discoveredProviderModels = {};
+  for (const m of models || []) {
+    if (typeof m === 'string' && m) discoveredProviderModels[m] = { id: m };
+    else if (m && typeof m === 'object' && typeof m.id === 'string' && m.id) discoveredProviderModels[m.id] = { ...m };
+  }
+}
+
+function mergeDiscoveredModel(base?: any, found?: any) {
+  const entry: Record<string, any> = base ? { ...base } : {};
+  if (!found || typeof found !== 'object') return entry;
+  for (const f of DISCOVERY_FIELDS) {
+    if (found[f] === undefined) continue;
+    if (f === 'input') entry[f] = Array.isArray(found[f]) ? [...found[f]] : found[f];
+    else if (f === 'thinkingLevelMap') entry[f] = found[f] && typeof found[f] === 'object' ? { ...found[f] } : found[f];
+    else entry[f] = found[f];
+  }
+  // The endpoint explicitly answered about reasoning but offered no thinking
+  // levels: clear any old level map instead of keeping stale limits. A sparse
+  // answer that never mentioned reasoning leaves the prior fields untouched.
+  if (found.reasoning !== undefined && !found.thinkingLevelMap) delete entry.thinkingLevelMap;
+  if (found.reasoning === false) delete entry.thinkingLevelMap;
+  return entry;
+}
 
 export function fillProviderForm(id?: any, p?: any) {
   const models = Array.isArray(p.models)
     ? p.models.map((m?: any) => (typeof m === 'string' ? { id: m } : { ...m })).filter((m?: any) => m && m.id)
     : [];
   editingProvider = { id, models };
+  rememberDiscoveredModels([]);
   $('prov-id').value = id;
   $('prov-base-url').value = p.baseUrl || '';
   $('prov-api').value = p.api || 'openai-completions';
   $('prov-api-key').value = '';
   $('prov-models').value = models.map((m?: any) => m.id).join('\n');
-  /* Whether the models in this provider agree on a setting.
-   *
-   * The form edits the whole list at once, so it must not claim a provider has a
-   * setting in common when it does not. Reading the first model that carries a
-   * value and showing that would let one model's 200k stand for a list where the
-   * others are 32k or nothing at all, and saving would then stamp that value onto
-   * every model. For contextWindow that is not cosmetic: pi sizes compaction and
-   * admission from it, so the small model gets a prompt its provider rejects and
-   * the large one compacts early.
-   *
-   * "Absent" counts as a value like any other, so a list where one model has a
-   * context window and the rest do not is disagreement, not silence. When they
-   * disagree the box stays empty and says so: blank writes nothing, so a save
-   * that changes something else leaves every model alone. Typing a value is how
-   * you say "all of them", and it then does exactly that. */
-  const agrees = (key?: any, pick?: any) => {
-    const norm = (m?: any) => {
-      const v = pick ? pick(m) : (m ? m[key] : undefined);
-      return (v === undefined || v === null || v === '') ? '' : String(v);
-    };
-    let seen: any = null;
-    for (const m of models) {
-      const v = norm(m);
-      if (seen === null) { seen = v; continue; }
-      if (seen !== v) return { value: '', mixed: true };
-    }
-    return { value: seen === null ? '' : seen, mixed: false };
-  };
-  const MIXED = 'mixed across these models — type a value to set them all';
-  /* Reflect what is actually on disk: a model whose `input` names "image" is one
-   * pi will accept a picture for. Every model has to agree, for the same reason
-   * as above - ticking the box writes the modality onto the whole list, so one
-   * vision model must not be allowed to make the others vision models. A mixed
-   * list leaves the box alone, and the save then keeps each model what it was. */
-  const hasVision = (m?: any) => (Array.isArray(m && m.input) && m.input.includes('image')) ? 'yes' : 'no';
-  const visionAgreement = agrees(null, hasVision);
-  const vision = $('prov-vision');
-  if (vision) {
-    vision.checked = !visionAgreement.mixed && visionAgreement.value === 'yes';
-    const note = vision.parentElement && vision.parentElement.querySelector('.prov-vision-note');
-    if (note) note.textContent = visionAgreement.mixed ? 'these models differ — leave this alone to keep each as it is' : '';
-  }
-  const setAdv = (id?: any, key?: any) => {
-    const box = $(id);
-    if (!box) return;
-    const a = agrees(key);
-    box.value = a.value;
-    if (a.mixed) box.placeholder = MIXED;
-  };
-  setAdv('prov-adv-name', 'name');
-  setAdv('prov-adv-ctx', 'contextWindow');
-  setAdv('prov-adv-max', 'maxTokens');
-  const reasoningAgreement = agrees('reasoning', (m?: any) =>
-    (m && m.reasoning !== undefined) ? (m.reasoning ? 'on' : 'off') : '');
-  const reasonBox = $('prov-adv-reasoning');
-  if (reasonBox) {
-    reasonBox.value = reasoningAgreement.mixed ? '' : reasoningAgreement.value;
-    if (reasoningAgreement.mixed) reasonBox.title = MIXED;
-  }
   $('prov-id').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
@@ -593,9 +566,15 @@ export function renderPiProviders(list?: any, custom?: any, llama?: any, customE
         const row = el('div', 'prov-row prov-row-custom');
         const info = el('div', 'prov-info');
         info.appendChild(el('div', 'prov-id', id));
-        const thinking = (p.models || []).filter((m?: any) => m && m.reasoning).length;
+        const modelsArr = Array.isArray(p.models) ? p.models : [];
+        const ctxs = [...new Set(modelsArr.map((m?: any) => m && Number.isFinite(Number(m.contextWindow)) && Number(m.contextWindow) > 0 ? Number(m.contextWindow) : null).filter((n?: any) => n != null))];
+        const vision = modelsArr.filter((m?: any) => m && Array.isArray(m.input) && m.input.includes('image')).length;
+        const thinking = modelsArr.filter((m?: any) => m && m.reasoning).length;
+        const fmtCtx = (n?: any) => n >= 1024 ? `${Math.round((n / 1024) * 10) / 10}k` : String(n);
         info.appendChild(el('div', 'prov-meta',
           `${p.baseUrl || '—'} · ${p.models?.length || 0} models · key ${p.hasApiKey ? '✓' : '—'}`
+          + (ctxs.length ? ` · ctx ${ctxs.map(fmtCtx).join('/')}` : '')
+          + (vision ? ` · vision ${vision}` : '')
           + (thinking ? ` · thinking ${thinking}` : '')));
         const btn = el('button', 'btn small', 'remove');
         btn.title = `Remove provider "${id}" from pi's models.json`;
@@ -700,13 +679,15 @@ $('btn-prov-discover').onclick = async () => {
     const r: any = await fetch(api('/api/probe-models'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url, apiKey: $('prov-api-key').value.trim() }),
+      body: JSON.stringify({ url, apiKey: $('prov-api-key').value.trim(), timeoutMs: 8000 }),
     });
     const d: any = await r.json();
     if (!r.ok) throw new Error(d.error || `probe failed (${r.status})`);
     if (!d.models.length) { toast('No models found at that URL', 'warning'); return; }
+    rememberDiscoveredModels(d.models);
     $('prov-models').value = d.models.map((m?: any) => m.id).join('\n');
-    toast(`Found ${d.models.length} models`);
+    const detailed = d.models.filter((m?: any) => m && (m.contextWindow !== undefined || m.reasoning !== undefined || Array.isArray(m.input))).length;
+    toast(`Found ${d.models.length} models${detailed ? ` (${detailed} with capabilities)` : ''}`);
   } catch (e: any) {
     toast(`Discover failed: ${e.message}`, 'error');
   } finally {
@@ -762,87 +743,48 @@ $('btn-prov-add').onclick = async () => {
   const apiKey = $('prov-api-key').value.trim();
   let models = $('prov-models').value.split('\n').map((s?: any) => s.trim()).filter(Boolean);
   const prior = editingProvider && editingProvider.id === id ? editingProvider.models : [];
-  // Editing a provider without retyping its model list keeps the list. This is
-  // also how an existing provider gets thinking support: a blank Models box is
-  // "leave the models alone", not "delete every model".
+  // Editing a provider without retyping its model list keeps the list and its
+  // metadata; a blank Models box means "leave the models alone".
   if (!models.length && prior.length) models = prior.map((m?: any) => m.id);
   if (!id) { toast('Provider id is required', 'warning'); return; }
   if (!/^https?:\/\//i.test(baseUrl)) { toast('Base URL must start with http:// or https://', 'warning'); return; }
-  /* Checked before the button is disabled, so a rejected value leaves the form
-   * usable rather than wedged behind a greyed-out save. */
-  const advNum = (raw?: any, label?: any) => {
-    const text = String(raw || '').trim();
-    if (!text) return { ok: true, value: undefined as any };
-    const n = Number(text);
-    if (!Number.isFinite(n) || !Number.isInteger(n) || n <= 0) {
-      toast(`${label} must be a whole number above zero, or left blank to let pi decide`, 'warning');
-      return { ok: false, value: undefined as any };
-    }
-    return { ok: true, value: n };
-  };
-  const advCtx = advNum($('prov-adv-ctx') && $('prov-adv-ctx').value, 'Context window');
-  if (!advCtx.ok) return;
-  const advMax = advNum($('prov-adv-max') && $('prov-adv-max').value, 'Max output tokens');
-  if (!advMax.ok) return;
   $('prov-base-url').value = baseUrl;
   const btn = $('btn-prov-add');
   btn.disabled = true;
   try {
-    // A provider saved without models shows up in pi but offers nothing to
-    // pick. The endpoint can usually tell us its models, so ask before saving
-    // unless the user typed a list.
-    if (!models.length) {
-      btn.textContent = 'finding models…';
+    /* Discovery fills the model list when it is blank, and enriches typed or
+     * previously saved ids with the endpoint's own context window, vision
+     * input and thinking levels. When the user already pressed discover those
+     * answers are cached; otherwise ask briefly so an unreachable endpoint
+     * never holds up a manual save. */
+    const needModels = !models.length;
+    const needMeta = models.some((mid?: any) => !discoveredProviderModels[mid]);
+    if (needModels || needMeta) {
+      btn.textContent = needModels ? 'finding models…' : 'reading capabilities…';
       try {
         const r: any = await fetch(api('/api/probe-models'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: baseUrl, apiKey }),
+          body: JSON.stringify({ url: baseUrl, apiKey, timeoutMs: needModels ? 8000 : 1800 }),
         });
         const d: any = await r.json();
-        if (r.ok && Array.isArray(d.models) && d.models.length) {
-          models = d.models.map((m?: any) => m.id).filter(Boolean);
-          $('prov-models').value = models.join('\n');
+        if (r.ok && Array.isArray(d.models)) {
+          if (!d.models.length && needModels) $('prov-models').value = '';
+          else if (d.models.length) {
+            rememberDiscoveredModels(d.models);
+            if (needModels) {
+              models = d.models.map((m?: any) => m.id).filter(Boolean);
+              $('prov-models').value = models.join('\n');
+            }
+          }
         }
       } catch { /* still save it; the user can add model ids by hand */ }
     }
-    const priorById: Map<any, any> = new Map(prior.map((m?: any) => [m.id, m]));
-    /* Whether these models may be shown a picture. pi decides that from the
-     * model's own `input` list, and a model that does not name "image" gets
-     * every picture swapped for "[Current model does not support images...]"
-     * before the request leaves - so a vision model added through this form was
-     * silently blind. Naming the modality here is what makes attachments work. */
-    const visionOn = !!($('prov-vision') && $('prov-vision').checked);
-    /* Advanced settings, and the rule they follow: blank writes nothing.
-     *
-     * The bridge already behaves this way - it copies only the fields that are
-     * defined - so an empty box leaves the value out of models.json and pi decides
-     * it. That is deliberate. A context window this form invented would override
-     * whatever pi would otherwise have chosen, and discovery cannot supply one:
-     * an OpenAI-style /v1/models answer carries model ids and nothing else. So the
-     * panel only ever writes what a person actually typed. */
-    const advName = (($('prov-adv-name') && $('prov-adv-name').value) || '').trim();
-    const advReason = ($('prov-adv-reasoning') && $('prov-adv-reasoning').value) || '';
+    const priorById: any = new Map(prior.map((m?: any) => [m.id, m]));
     const modelEntries = models.map((mid?: any) => {
       const base = priorById.get(mid) || { id: mid };
-      const entry: Record<string, any> = { ...base, id: mid };
-      // Custom providers no longer carry a "supports thinking" switch (issue
-      // #264). Keep the flag an existing model already had, and give a new
-      // model the old default (thinking on) so nothing silently loses its
-      // reasoning levels when the provider is edited.
-      if (entry.reasoning === undefined) entry.reasoning = true;
-      const was = Array.isArray(entry.input) ? entry.input : [];
-      const wantsImage = visionOn || was.includes('image');
-      const inputs = ['text', ...(wantsImage ? ['image'] : [])];
-      if (JSON.stringify(entry.input) !== JSON.stringify(inputs)) entry.input = inputs;
-      // Applied only when something was typed; a blank box leaves the prior value
-      // (or its absence) untouched, so re-saving never erases what pi knew.
-      if (advName) entry.name = advName;
-      if (advCtx.value !== undefined) entry.contextWindow = advCtx.value;
-      if (advMax.value !== undefined) entry.maxTokens = advMax.value;
-      if (advReason === 'on') entry.reasoning = true;
-      else if (advReason === 'off') entry.reasoning = false;
-      return entry;
+      const found = discoveredProviderModels[mid];
+      return mergeDiscoveredModel({ ...base, id: mid }, found);
     });
     const r: any = await fetch(api('/api/pi-providers'), {
       method: 'POST',
@@ -853,12 +795,12 @@ $('btn-prov-add').onclick = async () => {
     if (!r.ok) throw new Error(d.error || `failed (${r.status})`);
     toast(`Provider "${id}" saved to pi — reloading so its models become available`);
     editingProvider = null;
+    rememberDiscoveredModels([]);
     $('prov-api-key').value = '';
     $('prov-models').value = '';
-    if ($('prov-vision')) $('prov-vision').checked = false;
     // The running pi process loaded models.json at startup. A bare
     // get_available_models reads that old snapshot, so a newly saved provider
-    // (or a new reasoning flag) stayed invisible until the next manual reload.
+    // (or a new model capability) stayed invisible until the next manual reload.
     await reloadPi('Provider saved — its models are ready');
     loadPiProviders();
   } catch (e: any) {

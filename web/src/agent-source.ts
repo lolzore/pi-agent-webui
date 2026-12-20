@@ -1,11 +1,10 @@
 /* Where pi lives: on this machine, or inside a docker container (issue #157).
  *
- * The choice used to be a terminal prompt in start-webui.sh. It is asked in
- * Settings -> PI only (not again in the first-run setup dialog) and saved
- * through the bridge to the same file the scripts read, so the terminal is
- * optional and the desktop app needs no terminal at all. The bridge picks the
- * change up the next time it starts, which is exactly how the script's prompt
- * always worked.
+ * The choice used to be a terminal prompt in start-webui.sh. It is asked once
+ * in the first-run setup dialog and can be changed later in Settings -> PI; both
+ * write the same file the scripts read, so the terminal is optional and the
+ * desktop app needs no terminal at all. The bridge picks the change up the next
+ * time it starts.
  */
 import { api } from '@/app';
 import { toast } from '@/toasts';
@@ -72,18 +71,21 @@ export async function saveAgentSource(prefix?: any) : Promise<any> {
     }).then((r?: any) => r.json());
     if (!j.ok) throw new Error(j.error || 'could not save it');
     await loadAgentSource();
+    // Both places read the same saved state; if setup saved it, Settings must
+    // reflect the new choice when opened later (and vice versa).
     fillAgentSourceUi(prefix);
+    fillAgentSourceUi(prefix === 'setup-pi' ? 'set-pi' : 'setup-pi');
     toast(`Pi location saved: ${body.source === 'docker' ? `docker:${body.container}` : 'on this machine'} — it takes effect when the bridge restarts`, 'ok');
   } catch (e: any) {
     toast(`Could not save the pi location: ${e.message}`, 'error');
   }
 }
 
-/* Wired once, for Settings -> PI (the first-run dialog no longer asks this). */
+/* Wired once, for both places it is asked: first-run setup and Settings -> PI. */
 export function wireAgentSourceUi() {
-  const prefix = 'set-pi';
-  const src = $(`${prefix}-source`);
-  if (src && !src._wired) {
+  for (const prefix of ['set-pi', 'setup-pi']) {
+    const src = $(`${prefix}-source`);
+    if (!src || src._wired) continue;
     src._wired = true;
     src.onchange = () => {
       const box = $(`${prefix}-container`);
@@ -94,6 +96,7 @@ export function wireAgentSourceUi() {
     if (box) box.onchange = () => saveAgentSource(prefix);
   }
   loadAgentSource().then(() => {
-    fillAgentSourceUi(prefix);
+    fillAgentSourceUi('set-pi');
+    fillAgentSourceUi('setup-pi');
   }).catch(() => {});
 }

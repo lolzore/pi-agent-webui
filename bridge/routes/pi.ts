@@ -814,6 +814,18 @@ if (req.url.startsWith('/api/pi-agents')) {
               const src = typeof m === 'string' ? { id: mid } : { ...m };
               const clean: Record<string, any> = {};
               for (const f of MODEL_FIELDS) if (src[f] !== undefined) clean[f] = src[f];
+              if (Array.isArray(clean.input)) {
+                const input = [...new Set(clean.input.filter((x?: any) => x === 'text' || x === 'image'))];
+                if (input.length) clean.input = input; else delete clean.input;
+              }
+              if (clean.thinkingLevelMap && typeof clean.thinkingLevelMap === 'object') {
+                const map: Record<string, any> = {};
+                for (const level of ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']) {
+                  const v = clean.thinkingLevelMap[level];
+                  if (typeof v === 'string' || v === null) map[level] = v;
+                }
+                if (Object.keys(map).length) clean.thinkingLevelMap = map; else delete clean.thinkingLevelMap;
+              }
               if (typeof b.reasoning === 'boolean') clean.reasoning = b.reasoning;
               models.push(clean);
             }

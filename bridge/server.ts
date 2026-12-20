@@ -1302,7 +1302,7 @@ const llamaSupport = llamaSupportFactory({
   readJsonSafe: readJsonSafe,
 });
 const {
-  ALLOWED_APIS, BUILTIN_PROVIDER_IDS, MODEL_FIELDS, PROVIDER_ID_RE, authEntryKind, fetchLlamaModels,
+  ALLOWED_APIS, BUILTIN_PROVIDER_IDS, MODEL_FIELDS, PROVIDER_ID_RE, authEntryKind, fetchLlamaModels, probeProviderModels,
   isLocalLlamaAddress, llamaConfiguredUrls, llamaLan, llamaLanUrls, llamaModelsCache,
   llamaServerCandidates, llamaServerIdentity, maskKey, normalizeProviderBaseUrl, readLlamaServerUrl,
   readModelsFile,
@@ -2000,7 +2000,11 @@ async function handleRequest(req?: any, res?: any) : Promise<any> {
           `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="speech.wav"\r\n` +
           `Content-Type: audio/wav\r\n\r\n`);
         const tail = Buffer.from(`\r\n--${boundary}--\r\n`);
-        const resp: any = await fetch(`${whisperUrl}/inference`, {
+        // startWhisper returns the full /inference endpoint (the URL the UI
+        // saves as sttEndpoint); appending /inference again hit /inference/inference
+        // and returned 404 for every audio attachment.
+        const inferenceUrl = /\/inference\/?$/i.test(String(whisperUrl)) ? String(whisperUrl) : `${whisperUrl}/inference`;
+        const resp: any = await fetch(inferenceUrl, {
           method: 'POST',
           headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` },
           body: Buffer.concat([head, wav, tail]),
@@ -2095,13 +2099,15 @@ async function handleRequest(req?: any, res?: any) : Promise<any> {
     req.on('data', (c?: any) => { body += c; if (body.length > 64 * 1024) req.destroy(); });
     req.on('end', async () => {
       try {
-        const { url, apiKey } = JSON.parse(body || '{}');
+        const { url, apiKey, timeoutMs } = JSON.parse(body || '{}');
         if (typeof url !== 'string' || !/^https?:\/\//i.test(url.trim())) {
           throw new Error('url must be an http(s) base URL');
         }
         const clean = normalizeProviderBaseUrl(url.trim());
         const headers = apiKey ? { Authorization: `Bearer ${String(apiKey).trim()}` } : undefined;
-        const models: any = await fetchLlamaModels(clean, 8000, headers);
+        const wait = Number(timeoutMs);
+        const timeout = Number.isFinite(wait) && wait > 0 ? Math.max(150, Math.min(8000, wait)) : 8000;
+        const models: any = await probeProviderModels(clean, timeout, headers);
         if (!models) throw new Error(`no models found at ${clean} (tried /v1/models and /models)`);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ url: clean, models }));

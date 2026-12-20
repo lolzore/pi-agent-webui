@@ -119,7 +119,7 @@ const call = (method, body) => new Promise((resolve, reject) => {
   const ui = JSON.parse(await evalJs(`(async () => JSON.stringify(await (async () => {
     const res = {};
     res.hasSettings = !!document.getElementById('set-pi-source') && !!document.getElementById('set-pi-container');
-    res.setupPiGone = !document.getElementById('setup-pi-grid') && !document.getElementById('setup-pi-source') && !document.getElementById('setup-pi-container');
+    res.hasSetup = !!document.getElementById('setup-pi-grid') && !!document.getElementById('setup-pi-source') && !!document.getElementById('setup-pi-container');
     openSettings();
     await new Promise((r) => setTimeout(r, 400));
     const src = document.getElementById('set-pi-source');
@@ -142,13 +142,13 @@ const call = (method, body) => new Promise((resolve, reject) => {
     return res;
   })()))()`));
   if (!ui.hasSettings) fail('the pi location is missing from Settings');
-  if (!ui.setupPiGone) fail('the pi location is still duplicated on the first-run setup screen');
+  if (!ui.hasSetup) fail('the pi location is missing from the first-run setup screen');
   if (ui.options.join(',') !== 'native,docker') fail('the source picker offers the wrong choices: ' + JSON.stringify(ui.options));
   if (!/nothing saved|saved:|PI_COMMAND/.test(ui.hint || '')) fail('the hint does not explain the state: ' + JSON.stringify(ui.hint));
   if (!ui.boxVisible) fail('choosing docker did not reveal the container picker');
   if (!ui.saved || ui.saved.source !== 'docker') fail('the UI did not save the choice through the bridge: ' + JSON.stringify(ui.saved));
   if (problems.length) fail('the page reported errors:\n' + problems.join('\n'));
   console.log(`  api: refused ${JSON.stringify(bad.body.error)}; saved docker:pi-box; UI options ${ui.options.join('/')}, hint "${(ui.hint || '').slice(0, 60)}…"`);
-  console.log('  PASS #157 the pi location is asked in Settings -> PI only and saved for the scripts');
+  console.log('  PASS #157 the pi location is asked in setup and Settings -> PI, and saved for the scripts');
   cleanupBrowser(); cleanup(); process.exit(0);
 })().catch((e) => { cleanup(); fail(e && e.stack ? e.stack : String(e)); });

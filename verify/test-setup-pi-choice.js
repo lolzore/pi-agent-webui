@@ -1,21 +1,10 @@
 /*
- * The first-run screen has to actually appear, and its pi location has to work.
+ * The first-run setup asks once where pi lives and saves it for the scripts.
  *
- * Two gaps this closes.
- *
- * The first is that "the wizard is on the packages step" was being read off the
- * markup rather than off a dialog that was open. The initial HTML already has
- * #setup-step-packages visible and #setup-step-prefs hidden, so a page where
- * maybeShowSetup() never ran at all still reported the right step, and the
- * existing check passed on a screen the person never saw. This asserts the dialog
- * is open before anything inside it is believed.
- *
- * The second is the pi location picker inside the setup screen. It is wired by the
- * same loop that wires the one in Settings, and the Settings one is exercised
- * end to end - but the setup screen's was only ever checked for existing and for
- * sitting above the package step. A picker that is present, correctly placed, and
- * silently does nothing would pass every existing check. This changes it and reads
- * the answer back off the bridge.
+ * The location picker is in the setup dialog on a fresh install (the terminal
+ * launcher no longer prompts); it writes bridge/agent-source.txt through the
+ * bridge, and Settings -> PI keeps the same picker so it can be changed later.
+ * Legacy setup choices (accent/gamer/shorts/background/voice) stay gone.
  *
  * Runs its own bridge with a fresh, un-onboarded settings file.
  *
@@ -43,8 +32,6 @@ const cleanup = () => { try { if (bridge) bridge.kill(); } catch { /* gone */ }
   try { fs.rmSync(scratch, { recursive: true, force: true }); } catch { /* gone */ } };
 process.on('exit', cleanup);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-/* Two endpoints: the bridge on PORT, and the browser's debug port, which is not
- * the same thing and must not be confused with it. */
 const getJsonOn = (port, p) => new Promise((res, rej) => {
   http.get({ host: '127.0.0.1', port, path: p }, (r) => {
     let b = ''; r.setEncoding('utf8'); r.on('data', (c) => { b += c; });
@@ -54,8 +41,6 @@ const getJsonOn = (port, p) => new Promise((res, rej) => {
 const getJson = (p) => getJsonOn(PORT, p);
 
 (async () => {
-  /* A mock agent stands in for pi, and the settings file starts absent, which is
-   * what "first run" means: onboarded is false and nothing has been answered. */
   bridge = spawn(process.execPath, [path.join(ROOT, 'bridge', 'server.js')], {
     env: Object.assign({}, process.env, {
       PI_AGENT_DIR: agentDir,
@@ -65,11 +50,6 @@ const getJson = (p) => getJsonOn(PORT, p);
       PI_SESSION_DIR: path.join(scratch, 'sessions'),
       PI_WEBUI_SETTINGS: path.join(scratch, 'webui.json'),
       PI_WEBUI_LAST_SESSION: path.join(scratch, 'last.json'),
-      /* The saved pi location lives in bridge/agent-source.txt by default, which
-       * is the file the real launcher reads. Without this the check would write a
-       * made-up container into the person's own launcher config and leave their
-       * next start-webui.bat looking for a container that does not exist.
-       * test-agent-source.js isolates the same way. */
       PI_WEBUI_SOURCE_FILE: path.join(scratch, 'agent-source.txt'),
       PI_COMMAND: `${process.execPath} ${path.join(ROOT, 'bridge', 'mock_agent.js')}`,
       PI_LLAMA_SCAN: 'off',
@@ -127,10 +107,6 @@ const getJson = (p) => getJsonOn(PORT, p);
   await send('Runtime.enable'); await send('Page.enable');
   await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
 
-  /* The dialog opening is the thing under test, so wait for it and say so if it
-   * never arrives - rather than inferring it from the markup inside. */
-  /* Guarded on typeof: the first polls land before the bundle has run, and an
-   * unguarded $() would throw on those rather than report "not yet". */
   let opened = false;
   for (let i = 0; i < 120; i++) {
     if (await evalJs("typeof $ === 'function' && $('setup-dialog') && $('setup-dialog').open ? 1 : 0")) { opened = true; break; }
@@ -149,54 +125,74 @@ const getJson = (p) => getJsonOn(PORT, p);
 
   const out = await evalJs(`(async () => {
     const res = {};
-    res.setupHasPi = !!document.getElementById('setup-pi-grid') || !!document.getElementById('setup-pi-source') || !!document.getElementById('setup-pi-container');
-    res.settingsHasPi = !!document.getElementById('set-pi-source') && !!document.getElementById('set-pi-container');
+    const pi = document.getElementById('setup-pi-grid');
+    const src = document.getElementById('setup-pi-source');
+    const box = document.getElementById('setup-pi-container');
+    res.setupHasPi = !!(pi && src && box);
+    const swrap = src && src.closest('.pretty-wrap');
+    const srect = pi ? pi.getBoundingClientRect() : null;
+    res.setupPiVisible = !!(pi && src && srect && srect.width > 0 && srect.height > 0 && getComputedStyle(pi).visibility !== 'hidden');
+    res.options = src ? [...src.options].map((o) => o.value) : null;
     res.legacySetup = ['setup-accent', 'setup-gamer', 'setup-gamer-speed', 'setup-shorts-provider', 'setup-bg-upload', 'setup-voice-autosend'].some((id) => !!document.getElementById(id));
     res.preferencesHaveNames = !!document.getElementById('setup-agent-name') && !!document.getElementById('setup-user-name') && !!document.getElementById('setup-avatar-preview') && !!document.getElementById('setup-user-avatar-preview');
+    if (src && box) {
+      const opt = document.createElement('option');
+      opt.value = 'pi-box'; opt.textContent = 'pi-box';
+      box.appendChild(opt);
+      box.value = 'pi-box';
+      src.value = 'docker';
+      src.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 900));
+      res.boxVisible = !box.classList.contains('hidden');
+    }
+    res.saved = await fetch('/api/agent-source').then((r) => r.json());
     document.getElementById('setup-dialog').close();
     openSettings();
     await new Promise((r) => setTimeout(r, 300));
     const piTab = document.querySelector('#settings-tabs .tab[data-tab="pi"]');
     if (piTab) piTab.click();
-    const src = document.getElementById('set-pi-source');
-    const box = document.getElementById('set-pi-container');
+    const ssrc = document.getElementById('set-pi-source');
+    const sbox = document.getElementById('set-pi-container');
+    res.settingsHasPi = !!(ssrc && sbox);
     res.settingsOpen = !!document.getElementById('settings-dialog').open;
     res.piPanelHidden = document.getElementById('tab-pi').classList.contains('hidden');
-    const wrap = src && src.closest('.pretty-wrap');
+    const wrap = ssrc && ssrc.closest('.pretty-wrap');
     const prettyBtn = wrap && wrap.querySelector('.pretty-select');
     res.settingsPiVisible = !!(wrap && prettyBtn && wrap.offsetParent !== null && prettyBtn.textContent.trim().length > 0);
-    res.options = src ? [...src.options].map((o) => o.value) : null;
-    if (src && box) {
-      const opt = document.createElement('option');
-      opt.value = 'pi-box'; opt.textContent = 'pi-box';
-      box.appendChild(opt);
-      src.value = 'docker';
-      box.value = 'pi-box';
-      src.dispatchEvent(new Event('change', { bubbles: true }));
-      await new Promise((r) => setTimeout(r, 900));
+    res.settingsValue = ssrc ? ssrc.value : null;
+    // changing it later from Settings also saves
+    if (ssrc && sbox) {
+      ssrc.value = 'native';
+      ssrc.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 800));
     }
-    res.saved = await fetch('/api/agent-source').then((r) => r.json());
+    res.laterSaved = await fetch('/api/agent-source').then((r) => r.json());
     return res;
   })()`);
   console.log('  ' + JSON.stringify(out));
-  if (out.setupHasPi) fail('the first-run setup still asks for pi location');
-  ok('the first-run setup no longer asks for pi location');
+  if (!out.setupHasPi || !out.setupPiVisible) fail('the first-run setup has no visible pi location picker');
+  ok('the first-run setup asks for the pi location');
+  if (out.options && out.options.join(',') !== 'native,docker') fail('the setup picker offers the wrong choices: ' + JSON.stringify(out.options));
   if (out.legacySetup) fail('the first-run setup still shows legacy/duplicate choices');
   ok('legacy setup choices were removed');
   if (!out.preferencesHaveNames) fail('the first-run preferences lost agent/user name or pfp controls');
   ok('the first-run preferences keep current agent/user controls');
+  if (!out.boxVisible) fail('choosing docker in setup did not reveal the container picker');
+  if (!out.saved || out.saved.source !== 'docker' || out.saved.container !== 'pi-box') {
+    fail('choosing a pi location in setup did not save: ' + JSON.stringify(out.saved));
+  }
+  ok('choosing a pi location in setup saves it for the scripts');
   if (!out.settingsHasPi) fail('Settings lost its pi location picker');
   if (!out.settingsPiVisible) fail('the pi location picker is not visible on Settings -> PI');
-  ok('pi location is configured only in Settings -> PI');
-  if (out.options && out.options.join(',') !== 'native,docker') fail('the source picker offers the wrong choices: ' + JSON.stringify(out.options));
-  if (!out.saved || out.saved.source !== 'docker' || out.saved.container !== 'pi-box') {
-    fail('choosing a pi location in Settings did not save: ' + JSON.stringify(out.saved));
-  }
-  ok('choosing a pi location in Settings saves to the bridge');
+  if (out.settingsValue !== 'docker') fail('Settings did not reflect the saved setup choice: ' + out.settingsValue);
+  ok('Settings -> PI keeps the same picker and reflects the saved choice');
+  if (!out.laterSaved || out.laterSaved.source !== 'native') fail('changing the pi location later in Settings did not save: ' + JSON.stringify(out.laterSaved));
+  ok('the pi location can still be changed later in Settings');
+
   await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
   await sleep(2500);
   const after = await evalJs(`fetch('/api/agent-source').then((r) => r.json())`);
-  if (!after || after.source !== 'docker' || after.container !== 'pi-box') fail('the pi location did not survive a reload: ' + JSON.stringify(after));
+  if (!after || after.source !== 'native') fail('the pi location did not survive a reload: ' + JSON.stringify(after));
   ok('the pi location survives a reload');
 
   if (problems.length) fail(problems.slice(0, 3).join(' | '));

@@ -90,6 +90,11 @@ const entries = [
 for (const rel of (await walk(WEB_DIST)).sort()) {
   entries.push({ rel: path.join('web', 'dist', rel).split(path.sep).join('/'), file: path.join(WEB_DIST, rel) });
 }
+/* Windows whisper-server needs the VC++ runtime DLLs; the bridge copies these
+ * next to it on first use so a fresh Windows install needs no redistributable. */
+for (const rel of (await walk(path.join(BRIDGE, 'win-runtime'))).sort()) {
+  entries.push({ rel: path.join('bridge', 'win-runtime', rel).split(path.sep).join('/'), file: path.join(BRIDGE, 'win-runtime', rel) });
+}
 for (const e of entries) {
   const st = await fs.stat(e.file);
   if (!st.isFile() || st.size === 0) throw new Error(`payload file is missing or empty: ${e.file}`);

@@ -3,9 +3,9 @@ setlocal enabledelayedexpansion
 title Pi Agent WebUI
 rem Pi Agent WebUI launcher.
 rem
-rem First run (or after switch_pi_agent_source.bat): pick where the pi agent
-rem lives - natively on Windows, or inside a Docker container. The choice is
-rem saved to bridge\agent-source.txt and reused on later launches.
+rem On first run the WebUI asks once where the pi agent lives (this machine or
+rem a Docker container) and saves the choice to bridge\agent-source.txt. Later
+rem launches reuse it; change it in Settings -> Pi.
 
 cd /d "%~dp0bridge"
 rem The agent's working directory is the repo root (not bridge\), since that is
@@ -53,8 +53,8 @@ if /i "%~1"=="docker" (
   goto :docker
 )
 
-rem -- reuse a saved choice unless switch_pi_agent_source.bat deleted it --
-if exist "%SOURCE_FILE%" if "%~1"=="" (
+rem -- reuse a saved choice if one exists; a fresh install is not prompted here --
+if exist "%SOURCE_FILE%" (
   for /f "usebackq tokens=1,* delims==" %%A in ("%SOURCE_FILE%") do (
     if /i "%%A"=="source" set "SOURCE=%%B"
     if /i "%%A"=="container" set "CONTAINER=%%B"
@@ -63,75 +63,11 @@ if exist "%SOURCE_FILE%" if "%~1"=="" (
 if /i "!SOURCE!"=="native" goto :native
 if /i "!SOURCE!"=="docker" if not "!CONTAINER!"=="" goto :docker
 
-:choose
+rem -- no saved choice yet: the bridge starts on the native default and the
+rem    first-run WebUI setup asks once and saves bridge\agent-source.txt --
 set "SOURCE="
-echo.
-echo  Where does your pi agent run?
-echo    1. Natively on Windows  (pi CLI installed, no Docker)
-echo    2. Inside a Docker container
-choice /c 12 /n /m "Select [1/2]: "
-rem An explicit answer only: choice returns 255 when there is no input at all
-rem (a script or shortcut with a redirected stdin), and "errorlevel 2" would
-rem then send it down the Docker path.
-if "!errorlevel!"=="1" goto :choose_native
-if "!errorlevel!"=="2" goto :choose_docker
-echo.
-echo  No selection made - nothing changed.
-pause
-exit /b 1
-
-:choose_native
-set "SOURCE=native"
->"%SOURCE_FILE%" echo source=native
-goto :native
-
-:choose_docker
-set "SOURCE=docker"
-where docker >nul 2>nul
-if errorlevel 1 (
-  echo.
-  echo  Docker is not installed, or not on PATH.
-  echo  Install Docker Desktop, or run this again and pick 1 to use a pi that is
-  echo  installed on Windows.
-  pause
-  exit /b 1
-)
-echo.
-echo  Containers on this machine:
-set /a i=1
-for /f "tokens=1,2,3" %%A in ('docker ps -a --format "{{.Names}} {{.Image}} {{.Status}}"') do (
-  set "name_!i!=%%A"
-  echo    !i!. %%A  [%%B]
-  set /a i+=1
-)
-set /a count=i-1
-if !count! LSS 1 (
-  echo  No Docker containers found.
-  pause
-  exit /b 1
-)
-set "PICK="
-set /p PICK="Pick container number [1-!count!]: "
-if not defined PICK (
-  echo  No selection made.
-  pause
-  exit /b 1
-)
-set /a idx=1
-for /f "tokens=1" %%A in ('docker ps -a --format "{{.Names}}"') do (
-  if !idx! EQU !PICK! set "CONTAINER=%%A"
-  set /a idx+=1
-)
-if not defined CONTAINER (
-  echo  Invalid selection.
-  pause
-  exit /b 1
-)
-rem sanity: does the chosen container have pi?
-docker exec "!CONTAINER!" sh -c "command -v pi >/dev/null 2>&1" >nul 2>nul
-if errorlevel 1 echo  WARNING: no "pi" command found inside "!CONTAINER!" - it may still work if pi is on another path.
->"%SOURCE_FILE%" echo source=docker
->>"%SOURCE_FILE%" echo container=!CONTAINER!
+set "CONTAINER="
+goto :launch
 
 :docker
 :native
@@ -139,20 +75,24 @@ if /i "!SOURCE!"=="native" (
   where pi >nul 2>nul
   if errorlevel 1 (
     echo ERROR: "pi" was not found on PATH.
-    echo        Install it with: npm install -g @mariozechner/pi-coding-agent
+    echo        Install it with: npm install -g @earendil-works/pi-coding-agent
     pause
     exit /b 1
   )
-  echo Using natively installed pi CLI.
   set "PI_COMMAND=pi --mode rpc"
   set "PI_SESSION_DIR=!USERPROFILE!\.pi\agent\sessions"
-) else (
-  echo Using Docker container "!CONTAINER!".
+) else if /i "!SOURCE!"=="docker" (
+  if not defined CONTAINER (
+    echo ERROR: a Docker container name is required.
+    pause
+    exit /b 1
+  )
   docker start "!CONTAINER!" >nul 2>nul
   set "PI_COMMAND=docker exec -i !CONTAINER! pi --mode rpc"
   set "PI_SESSION_DIR=docker:!CONTAINER!:/root/.pi/agent/sessions"
 )
 
+:launch
 rem The instance route passes PI_WEBUI_PORT for the second agent; this used to
 rem stay hardcoded at 3080, so it found the first WebUI, asked to stop it, and
 rem never started the instance (issue #119).
@@ -193,7 +133,6 @@ if defined OLD_PID (
 
 echo.
 echo Pi Agent WebUI starting on http://localhost:3080
-echo (to change the pi agent source later, run switch_pi_agent_source.bat)
 endlocal & (
   set "PI_COMMAND=%PI_COMMAND%"
   set "PI_SESSION_DIR=%PI_SESSION_DIR%"

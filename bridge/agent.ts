@@ -1238,9 +1238,7 @@ server.listen(PORT, HOST, () => {
   listening = true;
   console.log(`Pi Agent WebUI`);
   console.log(`  http://localhost:${PORT}`);
-  console.log(`  agent command : ${PI_COMMAND}`);
   console.log(`  workspace     : ${WORKSPACE_DIR}`);
-  console.log(`  session dir   : ${SESSION_DIR}`);
   if (HOST === '0.0.0.0' || HOST === '::') {
     console.log('');
     console.log('  !! reachable from your network, not just this machine.');

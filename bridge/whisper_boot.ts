@@ -8,8 +8,14 @@
  * and start the server. Failures are non-fatal - the browser's own speech
  * recognition stays available.
  *
- * Env: WHISPER_PORT (8081), WHISPER_MODEL (default model id), AUTO_WHISPER=1 to
- * start it on boot anyway.
+ * Env: WHISPER_PORT (8081), WHISPER_MODEL (default model id), WHISPER_DIR (vendor
+ * folder override), AUTO_WHISPER=1 to start it on boot anyway.
+ *
+ * On Windows the official whisper.cpp zip needs the Microsoft Visual C++
+ * runtime (MSVCP140/VCRUNTIME140/VCOMP140). A fresh Windows install does not
+ * have it, and the server exits before opening its port with no message; the
+ * four redistributable DLLs are kept beside the bridge and copied next to the
+ * server executable before it is started.
  */
 import net from 'node:net';
 import fs from 'node:fs';
@@ -42,7 +48,8 @@ const WHISPER_MODELS: any[] = [
     note: 'The biggest multilingual model: best accuracy for any language, needs about 4 GB of memory and a long first download.' }
 ];
 const DEFAULT_MODEL = process.env.WHISPER_MODEL || 'ggml-base.en.bin';
-const VENDOR_DIR = path.join(__dirname, 'whisper');
+const VENDOR_DIR = process.env.WHISPER_DIR || path.join(__dirname, 'whisper');
+const WIN_RUNTIME_DIR = path.join(__dirname, 'win-runtime');
 // Note: whisper.cpp's semantic-version releases ship source only; the Windows
 // binaries are attached to the tagged nightly builds (b5130 etc.).
 // BIN_ZIP_URL is now defined above with env var override.
@@ -80,7 +87,36 @@ let whisperProc: any = null;
 let whisperState: Record<string, any> = { state: 'off', model: DEFAULT_MODEL, url: null, detail: 'not started', got: 0, total: 0 };
 let whisperStart: any = null;   // in-flight promise, so two clicks cannot download twice
 
-function tcpReachable(port?: any) {
+/* Copy the Microsoft C++ runtime DLLs shipped with the bridge next to the
+ * downloaded whisper-server.exe. Windows loads DLLs from the executable's own
+ * folder first, so app-local deployment works without installing anything or
+ * needing administrator rights. Only copies when the target is missing or a
+ * different size, so repeated starts are cheap. */
+function copyWhisperRuntime(targetDir?: any, opts: any = {}) {
+  const platform = opts.platform || process.platform;
+  if (platform !== 'win32') return [];
+  const sourceDir = opts.sourceDir || WIN_RUNTIME_DIR;
+  let names: string[] = [];
+  try { names = fs.readdirSync(sourceDir).filter((n?: any) => /\.dll$/i.test(n)); } catch { return []; }
+  try { fs.mkdirSync(targetDir, { recursive: true }); } catch { return []; }
+  const copied: string[] = [];
+  for (const name of names) {
+    const from = path.join(sourceDir, name);
+    const to = path.join(targetDir, name);
+    try {
+      const size = fs.statSync(from).size;
+      let same = false;
+      try { same = fs.statSync(to).size === size; } catch { /* missing */ }
+      if (!same) fs.copyFileSync(from, to);
+      copied.push(name);
+    } catch (e: any) {
+      console.log(`whisper STT: could not copy runtime ${name}: ${e.message}`);
+    }
+  }
+  return copied;
+}
+
+function tcpReachable(port?: any) : Promise<boolean> {
   return new Promise((resolve?: any) => {
     const s = net.connect(Number(port), '127.0.0.1');
     let settled = false;
@@ -232,24 +268,58 @@ async function doStartWhisper(modelId?: any) : Promise<any> {
       await download(MODEL_URL(modelName), model, (got?: any, total?: any) => { whisperState.got = got; whisperState.total = total; },
         MODEL_SHA256[modelName], `the model ${modelName}`);
     }
+    if (process.platform === 'win32') {
+      const copied = copyWhisperRuntime(path.dirname(serverExe));
+      if (!copied.length) console.log('whisper STT: no bundled Windows runtime DLLs found in ' + WIN_RUNTIME_DIR);
+    }
     const child = spawn(serverExe, ['-m', model, '--port', String(WHISPER_PORT), '--inference-path', '/inference'], {
       cwd: path.dirname(serverExe),
-      stdio: 'ignore',
+      stdio: ['ignore', 'pipe', 'pipe'],
     });
-    child.on('error', (e?: any) => console.log('whisper STT: failed to start:', e.message));
+    const childLog: string[] = [];
+    const takeLog = (chunk?: any) => {
+      for (const line of String(chunk).split(/\r?\n/)) {
+        const text = line.trim();
+        if (!text) continue;
+        childLog.push(text.slice(0, 300));
+        if (childLog.length > 12) childLog.shift();
+      }
+    };
+    if (child.stdout) child.stdout.on('data', takeLog);
+    if (child.stderr) child.stderr.on('data', takeLog);
+    child.on('error', (e?: any) => {
+      takeLog(e.message);
+      console.log('whisper STT: failed to start:', e.message);
+    });
+    let exitInfo: any = null;
+    child.on('exit', (code?: any, signal?: any) => { exitInfo = { code, signal }; });
     whisperProc = child;
     whisperState.detail = 'starting the server…';
-    for (let i = 0; i < 20; i++) {
-      await new Promise((r?: any) => setTimeout(r, 1000));
-      if (await tcpReachable(WHISPER_PORT)) break;
+    // Loading a large model can take a while on a spinner, but a process that
+    // exits immediately (a missing DLL, a bad flag, an unreadable model) must
+    // not sit in "starting" for 60 seconds with no reason shown.
+    let up = false;
+    for (let i = 0; i < 60; i++) {
+      await new Promise((r?: any) => setTimeout(r, 500));
+      if (exitInfo) break;
+      if (await tcpReachable(WHISPER_PORT)) { up = true; break; }
     }
-    if (await tcpReachable(WHISPER_PORT)) {
+    if (!up && !exitInfo) up = await tcpReachable(WHISPER_PORT);
+    if (up) {
       console.log(`whisper STT: serving ${modelName} at ${url}`);
       whisperState = { state: 'ready', model: modelName, url, detail: `serving ${modelName}`, got: 0, total: 0 };
       return url;
     }
-    console.log('whisper STT: server did not come up — browser voice fallback stays available');
-    whisperState = { state: 'failed', model: modelName, url: null, detail: 'the server did not come up', got: 0, total: 0 };
+    if (exitInfo) {
+      try { child.kill('SIGKILL'); } catch { /* already gone */ }
+      whisperProc = null;
+    }
+    const tail = childLog.slice(-3).join(' | ');
+    const detail = exitInfo
+      ? `the server exited (${exitInfo.code != null ? 'code ' + exitInfo.code : 'signal ' + exitInfo.signal})${tail ? ': ' + tail : ''}`
+      : 'the server did not come up' + (tail ? ': ' + tail : '');
+    console.log(`whisper STT: ${detail} — browser voice fallback stays available`);
+    whisperState = { state: 'failed', model: modelName, url: null, detail, got: 0, total: 0 };
     return null;
   } catch (e: any) {
     console.log('whisper STT: setup skipped (' + e.message + ')');
@@ -287,4 +357,4 @@ function stopWhisper() {
   } catch { /* already gone */ }
 }
 
-export { startWhisper, stopWhisper, whisperStatus, WHISPER_MODELS, DEFAULT_MODEL };
+export { startWhisper, stopWhisper, whisperStatus, copyWhisperRuntime, WHISPER_MODELS, DEFAULT_MODEL };

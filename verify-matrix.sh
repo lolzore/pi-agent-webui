@@ -137,7 +137,7 @@ if [ "$CHANGED_ONLY" = 1 ]; then
       bridge/agent.ts|bridge/agent.js) add_targets "test-agent-env.js test-stale-session-cwd.js test-plain-models.js test-goals.js test-goal-controls.js test-ui-issues.js test-resume-at-start.js test-plain-chat.js test-endpoints-container.js test-rpc-ids.js test-bash-stream.js test-settings-broadcast.js test-ext-dialog-ids.js test-ext-dialog-wedge.js test-ext-dialog-page.js test-fork-broadcast.js test-edit-fork-entry.js test-edit-branch-file.js test-edit-message-rpc.js test-agent-wedge.js test-session-rename.js test-gui-enhancements.js" ;;
       bridge/session-fork.ts|bridge/session-fork.js) add_targets "test-edit-branch-file.js test-edit-message-rpc.js" ;;
       bridge/compaction-thinking.ts|bridge/compaction-thinking.js) add_targets "test-compaction-thinking-extension.js test-compaction-extension-loaded.js" ;;
-      bridge/routes/pi.ts|bridge/routes/pi.js) add_targets "test-goals.js test-goal-controls.js test-goals-session-cwd.js test-pi-config.js test-searxng.js test-providers-tab.js test-provider-add.js test-provider-models-ui.js test-mcp-config.js test-endpoints-container.js" ;;
+      bridge/routes/pi.ts|bridge/routes/pi.js) add_targets "test-goals.js test-goal-controls.js test-goals-session-cwd.js test-pi-config.js test-searxng.js test-providers-tab.js test-provider-add.js test-provider-models-ui.js test-provider-discovery.js test-mcp-config.js test-endpoints-container.js" ;;
       bridge/routes/sessions.ts|bridge/routes/sessions.js) add_targets "test-resume-at-start.js test-ui-issues.js test-pending-row-session.js test-endpoints.js test-endpoints-container.js test-docker-mode.js test-plain-chat.js test-session-scan-cache.js test-session-rename.js" ;;
       bridge/routes/websearch.ts|bridge/routes/websearch.js) add_targets "test-websearch-setup.js test-camoucat-install.js test-searxng-native.js test-searxng.js" ;;
       bridge/routes/statistics.ts|bridge/routes/statistics.js) add_targets "test-statistics.js" ;;
@@ -146,7 +146,8 @@ if [ "$CHANGED_ONLY" = 1 ]; then
       bridge/routes/instances.ts|bridge/routes/instances.js) add_targets "test-start-instance.js test-instance-fixes.js" ;;
       bridge/routes/*.ts|bridge/routes/*.js) add_targets "test-endpoints.js test-endpoints-container.js test-bridge-hardening.js test-reveal.js" ;;
       bridge/sessions.ts|bridge/sessions.js) add_targets "test-session-lines.js test-sidebar-anchor.js test-pending-row-session.js test-statistics.js test-scan-error.js test-scan-missing.js test-session-scan-cache.js test-gui-enhancements.js test-session-rename.js" ;;
-      bridge/llama.ts|bridge/llama.js) add_targets "test-providers-tab.js test-provider-add.js test-llama-probe.js" ;;
+      bridge/llama.ts|bridge/llama.js) add_targets "test-providers-tab.js test-provider-add.js test-provider-discovery.js test-llama-probe.js" ;;
+      bridge/whisper_boot.ts|bridge/whisper_boot.js|bridge/win-runtime/*) add_targets "test-whisper.js" ;;
       bridge/*.ts|bridge/*.js) add_targets "test-endpoints.js test-endpoints-container.js" ;;
       web/src/extension-ui.ts) add_targets "test-goals.js test-ui-issues.js test-extension-errors.js test-ext-dialog-page.js" ;;
       web/src/instances.ts) add_targets "test-instances.js test-start-instance.js test-instance-keepalive.js test-instance-fixes.js" ;;
@@ -160,13 +161,13 @@ if [ "$CHANGED_ONLY" = 1 ]; then
       web/src/agent-source.ts) add_targets "test-setup-pi-choice.js test-agent-source.js" ;;
       web/src/stream.ts) add_targets "test-stray-one.js test-ui-issues.js test-compaction.js test-compaction-noop.js test-tool-preview.js test-issues-284-292.js test-open-issues.js test-pending-dots.js" ;;
       web/src/sessions.ts) add_targets "test-media-observers.js test-ui-issues.js test-resume-at-start.js test-session-folders.js test-rapid-switch.js test-sidebar-anchor.js test-pending-row-session.js test-session-title.js test-fork-edit.js test-plain-chat.js test-run-clock.js test-ctx-sessions.js test-reload-running-tool.js test-issues-284-292.js" ;;
-      web/style.css) add_targets "test-ui-issues.js test-stray-one.js test-goals.js test-settings-grid.js test-settings-paint.js test-pill-stability.js test-run-clock.js test-stream-scroll.js test-scrollbar.js test-ui-uniformity.js test-pet.js test-pet-frames.js test-issues-284-292.js test-prov-adv-style.js test-font-preview.js test-context-menu.js" ;;
+      web/style.css) add_targets "test-ui-issues.js test-stray-one.js test-goals.js test-settings-grid.js test-settings-paint.js test-pill-stability.js test-run-clock.js test-stream-scroll.js test-scrollbar.js test-ui-uniformity.js test-pet.js test-pet-frames.js test-issues-284-292.js test-font-preview.js test-context-menu.js" ;;
       web/src/clock.ts) add_targets "test-run-clock.js" ;;
-      web/src/pi-panel.ts) add_targets "test-providers-tab.js test-provider-add.js test-provider-models-ui.js test-mcp-config.js test-provider-advanced.js test-prov-adv-style.js" ;;
+      web/src/pi-panel.ts) add_targets "test-providers-tab.js test-provider-add.js test-provider-models-ui.js test-provider-discovery.js test-mcp-config.js" ;;
       web/src/model-menu.ts) add_targets "test-font-preview.js test-menu-position.js test-settings-open.js test-slash-menu.js" ;;
       web/src/settings-ui.ts) add_targets "test-ui-issues.js test-settings-grid.js test-settings-open.js test-settings-voices.js test-tts-settings.js test-tts-key.js test-websearch-setup.js test-setup-packages.js test-agent-source.js test-pi-config.js test-issues-284-292.js test-font-preview.js test-instance-fixes.js" ;;
       web/src/settings-state.ts|web/src/settings-store.ts) add_targets "test-settings-open.js test-tts-key.js test-tts-key-page.js test-settings-grid.js test-pet.js test-issues-284-292.js" ;;
-      web/src/app.ts|web/index.html) add_targets "test-providers-tab.js test-provider-add.js test-compaction.js test-compaction-noop.js test-ui-issues.js test-goals.js test-resume-at-start.js test-settings-open.js test-build-assets.js test-menu-position.js test-slash-menu.js test-pi-config.js test-plain-chat.js test-statistics.js test-rpc-ids.js test-bash-stream.js test-settings-broadcast.js test-tts-key.js test-pet.js test-pet-frames.js test-reload-running-tool.js test-ctx-sessions.js test-issues-284-292.js test-font-preview.js" ;;
+      web/src/app.ts|web/index.html) add_targets "test-providers-tab.js test-provider-add.js test-provider-discovery.js test-compaction.js test-compaction-noop.js test-ui-issues.js test-goals.js test-resume-at-start.js test-settings-open.js test-build-assets.js test-menu-position.js test-slash-menu.js test-pi-config.js test-plain-chat.js test-statistics.js test-rpc-ids.js test-bash-stream.js test-settings-broadcast.js test-tts-key.js test-pet.js test-pet-frames.js test-reload-running-tool.js test-ctx-sessions.js test-issues-284-292.js test-font-preview.js" ;;
       web/src/statistics.ts) add_targets "test-statistics.js" ;;
       web/src/shorts.ts) add_targets "test-browser-pane.js test-endpoints.js" ;;
       web/src/composer.ts|web/src/slash.ts) add_targets "test-statistics.js test-slash-menu.js test-bash-stream.js test-issues-284-292.js test-composer-preview.js test-edit-fork-entry.js" ;;
@@ -711,15 +712,13 @@ if [ -n "$SPATH" ]; then
     # A pending task is told by motion, not by a frozen ellipsis.
     run "pending: a trailing ellipsis becomes animated dots, and only there" \
         node "$V/test-pending-dots.js" "$BROWSER"
-    # The provider form's advanced settings, and the rule that a blank box writes
-    # nothing so pi keeps deciding for itself.
-    run "providers: advanced settings write nothing when blank, and never flatten a list" \
-        node "$V/test-provider-advanced.js" "http://127.0.0.1:$PORT" "$BROWSER"
-    run "providers: the advanced fields look like the rest of the form" \
-        node "$V/test-prov-adv-style.js" "http://127.0.0.1:$PORT" "$BROWSER"
-    # The first-run screen has to appear, and the pi location it asks about has to
-    # save. This one starts its own bridge on a scratch agent dir.
-    run "first run: the setup screen appears and its pi location saves" \
+    # Custom provider capabilities/context/thinking come from the endpoint's
+    # /v1/models (and llama.cpp /props), saved per model without manual fields.
+    run "providers: custom model context, vision and thinking come from /v1/models" \
+        node "$V/test-provider-discovery.js" "$BROWSER"
+    # The first-run screen has to appear, and its pi location picker has to save
+    # (the launcher asks nothing in the terminal). Own bridge, scratch agent dir.
+    run "first run: the setup screen appears, asks pi location once and saves it" \
         node "$V/test-setup-pi-choice.js" "$BROWSER"
     # Issue #51: the slash menu is appended to <body>, so nothing in the composer
     # ever saw a click elsewhere on the page and it stayed up until Escape.
@@ -900,14 +899,13 @@ if [ -n "$SPATH" ]; then
     run "statistics: /statistics renders per-model and total usage from all sessions" \
         node "$V/test-statistics.js" "$BROWSER"
 
-    # The Linux/macOS launcher's first-run prompt used `[ -n "$CONTAINER" ] && ...`
-    # under `set -e`; the false test on the native path exited before the bridge
-    # started, while still saving the answer (so the second launch worked).
-    run "launcher: first run saves the pi location and starts the bridge" \
+    # The launcher no longer prompts in the terminal for the pi location: the
+    # first-run WebUI setup asks once and saves it for the next launch.
+    run "launcher: first run starts the bridge without a terminal pi prompt" \
         node "$V/test-start-webui-firstrun.js"
 
-    # Issue #157: the pi location (native/docker) is asked in the WebUI now.
-    run "agent source: the pi location is asked in the WebUI" \
+    # Issue #157: the pi location (native/docker) is asked in setup and Settings.
+    run "agent source: the pi location is asked in setup and Settings" \
         node "$V/test-agent-source.js" "$BROWSER"
 
     # Issue #160: a long streamed answer must stay pinned, and the streaming
@@ -958,6 +956,8 @@ if [ -n "$SPATH" ]; then
         node "$V/test-provider-add.js"
     run "providers: custom provider models show in the model selection UI after reload" \
         node "$V/test-provider-models-ui.js" "$BROWSER"
+    run "whisper: local server starts on demand and ships the Windows runtime DLLs" \
+        node "$V/test-whisper.js"
     # Issue #106: opening Settings must not start a llama-probe storm. The
     # bridge caches an empty answer and the providers retries only run while
     # that tab is shown; this test runs a bridge whose llama server is a closed

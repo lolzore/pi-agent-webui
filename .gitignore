@@ -59,6 +59,8 @@ pi-desktop/windows/**/.vs/
 *.msixbundle
 *.nupkg
 *.tgz
+# Microsoft VC++ runtime DLLs redistributed next to whisper-server.exe on Windows
+!bridge/win-runtime/*.dll
 
 # NuGet / MSBuild restore output
 project.assets.json

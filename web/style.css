@@ -1071,25 +1071,6 @@ dialog#setup-dialog h3 { margin: 0 0 2px; }
 .prov-empty { font-size: 12px; color: var(--text-dim); }
 .prov-actions { margin-top: 10px; }
 
-/* Advanced provider settings, collapsed by default. A wrong context window is
-   worse than no context window - it overrides whatever pi would have chosen - so
-   the panel stays shut unless the person opens it. */
-.prov-adv { margin: 4px 0 0; }
-.prov-adv > summary {
-  cursor: pointer; font-size: 12.5px; color: var(--text-dim);
-  list-style: none; display: inline-flex; align-items: center; gap: 7px;
-  padding: 3px 0;
-}
-.prov-adv > summary::-webkit-details-marker { display: none; }
-.prov-adv > summary::before {
-  content: '\25B8';   /* ▸ */
-  display: inline-block; transition: transform .12s ease;
-}
-.prov-adv[open] > summary::before { transform: rotate(90deg); }
-.prov-adv > summary:hover { color: var(--text); }
-.prov-adv-note { font-size: 11px; color: var(--text-dim); font-weight: 400; }
-.prov-adv > .hint { margin: 6px 0 8px; }
-
 /* State of the provider picked in the /login picker. */
 .auth-status { font-size: 12px; color: var(--text-dim); margin: 8px 0 0; min-height: 15px; }
 .auth-status.ok { color: var(--green); }

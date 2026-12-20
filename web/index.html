@@ -258,6 +258,18 @@
 <dialog id="setup-dialog">
   <h3>Welcome to Pi Agent</h3>
   <p class="setup-sub">One-time setup — everything here can be changed later in Settings.</p>
+  <div class="settings-grid" id="setup-pi-grid">
+    <label for="setup-pi-source">Pi location</label>
+    <div class="rate-row">
+      <select id="setup-pi-source">
+        <option value="native">on this machine</option>
+        <option value="docker">in a docker container</option>
+      </select>
+      <select id="setup-pi-container" class="hidden"></select>
+    </div>
+    <label></label>
+    <p class="hint" id="setup-pi-hint"></p>
+  </div>
   <div id="setup-step-packages">
     <p class="setup-sub">Recommended packages. Ticked ones are installed when you finish, and the agent
       restarts to pick them up.</p>
@@ -725,31 +737,8 @@
       <label>Models</label>
       <textarea id="prov-models" rows="4" placeholder="one model id per line (optional)" spellcheck="false"></textarea>
       <label></label>
-      <label class="check-label"><input id="prov-vision" type="checkbox"> these models can see images — without this pi refuses to send a picture to them<span class="prov-vision-note"></span></label>
+      <p class="hint" id="prov-models-note">Model names, context windows, image input and thinking levels are read from the endpoint's <code>/v1/models</code> when it publishes them (llama.cpp's <code>/props</code> is checked too), so there is nothing to set by hand here.</p>
     </div>
-    <!-- Advanced per-model settings, behind a disclosure. Most people never need
-         them and a wrong number here is worse than none, so they stay collapsed.
-         Every field is optional and blank means "write nothing": the bridge copies
-         only the fields that are defined, so an empty box leaves the value absent
-         and pi decides it. That is the rule this panel follows. -->
-    <details class="prov-adv" id="prov-adv">
-      <summary>Advanced settings <span class="prov-adv-note">optional — blank leaves it to pi</span></summary>
-      <p class="hint">These apply to <b>every</b> model in the list above. A blank box writes nothing at all, so pi uses its own value — which is what you want unless you know better. Model discovery cannot fill these: an OpenAI-style <code>/v1/models</code> answer carries model ids only, never a context length.</p>
-      <div class="settings-grid">
-        <label for="prov-adv-name">Display name</label>
-        <input id="prov-adv-name" type="text" placeholder="blank — use the model id" autocomplete="off">
-        <label for="prov-adv-ctx">Context window</label>
-        <input id="prov-adv-ctx" type="number" min="1" step="1" placeholder="blank — pi decides" autocomplete="off">
-        <label for="prov-adv-max">Max output tokens</label>
-        <input id="prov-adv-max" type="number" min="1" step="1" placeholder="blank — pi decides" autocomplete="off">
-        <label for="prov-adv-reasoning">Thinking support</label>
-        <select id="prov-adv-reasoning">
-          <option value="">leave as it is (new models default to on)</option>
-          <option value="on">supports thinking</option>
-          <option value="off">no thinking</option>
-        </select>
-      </div>
-    </details>
     <div class="rate-row prov-actions">
       <button id="btn-prov-discover" class="btn small" title="Fetch the model list from the base URL above and fill the Models field">discover models</button>
       <button id="btn-prov-test" class="btn small" title="Send a minimal completion to verify the URL + API + key actually work (catches misconfigured endpoints that return empty replies)">test connection</button>

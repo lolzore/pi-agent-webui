@@ -243,7 +243,7 @@ verify-matrix.sh        full verification suite
 ## Troubleshooting
 
 - **Port already in use** — set `PORT` (or `PI_WEBUI_PORT` for Docker Compose) to another port.
-- **`pi` not found / agent exits immediately** — install pi or set `PI_COMMAND`. The bridge prints the agent command and its exit reason.
+- **`pi` not found / agent exits immediately** — install pi or set `PI_COMMAND`. The bridge logs the agent's exit reason.
 - **Agent crashed** — the banner offers **Restart agent**. The same session is resumed if its file is still valid.
 - **No microphone on a LAN address** — browsers only allow microphone access on secure contexts; use `localhost` or HTTPS.
 - **Fonts look wrong** — the interface font is a setting; code and counters intentionally use the monospace stack. A custom font must be installed under the family name the picker shows.

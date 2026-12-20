@@ -36,8 +36,9 @@ npm run build
 start-webui.bat           # Windows
 ```
 
-`start-webui.sh` / `start-webui.bat` ask once whether pi runs natively or in a
-container, remember the answer in `bridge/agent-source.txt`, and serve the UI on
+On first run the WebUI asks once whether pi runs natively or in a container and
+remembers the answer in `bridge/agent-source.txt` (changeable later in Settings -> PI);
+the launchers start the bridge without asking in the terminal, and serve the UI on
 <http://localhost:3080>. To run the bridge directly:
 
 ```sh
