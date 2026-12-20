@@ -125,7 +125,7 @@ for (const target of TARGETS) {
   await fs.cp(path.join(ROOT, 'web', 'dist'), path.join(folder, 'web', 'dist'), { recursive: true });
   // The bridge looks for its built-in extensions next to its runtime files; the
   // SEA folder needs them copied in or those features are silently off there.
-  for (const ext of ['compaction-thinking.js', 'bash-timeout.js']) {
+  for (const ext of ['compaction-thinking.js', 'bash-timeout.js', 'gui-enhancements.js']) {
     try {
       await fs.copyFile(path.join(ROOT, 'bridge', ext), path.join(folder, 'bridge', ext));
     } catch { /* not built: the extension is optional */ }

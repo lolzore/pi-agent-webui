@@ -46,6 +46,21 @@ try { fs.symlinkSync(SECRET, path.join(T, 'leak.txt')); } catch { /* no symlink 
   if (!tool) fail('registerTool was never called - the extension registered nothing');
   if (tool.name !== 'reference_file') fail(`registered as "${tool.name}", expected "reference_file"`);
 
+  /* The agent has to know what the tool renders, where paths are resolved, and
+   * that blocked web links belong in Camoucat rather than raw fetches. */
+  const guidance = [tool.description || '', tool.promptSnippet || '', ...(tool.promptGuidelines || [])].join('\n');
+  if (!/inline (?:image )?preview/i.test(guidance) || !/video.*audio|audio.*video/i.test(guidance) || !/player/i.test(guidance)) {
+    fail('reference_file guidance does not explain how images/video/audio render for the user');
+  }
+  if (!/workspace root|working directory/i.test(guidance) || !/outside the workspace|refused/i.test(guidance)) {
+    fail('reference_file guidance does not explain workspace path resolution and containment');
+  }
+  if (!/Camoucat/i.test(guidance) || !/blocked|403|Cloudflare/i.test(guidance)) {
+    fail('reference_file guidance does not mention using Camoucat when direct links are blocked');
+  }
+  if (!Array.isArray(tool.promptGuidelines) || tool.promptGuidelines.length < 3) fail('reference_file has too little prompt guidance');
+  console.log('  guidance explains user rendering, workspace paths, and Camoucat for blocked links');
+
   const prev = process.cwd();
   process.chdir(T);
   const run = async (p) => {
@@ -85,10 +100,14 @@ try { fs.symlinkSync(SECRET, path.join(T, 'leak.txt')); } catch { /* no symlink 
     }
     console.log(`  all ${escapes.length} escapes were refused, and none names the path back`);
 
-    // 4. no path at all is not a crash
+    // 4. a directory is not a file reference
+    r = await run('sub');
+    if (r.details.ok) fail('a directory was accepted as a file reference');
+
+    // 5. no path at all is not a crash
     r = await tool.execute('call-2', {});
     if ((r.content || []).length !== 1) fail('a missing path produced nothing');
-    console.log('  a missing path is handled rather than throwing');
+    console.log('  a missing path and a directory are handled rather than throwing');
   } finally {
     process.chdir(prev);
   }

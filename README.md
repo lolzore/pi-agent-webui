@@ -31,6 +31,8 @@ One pi process serves every connected window. The bridge relays every RPC comman
 | **pi** | 1.10.0 or newer. `npm install -g @earendil-works/pi-coding-agent` (the original `@mariozechner/pi-coding-agent` package also works), or a container that already runs pi. The WebUI talks to pi's RPC mode, so anything from 1.4.0 up should work; [docs/pi-compat.md](docs/pi-compat.md) records what was checked at each jump. |
 | **Browser** | A current Chromium-based browser for voice input; any modern browser for the rest. |
 
+On Windows, pi's `bash` tool needs Git Bash. If it is missing, the bridge automatically downloads the official portable MinGit into `bridge/git-bash/` (about 52 MB, once, no administrator rights), adds it to the agent's `PATH`, and restarts an idle agent so the bash tool becomes available. Existing Git for Windows installations are used instead when found.
+
 ## Quick start
 
 ### Single-file executable
@@ -50,8 +52,9 @@ On the first run it extracts the embedded files to a stable runtime directory an
 | WebUI settings | `<runtime>\webui-settings.json` | `<runtime>/webui-settings.json` |
 | Uploads | `<runtime>\uploads` | `<runtime>/uploads` |
 | Whisper.cpp + models | `<runtime>\bridge\whisper` | `<runtime>/bridge/whisper` |
+| Git Bash (Windows, if missing) | `<runtime>\bridge\git-bash` | — |
 
-`PI_WEBUI_RUNTIME_DIR` moves the whole runtime (and therefore the settings and uploads) somewhere else. A new build refreshes the code and assets in place but leaves `bridge/whisper` alone, so the optional ~200 MB whisper download survives upgrades.
+`PI_WEBUI_RUNTIME_DIR` moves the whole runtime (and therefore the settings and uploads) somewhere else. A new build refreshes the code and assets in place but leaves `bridge/whisper` and `bridge/git-bash` alone, so the optional ~200 MB whisper download and the Windows Git Bash runtime survive upgrades.
 
 Pi's own configuration, authentication and session files are not part of the runtime; they stay in the pi agent directory (`~/.pi/agent` by default).
 
@@ -122,6 +125,9 @@ PI_COMMAND="node mock_agent.js" npm start
 | `PI_WEBUI_DEBUG_RPC` | unset | `1` logs every RPC and session change to the console. |
 | `PI_TELEMETRY` | `0` | Passed to pi. Set `1` to opt back into pi's install/update telemetry. |
 | `PI_SKIP_VERSION_CHECK` | `1` | Passed to pi, so it does not query `pi.dev` for a newer release. |
+| `PI_GIT_BASH_DIR` | `bridge/git-bash` | Windows: managed MinGit/Git Bash install directory. |
+| `PI_GIT_BASH_URL` | pinned Git for Windows release | Windows: override the MinGit ZIP download URL. |
+| `PI_GIT_BASH_NO_DOWNLOAD` | unset | Windows: `1` disables the automatic Git Bash download. |
 | `WHISPER_PORT` | `8081` | Local whisper.cpp server port. |
 | `WHISPER_MODEL` | `ggml-base.en.bin` | Default whisper model. |
 | `AUTO_WHISPER` | unset | `1` starts the local whisper server with the bridge. |
@@ -137,6 +143,7 @@ PI_COMMAND="node mock_agent.js" npm start
 | Last-session record | `<runtime>/webui-last-session.json` | `PI_AGENT_DIR/webui-last-session-<source>.json` |
 | Uploads | `<runtime>/uploads` | `WORKSPACE_DIR/uploads` (`/workspace/uploads` in Docker) |
 | Whisper.cpp and models | `<runtime>/bridge/whisper` | `bridge/whisper` (`/app/bridge/whisper` in Docker) |
+| Git Bash (Windows, if missing) | `<runtime>/bridge/git-bash` | `bridge/git-bash` |
 | Sessions | `PI_SESSION_DIR` | `PI_SESSION_DIR` (default `~/.pi/agent/sessions`) |
 | pi config, auth, models | `PI_AGENT_DIR` | `PI_AGENT_DIR` (default `~/.pi/agent`; `/root/.pi` in Docker) |
 | Pet sprites | `PI_AGENT_DIR/pets` | `PI_AGENT_DIR/pets` |

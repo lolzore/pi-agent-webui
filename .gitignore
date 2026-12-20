@@ -2,6 +2,8 @@
 bridge/node_modules/
 pi-desktop/node_modules/
 bridge/whisper/
+bridge/git-bash/
+bridge/.git-bash-*
 uploads/
 workspace/
 workspace;C/

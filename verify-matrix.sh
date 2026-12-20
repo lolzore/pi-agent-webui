@@ -150,6 +150,7 @@ if [ "$CHANGED_ONLY" = 1 ]; then
       bridge/whisper_boot.ts|bridge/whisper_boot.js|bridge/win-runtime/*) add_targets "test-whisper.js" ;;
       bridge/*.ts|bridge/*.js) add_targets "test-endpoints.js test-endpoints-container.js" ;;
       web/src/extension-ui.ts) add_targets "test-goals.js test-ui-issues.js test-extension-errors.js test-ext-dialog-page.js" ;;
+      bridge/git-bash.ts|bridge/git-bash.js) add_targets "test-git-bash.js" ;;
       web/src/instances.ts) add_targets "test-instances.js test-start-instance.js test-instance-keepalive.js test-instance-fixes.js" ;;
       web/src/context-menu.ts|web/src/media.ts) add_targets "test-context-menu.js test-media-observers.js" ;;
       pi-electron/main.ts) add_targets "test-context-menu.js" ;;
@@ -728,6 +729,10 @@ if [ -n "$SPATH" ]; then
     # streaming, and manual compaction thinking.
     run "issues: slash actions, hidden blocks, streaming menus, keepalive, compact thinking" \
         node "$V/test-issues-284-292.js" "http://127.0.0.1:$PORT" "$BROWSER"
+    # Windows has no bash tool until Git Bash exists; MinGit is downloaded into
+    # the runtime and put first on the agent PATH.
+    run "git bash: Windows provisions MinGit and exposes bash on PATH" \
+        node "$V/test-git-bash.js"
     # Issue #60: a markdown table used to arrive as literal pipes.
     run "markdown: tables render, with alignment and inline markdown" \
         node "$V/test-markdown-tables.js" "http://127.0.0.1:$PORT" "$BROWSER"

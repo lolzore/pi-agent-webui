@@ -13,6 +13,7 @@
 import * as sessionModes from './session-modes.js';
 import * as plainModels from './plain-models.js';
 import { createBranchFile, editMessageInPlace } from './session-fork.js';
+import { applyGitBashEnv, ensureGitBash } from './git-bash.js';
 
 export default function agentSupervision(deps?: any) {
   const {
@@ -98,6 +99,9 @@ let agentIdleTimer: any = null;
  * it, its own id, and the command so session changes can be tracked. */
 const pendingOwner: Map<any, any> = new Map();
 let wireReqId = 0;
+let gitBashInstallStarted = false;
+let gitBashRestartPending = false;
+let gitBashReadyPath: any = null;
 // RPCs issued by the bridge itself (session bookkeeping): their responses are
 // consumed here instead of being routed to a client socket.
 const bridgePending: Map<any, any> = new Map(); // request id -> { resolve, reject }
@@ -213,6 +217,13 @@ function noteAgentActivity(obj?: any) {
   switch (obj.type) {
     case 'agent_start': agentStatus.busy = true; break;
     case 'agent_settled':
+      agentStatus.busy = false;
+      /* Git Bash finished installing while a turn was in flight: restart once
+       * the turn is really over so the next bash call uses the managed PATH. */
+      if (gitBashRestartPending) {
+        setTimeout(() => { if (gitBashRestartPending) restartAgentForGitBash(); }, 300).unref?.();
+      }
+      break;
     case 'agent_end': agentStatus.busy = false; break;
     /* pi reports a rename here, and this is the only moment the bridge hears
      * about one. The entry pi appends to the session file for it can end up
@@ -478,6 +489,51 @@ async function runAgentProbe(): Promise<void> {
   scheduleAgentProbe();
 }
 
+/* Restarting an idle agent after the one-time Git Bash install is what makes
+ * the bash tool appear without the user pressing /reload. If a turn is running
+ * the restart is deferred until agent_settled. */
+function restartAgentForGitBash() {
+  if (shuttingDown) return;
+  if (!agent) { gitBashRestartPending = false; return; }
+  if (agentStatus.busy || agentStatus.compacting || agentStatus.resuming) {
+    gitBashRestartPending = true;
+    return;
+  }
+  gitBashRestartPending = false;
+  console.log('bash: Git Bash installed - restarting the agent so its bash tool can use it');
+  const old = agent;
+  agent = null;
+  killTree(old);
+  broadcast({ bridge: 'git_bash', ok: true, restarted: true, path: gitBashReadyPath });
+  setTimeout(() => { if (!agent && !shuttingDown) startAgent(); }, 150).unref?.();
+}
+
+function maybeAutoInstallGitBash(available?: any) {
+  if (!isWin || available || gitBashInstallStarted || shuttingDown) return;
+  gitBashInstallStarted = true;
+  ensureGitBash().then((res: any) => {
+    if (!res || !res.ok) {
+      gitBashInstallStarted = false;
+      const error = (res && res.error) || 'download failed';
+      console.warn(`bash: automatic Git Bash install failed: ${error}`);
+      broadcast({ bridge: 'git_bash', ok: false, error });
+      return;
+    }
+    gitBashReadyPath = res.path || null;
+    if (agent && !agentStatus.busy && !agentStatus.compacting && !agentStatus.resuming) {
+      restartAgentForGitBash();
+    } else {
+      gitBashRestartPending = true;
+      broadcast({ bridge: 'git_bash', ok: true, restarted: false, path: gitBashReadyPath });
+    }
+  }).catch((e: any) => {
+    gitBashInstallStarted = false;
+    const error = e && e.message ? e.message : String(e);
+    console.warn(`bash: automatic Git Bash install failed: ${error}`);
+    broadcast({ bridge: 'git_bash', ok: false, error });
+  });
+}
+
 function startAgent() {
   if (agent) return agent;
   // A new child makes any resume belonging to the previous one moot; clearing
@@ -562,6 +618,12 @@ function startAgent() {
   const nativePi = agentMode !== 'plain'
     && !/^\s*docker\s+exec\b/i.test(PI_COMMAND)
     && /(^|[\s"'/\\])pi(?:\.cmd|\.exe)?(?=[\s"']|$)/.test(PI_COMMAND);
+  /* Windows native pi needs Git Bash on PATH for its bash tool. Plain chats and
+   * docker-exec agents have no host-side bash tool, so leave those envs alone. */
+  const gitBashEnv: any = nativePi
+    ? applyGitBashEnv(childEnv)
+    : { available: true, skipped: true };
+  if (gitBashEnv.available) gitBashRestartPending = false;
   let disabledBuiltins: string[] = [];
   try {
     const ps: any = JSON.parse(fs.readFileSync(PI_SETTINGS_FILE, 'utf8'));
@@ -617,6 +679,8 @@ function startAgent() {
     });
     return null;
   }
+
+  if (nativePi) maybeAutoInstallGitBash(gitBashEnv.available);
 
   // Writing to an agent that is on its way out raises EPIPE / ECONNRESET on the
   // next flush, not on the write itself - so `child.stdin.writable` is true at

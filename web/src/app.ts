@@ -454,6 +454,12 @@ export function connect() {
     else if (msg.bridge === 'session_forked' || msg.bridge === 'session_edited') {
       refreshMessages().catch(() => {});
     }
+    /* Windows had no Git Bash, so the bash tool failed until the bridge
+     * downloaded Git for Windows and restarted the agent with it on PATH. */
+    else if (msg.bridge === 'git_bash') {
+      if (msg.ok) toast(msg.restarted ? 'Git Bash installed — the bash tool is ready' : 'Git Bash installed — it will be available after this turn');
+      else toast(`Could not install Git Bash automatically: ${msg.error || 'download failed'}`, 'warning');
+    }
     /* The bridge found the agent stopped answering and is restarting it. Say so:
      * before this, a wedged agent looked exactly like a slow one, because the
      * controls did nothing and the socket stayed open. The restart re-runs the

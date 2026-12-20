@@ -86,6 +86,7 @@ const entries = [
   { rel: 'bridge/server.cjs', file: serverCjs },
   { rel: 'bridge/compaction-thinking.js', file: path.join(BRIDGE, 'compaction-thinking.js') },
   { rel: 'bridge/bash-timeout.js', file: path.join(BRIDGE, 'bash-timeout.js') },
+  { rel: 'bridge/gui-enhancements.js', file: path.join(BRIDGE, 'gui-enhancements.js') },
 ];
 for (const rel of (await walk(WEB_DIST)).sort()) {
   entries.push({ rel: path.join('web', 'dist', rel).split(path.sep).join('/'), file: path.join(WEB_DIST, rel) });
