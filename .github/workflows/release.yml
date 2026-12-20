@@ -100,7 +100,7 @@ jobs:
           **Linux** - AppImage (chmod +x, run) or .deb
           **Windows** - portable .exe (run it anywhere, nothing to install)
           **WebUI only** - pi-webui-*.tar.gz (Linux) or .zip (Windows): a native bridge executable plus web/dist, no Electron window and no separate Node install
-          **Single-file WebUI** - pi-webui (Linux) and pi-webui.exe (Windows): the whole browser UI and bridge in one ~1.9 MB executable. Node and pi are still needed, but there is no checkout or npm install; the first run extracts the UI to a cache next to the user's data.
+          **Single-file WebUI** - pi-webui (Linux) and pi-webui.exe (Windows): the whole browser UI and bridge in one ~0.9 MB executable. Node and pi are still needed, but there is no checkout or npm install; the first run extracts the UI to a cache next to the user's data.
 
           The desktop app starts its own bridge and needs nothing installed: no node, no npm, no separate WebUI. The standalone binaries still need pi (or a docker exec command) because they are the bridge, not the agent."
           JSON=$(BODY="$BODY" node -e 'process.stdout.write(JSON.stringify({tag_name: process.env.TAG, name: "Pi Agent " + process.env.TAG, body: process.env.BODY, draft: false}))')
