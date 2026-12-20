@@ -2344,13 +2344,19 @@ export function refreshAvatars() {
       uprev.style.visibility = 'hidden';
     }
   }
-  // These two only make sense for a picture that exists. Leaving them visible
-  // on an empty row put three buttons beside "Profile image" and made the
-  // upload button look like one of a set rather than the way in.
+  // Crop/clear only make sense for a picture that exists - for both sides.
+  // Leaving them visible on an empty row put three buttons beside the avatar
+  // field and made the upload button look like one of a set rather than the
+  // way in.
   const hasAvatar = !!SET.avatar;
   for (const id of ['btn-avatar-crop', 'btn-avatar-clear']) {
     const b = $(id);
     if (b) b.classList.toggle('hidden', !hasAvatar);
+  }
+  const hasUserAvatar = !!SET.userAvatar;
+  for (const id of ['btn-user-avatar-crop', 'btn-user-avatar-clear']) {
+    const b = $(id);
+    if (b) b.classList.toggle('hidden', !hasUserAvatar);
   }
 }
 
@@ -2820,8 +2826,8 @@ wireDropRow($('set-avatar-preview') && $('set-avatar-preview').closest('.avatar-
 // Issue #7: the reader's own picture takes a dropped file too, like the agent's.
 wireDropRow($('set-user-avatar-preview') && $('set-user-avatar-preview').closest('.avatar-row'), (f?: any) => acceptUserAvatarFile(f), 'Your picture');
 wireDropRow($('bg-input') && $('bg-input').closest('.rate-row'), (f?: any) => setBackgroundFromFile(f), 'Background');
-wireDropRow($('setup-avatar-preview') && $('setup-avatar-preview').closest('.avatar-row'), (f?: any) => acceptAvatarFile(f), 'Profile image');
-wireDropRow($('setup-bg-upload') && $('setup-bg-upload').closest('.rate-row'), (f?: any) => setBackgroundFromFile(f), 'Background');
+wireDropRow($('setup-avatar-preview') && $('setup-avatar-preview').closest('.avatar-row'), (f?: any) => acceptAvatarFile(f), 'Agent pfp');
+wireDropRow($('setup-user-avatar-preview') && $('setup-user-avatar-preview').closest('.avatar-row'), (f?: any) => acceptUserAvatarFile(f), 'Your pfp');
 
 /* The empty part of the session list: right-click for a new folder, drop a
  * session there to take it out of its folder. */

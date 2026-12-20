@@ -118,12 +118,8 @@ const call = (method, body) => new Promise((resolve, reject) => {
   }
   const ui = JSON.parse(await evalJs(`(async () => JSON.stringify(await (async () => {
     const res = {};
-    res.hasBoth = !!document.getElementById('set-pi-source') && !!document.getElementById('setup-pi-source');
-    // On the first-run screen the pi location must come before the package
-    // step, not buried in the preferences below it.
-    const piGrid = document.getElementById('setup-pi-grid');
-    const packages = document.getElementById('setup-step-packages');
-    res.setupPiFirst = !!(piGrid && packages && (piGrid.compareDocumentPosition(packages) & Node.DOCUMENT_POSITION_FOLLOWING));
+    res.hasSettings = !!document.getElementById('set-pi-source') && !!document.getElementById('set-pi-container');
+    res.setupPiGone = !document.getElementById('setup-pi-grid') && !document.getElementById('setup-pi-source') && !document.getElementById('setup-pi-container');
     openSettings();
     await new Promise((r) => setTimeout(r, 400));
     const src = document.getElementById('set-pi-source');
@@ -145,14 +141,14 @@ const call = (method, body) => new Promise((resolve, reject) => {
     res.saved = await fetch('/api/agent-source').then((r) => r.json());
     return res;
   })()))()`));
-  if (!ui.hasBoth) fail('the pi location is not asked in both places (settings + setup): ' + JSON.stringify(ui));
-  if (!ui.setupPiFirst) fail('the pi location is not the first thing on the setup screen');
+  if (!ui.hasSettings) fail('the pi location is missing from Settings');
+  if (!ui.setupPiGone) fail('the pi location is still duplicated on the first-run setup screen');
   if (ui.options.join(',') !== 'native,docker') fail('the source picker offers the wrong choices: ' + JSON.stringify(ui.options));
   if (!/nothing saved|saved:|PI_COMMAND/.test(ui.hint || '')) fail('the hint does not explain the state: ' + JSON.stringify(ui.hint));
   if (!ui.boxVisible) fail('choosing docker did not reveal the container picker');
   if (!ui.saved || ui.saved.source !== 'docker') fail('the UI did not save the choice through the bridge: ' + JSON.stringify(ui.saved));
   if (problems.length) fail('the page reported errors:\n' + problems.join('\n'));
   console.log(`  api: refused ${JSON.stringify(bad.body.error)}; saved docker:pi-box; UI options ${ui.options.join('/')}, hint "${(ui.hint || '').slice(0, 60)}…"`);
-  console.log('  PASS #157 the pi location is asked in the WebUI and saved for the scripts');
+  console.log('  PASS #157 the pi location is asked in Settings -> PI only and saved for the scripts');
   cleanupBrowser(); cleanup(); process.exit(0);
 })().catch((e) => { cleanup(); fail(e && e.stack ? e.stack : String(e)); });

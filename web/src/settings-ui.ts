@@ -311,14 +311,6 @@ export function applySettings() {
       reels.classList.add('hidden');
     }
   }
-  /* The setup screen asks for a feed too, and it is the same answer. */
-  const setupFeed = $('setup-shorts-provider');
-  if (setupFeed) {
-    const desktop = typeof shortsAreDesktopOnly === 'function' && shortsAreDesktopOnly();
-    setupFeed.classList.toggle('hidden', !desktop);
-    const setupLabel = $('setup-shorts-label');
-    if (setupLabel) setupLabel.classList.toggle('hidden', !desktop);
-  }
   // auto-expand defaults are applied when a block is rendered (makeThinking /
   // makeToolCard) and when the setting itself changes - never here. Resetting
   // every already-rendered block made unrelated settings (opacity, font size,

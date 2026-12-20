@@ -99,9 +99,9 @@ const postJson = (port, p, body) => new Promise((res, rej) => {
       // uv/git would otherwise install SearXNG natively; fail the clone instead.
       PI_GIT: path.join(scratch, 'no-such-git'),
       PI_UV: path.join(scratch, 'no-such-uv'),
-      // node answers --version, so the wizard sees Camoufox as present and does
+      // node answers --version, so the wizard sees Camoucat as present and does
       // not start a real browser download in a test
-      PI_CAMOUFOX_CMD: process.execPath,
+      PI_CAMOUCAT_CMD: process.execPath,
       PI_SEARXNG_PORT: '1',            // nothing is listening there on purpose
       PORT: String(PORT),
     }),
@@ -121,8 +121,8 @@ const postJson = (port, p, body) => new Promise((res, rej) => {
   console.log('  start without Docker:', JSON.stringify(noDocker).slice(0, 220));
   if (noDocker.ok) fail('start reported success with no SearXNG and no Docker');
   if (!/docker/i.test(String(noDocker.error || ''))) fail('the failure does not mention Docker: ' + noDocker.error);
-  if (!noDocker.camoufox || noDocker.camoufox.available !== true) {
-    fail('a failed SearXNG hid the Camoufox result: ' + JSON.stringify(noDocker));
+  if (!noDocker.camoucat || noDocker.camoucat.available !== true) {
+    fail('a failed SearXNG hid the Camoucat result: ' + JSON.stringify(noDocker));
   }
 
   /* 2. an explicit URL is only saved once it answers JSON. */
@@ -148,7 +148,7 @@ const postJson = (port, p, body) => new Promise((res, rej) => {
   const status = await getJson(PORT, '/api/websearch-setup');
   if (status.savedUrl !== fakeUrl) fail('GET does not report the saved instance: ' + JSON.stringify(status));
   if (!status.docker || status.docker.available !== false) fail('GET does not report that Docker is unavailable here: ' + JSON.stringify(status.docker));
-  if (!status.camoufox || typeof status.camoufox.available !== 'boolean') fail('GET does not report the Camoufox state: ' + JSON.stringify(status.camoufox));
+  if (!status.camoucat || typeof status.camoucat.available !== 'boolean') fail('GET does not report the Camoucat state: ' + JSON.stringify(status.camoucat));
 
   /* 4. the wizard: the box is on by default, and next runs the setup. */
   fs.writeFileSync(webuiFile, JSON.stringify({ onboarded: false }));
@@ -217,7 +217,7 @@ const postJson = (port, p, body) => new Promise((res, rej) => {
     }
     res.status = (document.getElementById('setup-websearch-status') || {}).textContent || '';
     res.pkgSelected = !!pkg && pkg.checked;
-    res.camoufoxReady = /Camoufox is ready/.test(res.status);
+    res.camoucatReady = /Camoucat is ready/.test(res.status);
     res.prefsShown = !document.getElementById('setup-step-prefs').classList.contains('hidden');
     window.fetch = realFetch;
     return res;
@@ -230,7 +230,7 @@ const postJson = (port, p, body) => new Promise((res, rej) => {
   if (!out.pkgInitiallyUnchecked || !out.pkgSelected) {
     fail('the setup box did not select the pi-searxng package it needs: ' + JSON.stringify(out));
   }
-  if (!out.camoufoxReady) fail('the wizard did not report the Camoufox state: ' + out.status);
+  if (!out.camoucatReady) fail('the wizard did not report the Camoucat state: ' + out.status);
   if (!out.prefsShown) fail('the wizard did not move on to the preferences after setting up search');
   if (problems.length) fail('the page reported errors:\n' + problems.join('\n'));
 

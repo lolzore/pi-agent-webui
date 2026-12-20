@@ -149,48 +149,55 @@ const getJson = (p) => getJsonOn(PORT, p);
 
   const out = await evalJs(`(async () => {
     const res = {};
-    const grid = document.getElementById('setup-pi-grid');
-    const packages = document.getElementById('setup-step-packages');
-    res.gridVisible = !!(grid && !grid.classList.contains('hidden') && grid.offsetParent !== null);
-    res.gridFirst = !!(grid && packages && (grid.compareDocumentPosition(packages) & Node.DOCUMENT_POSITION_FOLLOWING));
-    const src = document.getElementById('setup-pi-source');
-    res.offers = src ? [...src.options].map((o) => o.value) : null;
-    res.wired = !!(src && src.onchange);
-
-    /* This machine has no docker, so the picker has nothing to offer. Give it a
-     * container the way a machine with docker would, then choose it. */
-    const box = document.getElementById('setup-pi-container');
-    const opt = document.createElement('option');
-    opt.value = 'pi-box'; opt.textContent = 'pi-box';
-    box.appendChild(opt);
-    src.value = 'docker';
-    box.value = 'pi-box';
-    src.dispatchEvent(new Event('change', { bubbles: true }));
-    await new Promise((r) => setTimeout(r, 900));
-    res.afterChange = await fetch('/api/agent-source').then((r) => r.json());
+    res.setupHasPi = !!document.getElementById('setup-pi-grid') || !!document.getElementById('setup-pi-source') || !!document.getElementById('setup-pi-container');
+    res.settingsHasPi = !!document.getElementById('set-pi-source') && !!document.getElementById('set-pi-container');
+    res.legacySetup = ['setup-accent', 'setup-gamer', 'setup-gamer-speed', 'setup-shorts-provider', 'setup-bg-upload', 'setup-voice-autosend'].some((id) => !!document.getElementById(id));
+    res.preferencesHaveNames = !!document.getElementById('setup-agent-name') && !!document.getElementById('setup-user-name') && !!document.getElementById('setup-avatar-preview') && !!document.getElementById('setup-user-avatar-preview');
+    document.getElementById('setup-dialog').close();
+    openSettings();
+    await new Promise((r) => setTimeout(r, 300));
+    const piTab = document.querySelector('#settings-tabs .tab[data-tab="pi"]');
+    if (piTab) piTab.click();
+    const src = document.getElementById('set-pi-source');
+    const box = document.getElementById('set-pi-container');
+    res.settingsOpen = !!document.getElementById('settings-dialog').open;
+    res.piPanelHidden = document.getElementById('tab-pi').classList.contains('hidden');
+    const wrap = src && src.closest('.pretty-wrap');
+    const prettyBtn = wrap && wrap.querySelector('.pretty-select');
+    res.settingsPiVisible = !!(wrap && prettyBtn && wrap.offsetParent !== null && prettyBtn.textContent.trim().length > 0);
+    res.options = src ? [...src.options].map((o) => o.value) : null;
+    if (src && box) {
+      const opt = document.createElement('option');
+      opt.value = 'pi-box'; opt.textContent = 'pi-box';
+      box.appendChild(opt);
+      src.value = 'docker';
+      box.value = 'pi-box';
+      src.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 900));
+    }
+    res.saved = await fetch('/api/agent-source').then((r) => r.json());
     return res;
   })()`);
   console.log('  ' + JSON.stringify(out));
-
-  if (!out.gridVisible) fail('the pi location grid is not visible on the first-run screen');
-  ok('the pi location is on the first-run screen and visible');
-  if (!out.gridFirst) fail('the pi location does not come before the package step');
-  ok('the pi location comes before the package step');
-  if (!out.wired) fail('the setup screen\'s picker has no change handler, so choosing does nothing');
-  ok('the setup screen\'s picker is wired');
-  if (!out.afterChange || out.afterChange.source !== 'docker' || out.afterChange.container !== 'pi-box') {
-    fail(`choosing a container on the setup screen did not save: ${JSON.stringify(out.afterChange)}`);
+  if (out.setupHasPi) fail('the first-run setup still asks for pi location');
+  ok('the first-run setup no longer asks for pi location');
+  if (out.legacySetup) fail('the first-run setup still shows legacy/duplicate choices');
+  ok('legacy setup choices were removed');
+  if (!out.preferencesHaveNames) fail('the first-run preferences lost agent/user name or pfp controls');
+  ok('the first-run preferences keep current agent/user controls');
+  if (!out.settingsHasPi) fail('Settings lost its pi location picker');
+  if (!out.settingsPiVisible) fail('the pi location picker is not visible on Settings -> PI');
+  ok('pi location is configured only in Settings -> PI');
+  if (out.options && out.options.join(',') !== 'native,docker') fail('the source picker offers the wrong choices: ' + JSON.stringify(out.options));
+  if (!out.saved || out.saved.source !== 'docker' || out.saved.container !== 'pi-box') {
+    fail('choosing a pi location in Settings did not save: ' + JSON.stringify(out.saved));
   }
-  ok('choosing a pi location on the setup screen saves to the bridge');
-
-  /* And it has to survive a reload, or the choice was only ever in the widget. */
+  ok('choosing a pi location in Settings saves to the bridge');
   await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
-  await sleep(3000);
+  await sleep(2500);
   const after = await evalJs(`fetch('/api/agent-source').then((r) => r.json())`);
-  if (!after || after.source !== 'docker' || after.container !== 'pi-box') {
-    fail(`the choice did not survive a reload: ${JSON.stringify(after)}`);
-  }
-  ok('the choice survives a reload');
+  if (!after || after.source !== 'docker' || after.container !== 'pi-box') fail('the pi location did not survive a reload: ' + JSON.stringify(after));
+  ok('the pi location survives a reload');
 
   if (problems.length) fail(problems.slice(0, 3).join(' | '));
   ws.close(); killBrowser(); cleanup();

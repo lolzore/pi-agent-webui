@@ -168,7 +168,7 @@ function writePiSettings(settings?: any) {
  * `reserveTokens` is the free-context threshold; `keepRecentTokens` is the
  * amount a compaction leaves alone. Both are non-negative integers. */
 /* pi-searxng reads ~/.pi/searxng.json (not the agent dir) and defaults to
- * localhost:8080. This is the one config file the extension exposes, so the
+ * localhost:8091 here (8080 is commonly a local LLM server). This is the one config file the extension exposes, so the
  * WebUI can point it at the user's instance and prove the endpoint answers. */
 const SEARXNG_CONFIG = path.join(os.homedir(), '.pi', 'searxng.json');
 function readSearxngConfig() {
@@ -180,7 +180,7 @@ function readSearxngConfig() {
 function searxngPayload() {
   const c = readSearxngConfig();
   return {
-    url: typeof c.searxngUrl === 'string' ? c.searxngUrl : 'http://localhost:8080',
+    url: typeof c.searxngUrl === 'string' ? c.searxngUrl : 'http://localhost:8091',
     timeoutMs: Number.isSafeInteger(c.timeoutMs) && c.timeoutMs > 0 ? c.timeoutMs : 30000,
     maxResults: Number.isSafeInteger(c.maxResults) && c.maxResults > 0 ? c.maxResults : 10,
     file: SEARXNG_CONFIG,
@@ -837,10 +837,16 @@ if (req.url.startsWith('/api/pi-agents')) {
               return copy;
             });
           }
-          // blank key on an existing provider keeps its current key
+          // Blank key on an existing provider keeps its current key. A brand
+          // new custom provider with no key would have no usable auth method at
+          // all in pi 1.1 (get_available_models omits it, so the picker showed
+          // "No models reported yet" although the provider row counted its
+          // models). A dummy key is what pi's own docs recommend for a keyless
+          // local endpoint such as Ollama/llama.cpp.
           if (!apiKey && previous && previous.apiKey) {
             provider.apiKey = previous.apiKey;
           }
+          if (!provider.apiKey) provider.apiKey = 'local';
           file.providers[id] = provider;
           writeModelsFile(file);
           res.writeHead(200, { 'Content-Type': 'application/json' });

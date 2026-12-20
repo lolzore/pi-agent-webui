@@ -4,12 +4,11 @@
  * settings-ui.js (issue #263). Loaded before settings-ui.js; the names stay
  * global.
  */
-import { api, avatarNode, playDoneSound, rpc, send } from '@/app';
+import { api, avatarNode, avatarNodeFrom, playDoneSound, rpc, send, userAvatarWant } from '@/app';
 import { loadPiProviders } from '@/pi-panel';
 import { SET, saveSettings } from '@/settings-state';
 import { setLanAccess } from '@/settings-tools';
 import { applySettings } from '@/settings-ui';
-import { SHORTS_FEEDS } from '@/shorts';
 import { toast } from '@/toasts';
 import { $, el } from '@/util';
 
@@ -145,7 +144,8 @@ if ($('set-pi-http-timeout-off')) {
 
 /* pi-searxng's config is ~/.pi/searxng.json; the bridge writes it and can prove
  * the endpoint answers. Without this the setup wizard installed a search
- * extension that could only fail with the default localhost:8080 (issue #198). */
+ * extension that could only fail with the old default localhost:8080 (issue #198).
+ * The default is now 8091 so it does not collide with local LLM servers. */
 export async function loadSearxngConfig() : Promise<any> {
   const input = $('set-searxng-url');
   if (!input) return;
@@ -154,7 +154,7 @@ export async function loadSearxngConfig() : Promise<any> {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
     });
-    input.value = d.url || 'http://localhost:8080';
+    input.value = d.url || 'http://localhost:8091';
     input.disabled = false;
     setSearxngNote(`saved in ${d.file || '~/.pi/searxng.json'}`);
   } catch {
@@ -292,7 +292,7 @@ if ($('set-searxng-url')) {
     try {
       const r: any = await fetch(api('/api/websearch-setup'), {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'start', camoufox: false }),
+        body: JSON.stringify({ action: 'start', camoucat: false }),
       });
       if (r.status === 404) throw new Error('this bridge is an older build — restart it first');
       const d: any = await r.json();
@@ -335,23 +335,34 @@ document.querySelectorAll('#settings-tabs .tab').forEach((t?: any) => {
  * actually offered. */
 export let setupLanWas: any = null;
 
-export function setSetupGamerVisible(on?: any) {
-  const row = $('setup-gamer-speed-row');
-  const label = $('setup-gamer-speed-label');
-  if (row) row.classList.toggle('hidden', !on);
-  if (label) label.classList.toggle('hidden', !on);
-}
-
 export function refreshSetupPreview() {
-  const prev = $('setup-avatar-preview');
-  if (!prev) return;
-  if (SET.avatar) {
-    const node = avatarNode(undefined, true);
-    prev.replaceChildren(...node.childNodes);
-    prev.style.visibility = 'visible';
-  } else {
-    prev.replaceChildren();
-    prev.style.visibility = 'hidden';
+  const agentPrev = $('setup-avatar-preview');
+  const agentClear = $('setup-avatar-clear');
+  if (agentPrev) {
+    if (SET.avatar) {
+      const node = avatarNode(undefined, true);
+      agentPrev.replaceChildren(...node.childNodes);
+      agentPrev.style.visibility = 'visible';
+      if (agentClear) agentClear.classList.remove('hidden');
+    } else {
+      agentPrev.replaceChildren();
+      agentPrev.style.visibility = 'hidden';
+      if (agentClear) agentClear.classList.add('hidden');
+    }
+  }
+  const userPrev = $('setup-user-avatar-preview');
+  const userClear = $('setup-user-avatar-clear');
+  if (userPrev) {
+    if (SET.userAvatar) {
+      const node = avatarNodeFrom(userAvatarWant(false), true);
+      if (node) userPrev.replaceChildren(...node.childNodes);
+      userPrev.style.visibility = 'visible';
+      if (userClear) userClear.classList.remove('hidden');
+    } else {
+      userPrev.replaceChildren();
+      userPrev.style.visibility = 'hidden';
+      if (userClear) userClear.classList.add('hidden');
+    }
   }
 }
 
@@ -359,7 +370,7 @@ export function refreshSetupPreview() {
  * ones already in settings.json ticked and locked. The ticked ones are installed
  * when the wizard finishes, and the agent is restarted to pick them up. */
 export const SETUP_PACKAGES: any[] = [
-  { source: 'npm:pi-searxng', label: 'Web search', note: 'needs a running SearXNG instance - set its URL in Settings → General → Web search. Camoufox is only for browsing, not search:', links: [['searxng', 'https://github.com/searxng/searxng'], ['camoufox', 'https://github.com/daijro/camoufox']] },
+  { source: 'npm:pi-searxng', label: 'Web search', note: 'needs a running SearXNG instance - set its URL in Settings → General → Web search. Camoucat is only for browsing, not search:', links: [['searxng', 'https://github.com/searxng/searxng'], ['camoucat', 'https://github.com/daijro/camoucat']] },
   { source: 'npm:pi-llama-cpp', label: 'Local AI', note: 'point pi at a llama.cpp server - recommended when one is running' },
   { source: 'npm:pi-goal-x', label: 'Goals', note: 'the goal bar, goal records and the goal tools' },
   { source: 'npm:pi-subagents', label: 'Subagents', note: 'run delegated child agents' },
@@ -407,23 +418,23 @@ export async function renderSetupPackages() : Promise<any> {
 
 /* Issue #218: installing pi-searxng is not search working. This asks the bridge
  * to point it at an instance that answers - reusing one already running, or
- * starting the official image with JSON enabled - and to fetch Camoufox, which
+ * starting the official image with JSON enabled - and to fetch Camoucat, which
  * is what reads the pages afterwards. Both steps report what they did. */
 export function setWebsearchStatus(text?: any) {
   const n = $('setup-websearch-status');
   if (n) n.textContent = text || '';
 }
 
-export async function pollCamoufox(done?: any, line?: any) : Promise<any> {
+export async function pollCamoucat(done?: any, line?: any) : Promise<any> {
   for (let i = 0; i < 60; i++) {
     await new Promise((r?: any) => setTimeout(r, 3000));
     let d: any = null;
     try { d = await fetch(api('/api/websearch-setup'), { cache: 'no-store' }).then((r?: any) => r.json()); } catch { continue; }
-    const c = (d && d.camoufox) || {};
-    if (c.running) { setWebsearchStatus(`${line} Camoufox: ${c.log && c.log.length ? c.log[c.log.length - 1] : 'installing…'}`); continue; }
-    if (c.available) { setWebsearchStatus(`${line} Camoufox is ready${c.version ? ' (' + c.version + ')' : ''}.`); }
-    else if (c.ok === true) { setWebsearchStatus(`${line} Camoufox was installed${c.version ? ' (' + c.version + ')' : ''}.`); }
-    else if (c.ok === false) { setWebsearchStatus(`${line} Camoufox could not be installed — see Settings → General → Web search for the command.`); }
+    const c = (d && d.camoucat) || {};
+    if (c.running) { setWebsearchStatus(`${line} Camoucat: ${c.log && c.log.length ? c.log[c.log.length - 1] : 'installing…'}`); continue; }
+    if (c.available) { setWebsearchStatus(`${line} Camoucat is ready${c.version ? ' (' + c.version + ')' : ''}.`); }
+    else if (c.ok === true) { setWebsearchStatus(`${line} Camoucat was installed${c.version ? ' (' + c.version + ')' : ''}.`); }
+    else if (c.ok === false) { setWebsearchStatus(`${line} Camoucat could not be installed — see Settings → General → Web search for the command.`); }
     return done(c);
   }
   return done({ available: false, running: false });
@@ -435,7 +446,7 @@ export async function setupWebSearch() : Promise<any> {
   try {
     const r: any = await fetch(api('/api/websearch-setup'), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'start', camoufox: true }),
+      body: JSON.stringify({ action: 'start', camoucat: true }),
     });
     // An older bridge has no such route (the page is served from disk, so it can
     // be newer than the process): say so instead of printing a 404 as a bug.
@@ -452,8 +463,8 @@ export async function setupWebSearch() : Promise<any> {
 
   /* Report the two jobs separately. SearXNG can use an instance that already
    * answers, Docker, or (on a host without Docker) a private Python install;
-   * Camoufox is a download that starts in the background. A failed SearXNG
-   * must not hide Camoufox's state, and a slow Camoufox download must not hide
+   * Camoucat is a download that starts in the background. A failed SearXNG
+   * must not hide Camoucat's state, and a slow Camoucat download must not hide
    * the search result. */
   let line: any;
   if (d.ok) {
@@ -462,18 +473,18 @@ export async function setupWebSearch() : Promise<any> {
   } else {
     line = `web search is not ready: ${d.error || 'unknown error'} — install Docker/uv, or set an existing URL in Settings → General → Web search.`;
   }
-  const c = d.camoufox || {};
+  const c = d.camoucat || {};
   if (c.available) {
-    setWebsearchStatus(`${line} Camoufox is ready${c.version ? ' (' + c.version + ')' : ''}.`);
+    setWebsearchStatus(`${line} Camoucat is ready${c.version ? ' (' + c.version + ')' : ''}.`);
   } else if (c.installing || c.running) {
-    setWebsearchStatus(`${line} Installing Camoufox…`);
-    pollCamoufox(() => {}, line);
+    setWebsearchStatus(`${line} Installing Camoucat…`);
+    pollCamoucat(() => {}, line);
   } else if (c.ok === true) {
-    setWebsearchStatus(`${line} Camoufox was installed${c.version ? ' (' + c.version + ')' : ''}.`);
+    setWebsearchStatus(`${line} Camoucat was installed${c.version ? ' (' + c.version + ')' : ''}.`);
   } else if (c.ok === false) {
-    setWebsearchStatus(`${line} Camoufox could not be installed${c.log && c.log.length ? ` — ${c.log[c.log.length - 1]}` : ''}.`);
+    setWebsearchStatus(`${line} Camoucat could not be installed${c.log && c.log.length ? ` — ${c.log[c.log.length - 1]}` : ''}.`);
   } else {
-    setWebsearchStatus(`${line} Camoufox was not installed.`);
+    setWebsearchStatus(`${line} Camoucat was not installed.`);
   }
 }
 
@@ -499,17 +510,14 @@ export async function installSetupPackages() : Promise<any> {
 export function maybeShowSetup() {
   if (SET.onboarded) return;
   $('setup-agent-name').value = SET.agentName === 'pi' ? '' : SET.agentName;
-  $('setup-shorts-provider').value = SHORTS_FEEDS[SET.shortsProvider] ? SET.shortsProvider : 'instagram';
-  $('setup-accent').value = SET.themeAccent || '#5b9dff';
-  $('setup-gamer').checked = !!SET.gamerMode;
-  $('setup-gamer-speed').value = String(Number(SET.gamerSpeed) || 16);
-  $('setup-gamer-speed-val').textContent = `${Number(SET.gamerSpeed) || 16}s`;
-  setSetupGamerVisible(!!SET.gamerMode);
+  if ($('setup-user-name')) {
+    $('setup-user-name').value = SET.userName === 'you' ? '' : (SET.userName || '');
+    $('setup-user-name').placeholder = SET.userName || 'you';
+  }
   $('setup-font-size').value = String(Number(SET.chatFontSize) || 14);
   $('setup-font-size-val').textContent = `${Number(SET.chatFontSize) || 14}px`;
   $('setup-done-sound').checked = !!SET.doneSound;
   $('setup-done-notify').checked = !!SET.doneNotify;
-  $('setup-voice-autosend').checked = !!SET.voiceAutoSend;
   $('setup-lan').checked = false;
   setupLanWas = null;
   // The bridge's own view of the network switch (it lives in a file, not in the
@@ -528,16 +536,6 @@ $('setup-skip').onclick = () => {
   saveSettings();
   $('setup-dialog').close();
 };
-$('setup-accent-reset').onclick = () => { $('setup-accent').value = '#5b9dff'; };
-$('setup-gamer').onchange = (e?: any) => {
-  setSetupGamerVisible(e.target.checked);
-  SET.gamerMode = e.target.checked;
-  applySettings();     // so the drift starts (or stops) while you look at it
-};
-$('setup-gamer-speed').oninput = (e?: any) => {
-  SET.gamerSpeed = parseInt(e.target.value, 10) || 16;
-  $('setup-gamer-speed-val').textContent = `${SET.gamerSpeed}s`;
-};
 $('setup-font-size').oninput = (e?: any) => {
   SET.chatFontSize = parseInt(e.target.value, 10) || 14;
   $('setup-font-size-val').textContent = `${SET.chatFontSize}px`;
@@ -550,12 +548,12 @@ $('setup-done-notify').onchange = (e?: any) => {
     Notification.requestPermission().catch(() => {});
   }
 };
-// The two uploads reuse the Settings inputs (and their upload, crop and clear
-// paths) instead of growing a second copy of them.
+// The uploads reuse the Settings inputs (and their upload/crop/clear paths)
+// instead of growing a second copy of them.
 $('setup-avatar-upload').onclick = () => $('avatar-input').click();
-$('setup-bg-upload').onclick = () => $('bg-input').click();
 $('setup-avatar-clear').onclick = () => $('btn-avatar-clear').click();
-$('setup-bg-clear').onclick = () => $('btn-bg-clear').click();
+$('setup-user-avatar-upload').onclick = () => $('user-avatar-input').click();
+$('setup-user-avatar-clear').onclick = () => $('btn-user-avatar-clear').click();
 $('setup-done').onclick = async () => {
   // Step one is the package checklist; "next" moves on to the preferences.
   if (!$('setup-step-packages').classList.contains('hidden')) {
@@ -580,16 +578,10 @@ $('setup-done').onclick = async () => {
   }
   const name = $('setup-agent-name').value.trim();
   if (name) SET.agentName = name;
-  const prov = $('setup-shorts-provider').value;
-  if (SHORTS_FEEDS[prov] || prov === 'none') SET.shortsProvider = prov;
-  const acc = $('setup-accent').value;
-  SET.themeAccent = acc && acc !== '#5b9dff' ? acc : null;
-  SET.gamerMode = $('setup-gamer').checked;
-  SET.gamerSpeed = parseInt($('setup-gamer-speed').value, 10) || 16;
+  if ($('setup-user-name')) SET.userName = $('setup-user-name').value.trim() || 'you';
   SET.chatFontSize = parseInt($('setup-font-size').value, 10) || 14;
   SET.doneSound = $('setup-done-sound').checked;
   SET.doneNotify = $('setup-done-notify').checked;
-  SET.voiceAutoSend = $('setup-voice-autosend').checked;
   SET.onboarded = true;
   saveSettings();
   $('setup-dialog').close();

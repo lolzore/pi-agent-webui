@@ -1,5 +1,5 @@
 /*
- * First-run web search: a local SearXNG the agent can use, and Camoufox for the
+ * First-run web search: a local SearXNG the agent can use, and Camoucat for the
  * pages it reads (issue #218).
  *
  * The wizard installed pi-searxng and then left the user with "now set its URL
@@ -12,13 +12,13 @@
  * ~/.pi/searxng.json the way pi-searxng reads it, and prove the endpoint answers
  * with a real query.
  *
- * Camoufox is a download (a patched Firefox), so it runs as a background job and
+ * Camoucat is a download (a patched Firefox), so it runs as a background job and
  * the page polls its status; nothing here blocks on it, and a missing uv/pip is
  * reported instead of guessed at.
  *
  * Everything external is overridable for tests: PI_DOCKER, PI_SEARXNG_IMAGE,
  * PI_SEARXNG_CONTAINER, PI_SEARXNG_PORT, PI_SEARXNG_URL, PI_SEARXNG_CONFIG,
- * PI_SEARXNG_NATIVE_DIR, PI_SEARXNG_SOURCE, PI_GIT, PI_UV, PI_CAMOUFOX_CMD.
+ * PI_SEARXNG_NATIVE_DIR, PI_SEARXNG_SOURCE, PI_GIT, PI_UV, PI_CAMOUCAT_CMD (PI_CAMOUFOX_CMD still accepted).
  */
 import { spawn } from 'node:child_process';
 import net from 'node:net';
@@ -43,7 +43,10 @@ export default function websearchRoutes(deps?: any) {
   const DOCKER = process.env.PI_DOCKER || 'docker';
   const IMAGE = process.env.PI_SEARXNG_IMAGE || 'searxng/searxng';
   const CONTAINER = process.env.PI_SEARXNG_CONTAINER || 'pi-searxng';
-  const PORT = String(process.env.PI_SEARXNG_PORT || '8080');
+  // Host port for a local SearXNG. 8080 is the default for llama.cpp/Ollama
+  // style local model servers, so use 8091 unless the operator overrides it.
+  const DEFAULT_PORT = '8091';
+  const PORT = String(process.env.PI_SEARXNG_PORT || DEFAULT_PORT);
   const CONFIG_DIR = path.join(PI_AGENT_DIR, 'searxng');
   const SETTINGS_FILE = path.join(CONFIG_DIR, 'settings.yml');
   // A Docker-less fallback: SearXNG is a Python app, so a private venv can run
@@ -118,7 +121,7 @@ export default function websearchRoutes(deps?: any) {
     if (saved) list.push(saved);
     const env = process.env.PI_SEARXNG_URL;
     if (env) list.push(env);
-    for (const p of [PORT, '8081', '8888', '8088']) list.push(`http://127.0.0.1:${p}`);
+    for (const p of [PORT, '8091', '8090', '8088', '8888', '8081', '8092']) list.push(`http://127.0.0.1:${p}`);
     return [...new Set(list.map((u?: any) => u.replace(/\/$/, '')))];
   }
 
@@ -155,7 +158,7 @@ export default function websearchRoutes(deps?: any) {
       '  limiter: false',
       '  image_proxy: false',
       `  bind_address: "${bindAddress}"`,
-      `  port: ${Number(port) || 8080}`,
+      `  port: ${Number(port) || DEFAULT_PORT}`,
       'search:',
       '  formats:',
       '    - html',
@@ -244,8 +247,8 @@ export default function websearchRoutes(deps?: any) {
   }
 
   async function nativePort() : Promise<any> {
-    const preferred = savedLocalPort() || Number(PORT) || 8080;
-    const candidates: any[] = [...new Set([preferred, 8080, 8081, 8888, 8088, 8090, 8091, 8092])];
+    const preferred = savedLocalPort() || Number(PORT) || Number(DEFAULT_PORT);
+    const candidates: any[] = [...new Set([preferred, 8091, 8090, 8088, 8888, 8081, 8092])];
     for (const p of candidates) {
       if (p > 0 && await portFree(p)) return p;
     }
@@ -403,12 +406,12 @@ export default function websearchRoutes(deps?: any) {
     };
   }
 
-  /* ── Camoufox ─────────────────────────────────────────────────────────────
+  /* ── Camoucat ─────────────────────────────────────────────────────────────
    * A browser download, not a config line: run it in the background and let the
    * page poll. `uv` is preferred (it keeps the tool out of the system Python);
    * pip is the fallback; neither is a clear message, not a silent failure. */
-  const CAMOUFOX = process.env.PI_CAMOUFOX_CMD || 'camoufox';
-  const camoufoxJob: Record<string, any> = { running: false, ok: null, version: null, log: [], startedAt: 0, finishedAt: 0 };
+  const CAMOUCAT = process.env.PI_CAMOUCAT_CMD || process.env.PI_CAMOUFOX_CMD || 'camoucat';
+  const camoucatJob: Record<string, any> = { running: false, ok: null, version: null, log: [], startedAt: 0, finishedAt: 0 };
 
   /* Python is the fallback when uv is absent, and on Linux it is usually
    * `python3` - `python` was removed from several distributions years ago.
@@ -425,10 +428,10 @@ export default function websearchRoutes(deps?: any) {
     return String(r.out || r.err || '').trim().split('\n')[0];
   }
 
-  async function pythonCamoufox() : Promise<any> {
+  async function pythonCamoucat() : Promise<any> {
     for (const py of pythonCommands()) {
-      const r: any = await run(py.cmd, [...py.args, '-m', 'camoufox', '--version'], 20000);
-      if (r.ok) return { available: true, version: versionLine(r), via: `${py.cmd} -m camoufox`, python: py };
+      const r: any = await run(py.cmd, [...py.args, '-m', 'camoucat', '--version'], 20000);
+      if (r.ok) return { available: true, version: versionLine(r), via: `${py.cmd} -m camoucat`, python: py };
     }
     return null;
   }
@@ -439,86 +442,86 @@ export default function websearchRoutes(deps?: any) {
     if (!parts.includes(dir)) process.env.PATH = `${dir}${path.delimiter}${process.env.PATH || ''}`;
   }
 
-  async function camoufoxAvailable() : Promise<any> {
-    const r: any = await run(CAMOUFOX, ['--version'], 20000);
-    if (r.ok) return { available: true, version: versionLine(r), via: CAMOUFOX };
+  async function camoucatAvailable() : Promise<any> {
+    const r: any = await run(CAMOUCAT, ['--version'], 20000);
+    if (r.ok) return { available: true, version: versionLine(r), via: CAMOUCAT };
     // A uv tool install lives in ~/.local/bin; a shell launched from a desktop
     // icon may not have that on PATH yet.
-    const shim = path.join(os.homedir(), '.local', 'bin', process.platform === 'win32' ? 'camoufox.exe' : 'camoufox');
-    if (CAMOUFOX === 'camoufox' && fs.existsSync(shim)) {
+    const shim = path.join(os.homedir(), '.local', 'bin', process.platform === 'win32' ? 'camoucat.exe' : 'camoucat');
+    if (CAMOUCAT === 'camoucat' && fs.existsSync(shim)) {
       const s: any = await run(shim, ['--version'], 20000);
       if (s.ok) return { available: true, version: versionLine(s), via: shim };
     }
     // pip install --user: the module is importable even when the console script
     // is not on PATH.
-    const py: any = await pythonCamoufox();
+    const py: any = await pythonCamoucat();
     if (py) return py;
     // uv tool install: ask uv's own environment instead of assuming its shim
     // directory is on the bridge's PATH.
     const list: any = await run('uv', ['tool', 'list'], 15000);
-    if (list.ok && /(^|\s)camoufox\b/i.test(list.out)) {
-      const v: any = await run('uv', ['tool', 'run', 'camoufox', '--version'], 20000);
-      if (v.ok) return { available: true, version: versionLine(v), via: 'uv tool run camoufox' };
+    if (list.ok && /(^|\s)camoucat\b/i.test(list.out)) {
+      const v: any = await run('uv', ['tool', 'run', 'camoucat', '--version'], 20000);
+      if (v.ok) return { available: true, version: versionLine(v), via: 'uv tool run camoucat' };
     }
     return { available: false, version: null };
   }
 
-  async function installCamoufox() : Promise<any> {
-    if (camoufoxJob.running) return camoufoxJob;
-    camoufoxJob.running = true;
-    camoufoxJob.ok = null;
-    camoufoxJob.version = null;
-    camoufoxJob.log = [];
-    camoufoxJob.startedAt = Date.now();
-    camoufoxJob.finishedAt = 0;
+  async function installCamoucat() : Promise<any> {
+    if (camoucatJob.running) return camoucatJob;
+    camoucatJob.running = true;
+    camoucatJob.ok = null;
+    camoucatJob.version = null;
+    camoucatJob.log = [];
+    camoucatJob.startedAt = Date.now();
+    camoucatJob.finishedAt = 0;
     const log = (s?: any) => {
-      camoufoxJob.log.push(String(s).slice(0, 300));
-      if (camoufoxJob.log.length > 40) camoufoxJob.log.shift();
+      camoucatJob.log.push(String(s).slice(0, 300));
+      if (camoucatJob.log.length > 40) camoucatJob.log.shift();
     };
     (async () => {
-      const have: any = await camoufoxAvailable();
+      const have: any = await camoucatAvailable();
       if (have.available) {
-        camoufoxJob.version = have.version || null;
-        log(`already installed: ${have.version || 'camoufox'}`);
-        camoufoxJob.ok = true;
+        camoucatJob.version = have.version || null;
+        log(`already installed: ${have.version || 'camoucat'}`);
+        camoucatJob.ok = true;
         return;
       }
       const uv: any = await run('uv', ['--version'], 15000);
       let fetched: any = null;
       if (uv.ok) {
-        log('installing with uv (uv tool install camoufox)');
-        const inst: any = await run('uv', ['tool', 'install', 'camoufox'], 900000);
+        log('installing with uv (uv tool install camoucat)');
+        const inst: any = await run('uv', ['tool', 'install', 'camoucat'], 900000);
         log(inst.ok ? 'uv install finished' : `uv install failed: ${inst.err.trim().slice(0, 200)}`);
-        if (!inst.ok) { camoufoxJob.ok = false; return; }
+        if (!inst.ok) { camoucatJob.ok = false; return; }
         const bin: any = await run('uv', ['tool', 'dir', '--bin'], 15000);
         if (bin.ok) addToPath(bin.out.trim());
-        log('fetching the Camoufox browser (uv tool run camoufox fetch)');
-        fetched = await run('uv', ['tool', 'run', 'camoufox', 'fetch'], 900000);
+        log('fetching the Camoucat browser (uv tool run camoucat fetch)');
+        fetched = await run('uv', ['tool', 'run', 'camoucat', 'fetch'], 900000);
       } else {
-        const py: any = await pythonCamoufox();
+        const py: any = await pythonCamoucat();
         const chosen = py ? py.python : pythonCommands()[0];
         if (!chosen) {
           log('uv is not installed and no Python launcher was found - install uv or Python, then retry');
-          camoufoxJob.ok = false;
+          camoucatJob.ok = false;
           return;
         }
-        log(`uv not found, installing with ${chosen.cmd} -m pip install --user camoufox`);
-        const inst: any = await run(chosen.cmd, [...chosen.args, '-m', 'pip', 'install', '--user', 'camoufox'], 900000);
+        log(`uv not found, installing with ${chosen.cmd} -m pip install --user camoucat`);
+        const inst: any = await run(chosen.cmd, [...chosen.args, '-m', 'pip', 'install', '--user', 'camoucat'], 900000);
         log(inst.ok ? 'pip install finished' : `pip install failed: ${inst.err.trim().slice(0, 200)}`);
-        if (!inst.ok) { camoufoxJob.ok = false; return; }
-        log('fetching the Camoufox browser (python -m camoufox fetch)');
-        fetched = await run(chosen.cmd, [...chosen.args, '-m', 'camoufox', 'fetch'], 900000);
+        if (!inst.ok) { camoucatJob.ok = false; return; }
+        log('fetching the Camoucat browser (python -m camoucat fetch)');
+        fetched = await run(chosen.cmd, [...chosen.args, '-m', 'camoucat', 'fetch'], 900000);
       }
       log(fetched && fetched.ok ? 'browser downloaded' : `fetch failed: ${(fetched && fetched.err || '').trim().slice(0, 200)}`);
-      const after: any = await camoufoxAvailable();
-      camoufoxJob.version = after.version || null;
-      if (after.available) log(`installed: ${after.version || 'camoufox'}`);
+      const after: any = await camoucatAvailable();
+      camoucatJob.version = after.version || null;
+      if (after.available) log(`installed: ${after.version || 'camoucat'}`);
       // The download and the fetch both succeeded even if the command is not on
       // this process's PATH yet; the next status check will find the uv shim.
-      camoufoxJob.ok = !!(fetched && fetched.ok) || after.available;
-    })().catch((e?: any) => { camoufoxJob.ok = false; camoufoxJob.log.push(String(e && e.message || e).slice(0, 200)); })
-      .finally(() => { camoufoxJob.running = false; camoufoxJob.finishedAt = Date.now(); });
-    return camoufoxJob;
+      camoucatJob.ok = !!(fetched && fetched.ok) || after.available;
+    })().catch((e?: any) => { camoucatJob.ok = false; camoucatJob.log.push(String(e && e.message || e).slice(0, 200)); })
+      .finally(() => { camoucatJob.running = false; camoucatJob.finishedAt = Date.now(); });
+    return camoucatJob;
   }
 
   /* ── the route ──────────────────────────────────────────────────────────*/
@@ -536,7 +539,7 @@ export default function websearchRoutes(deps?: any) {
         installing: nativeState.installing,
         log: nativeState.log.slice(-5),
       },
-      camoufox: { ...camoufoxJob },
+      camoucat: { ...camoucatJob },
     };
   }
 
@@ -570,14 +573,14 @@ export default function websearchRoutes(deps?: any) {
         try { result = await ensureSearxng(action); }
         catch (e: any) { jsonOut(res, 500, { ok: false, error: `could not start search: ${e.message}` }); return; }
       }
-      let camoufox: any = await camoufoxAvailable();
-      if (j && j.camoufox === true && !camoufox.available && !camoufoxJob.running) {
-        installCamoufox();
-        camoufox = { ...camoufox, installing: true };
-      } else if (camoufoxJob.running) {
-        camoufox = { ...camoufox, installing: true };
+      let camoucat: any = await camoucatAvailable();
+      if (j && j.camoucat === true && !camoucat.available && !camoucatJob.running) {
+        installCamoucat();
+        camoucat = { ...camoucat, installing: true };
+      } else if (camoucatJob.running) {
+        camoucat = { ...camoucat, installing: true };
       }
-      jsonOut(res, 200, { ...result, camoufox, configFile: SEARXNG_CONFIG });
+      jsonOut(res, 200, { ...result, camoucat, configFile: SEARXNG_CONFIG });
     });
   }
 
@@ -606,8 +609,8 @@ export default function websearchRoutes(deps?: any) {
       if (req.method === 'POST' && only === '/api/websearch-setup') { await handlePost(req, res); return; }
       if (req.method === 'GET' && only === '/api/websearch-setup') {
         const docker: any = await dockerAvailable();
-        const camoufox: any = await camoufoxAvailable();
-        jsonOut(res, 200, { ...status(), docker: { ...status().docker, available: docker.ok, error: docker.error }, camoufox: { ...camoufoxJob, ...camoufox } });
+        const camoucat: any = await camoucatAvailable();
+        jsonOut(res, 200, { ...status(), docker: { ...status().docker, available: docker.ok, error: docker.error }, camoucat: { ...camoucatJob, ...camoucat } });
         return;
       }
       jsonOut(res, 405, { ok: false, error: 'use GET or POST' });

@@ -212,14 +212,18 @@ const PNG_USER = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAf
      *     cleared there was nothing left that could take the old picture out:
      *     the reader removed their avatar and it stayed on every row until a
      *     reload, which reads as the button not working. */
+    out.agentPfpActionsShown = ['btn-avatar-crop', 'btn-avatar-clear'].every((id) => { const b = document.getElementById(id); return !!b && !b.classList.contains('hidden'); });
+    out.userPfpActionsShown = ['btn-user-avatar-crop', 'btn-user-avatar-clear'].every((id) => { const b = document.getElementById(id); return !!b && !b.classList.contains('hidden'); });
     SET.userAvatar = null;
     refreshAvatars();
     out.userClearedGone = !userWho.querySelector('.avatar-wrap');
     out.userClearedGoneEverywhere =
       [...document.querySelectorAll('.msg.user .who')].every((w) => !w.querySelector('.avatar-wrap'));
+    out.userPfpActionsHiddenAfterClear = ['btn-user-avatar-crop', 'btn-user-avatar-clear'].every((id) => { const b = document.getElementById(id); return !!b && b.classList.contains('hidden'); });
     SET.avatar = null;
     refreshAvatars();
     out.agentClearedGone = !agentWho.querySelector('.avatar-wrap');
+    out.agentPfpActionsHiddenAfterClear = ['btn-avatar-crop', 'btn-avatar-clear'].every((id) => { const b = document.getElementById(id); return !!b && b.classList.contains('hidden'); });
 
     /* 5c. The opposite case, because "fix" here is easy to over-apply. A picture
      *     that is not there *yet* is not the same as no picture: a video avatar
@@ -312,6 +316,9 @@ const PNG_USER = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAf
   want('clearing the reader\'s picture removes their avatars', res.userClearedGone, res.userClearedGone);
   want('...on every reader row, not just the one in view', res.userClearedGoneEverywhere, res.userClearedGoneEverywhere);
   want('clearing the agent\'s picture removes its avatars', res.agentClearedGone, res.agentClearedGone);
+  want('both pfp rows show crop/clear when pictures are set', res.agentPfpActionsShown && res.userPfpActionsShown, { agent: res.agentPfpActionsShown, user: res.userPfpActionsShown });
+  want('clearing the reader\'s picture hides their crop/clear actions', res.userPfpActionsHiddenAfterClear === true, res.userPfpActionsHiddenAfterClear);
+  want('clearing the agent\'s picture hides its crop/clear actions', res.agentPfpActionsHiddenAfterClear === true, res.agentPfpActionsHiddenAfterClear);
   want('the pending probe starts from a row that does have a picture', res.pendingProbeHasAPicture, res.pendingProbeHasAPicture);
   want('the not-yet-captured case really is reached (the target is not ready)', res.pendingTargetIsNotReady, res.pendingTargetIsNotReady);
   want('a picture whose still is still being captured is not cleared', res.pendingDoesNotClear, res.pendingDoesNotClear);

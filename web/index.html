@@ -258,79 +258,43 @@
 <dialog id="setup-dialog">
   <h3>Welcome to Pi Agent</h3>
   <p class="setup-sub">One-time setup — everything here can be changed later in Settings.</p>
-  <div class="settings-grid" id="setup-pi-grid">
-    <label>Pi location</label>
-    <div class="rate-row">
-      <select id="setup-pi-source">
-        <option value="native">on this machine</option>
-        <option value="docker">in a docker container</option>
-      </select>
-      <select id="setup-pi-container" class="hidden"></select>
-    </div>
-    <label></label>
-    <p class="hint" id="setup-pi-hint"></p>
-  </div>
   <div id="setup-step-packages">
     <p class="setup-sub">Recommended packages. Ticked ones are installed when you finish, and the agent
       restarts to pick them up.</p>
     <div id="setup-packages-list"></div>
-    <label class="check-label"><input id="setup-websearch" type="checkbox" checked> set up web search now — set up a local SearXNG and install Camoufox</label>
+    <label class="check-label"><input id="setup-websearch" type="checkbox" checked> set up web search now — set up a local SearXNG and install Camoucat</label>
     <div class="hint" id="setup-websearch-status"></div>
   </div>
   <div id="setup-step-prefs" class="hidden">
   <div class="settings-grid">
-    <label>Agent name</label>
+    <label for="setup-agent-name">Agent name</label>
     <input id="setup-agent-name" type="text" placeholder="pi" autocomplete="off">
-    <label>Profile image</label>
+    <label for="setup-avatar-upload">Agent pfp</label>
     <div class="avatar-row">
       <span id="setup-avatar-preview" class="avatar-wrap avatar-big"></span>
       <button id="setup-avatar-upload" class="btn small">upload…</button>
       <button id="setup-avatar-clear" class="btn small">clear</button>
     </div>
-    <label>Theme color</label>
-    <div class="rate-row">
-      <input id="setup-accent" type="color" value="#5b9dff">
-      <button id="setup-accent-reset" class="btn small">default</button>
-    </div>
-    <label></label>
-    <label class="check-label"><input id="setup-gamer" type="checkbox"> gamer mode — let the theme colour drift through the rainbow</label>
-    <label id="setup-gamer-speed-label" class="hidden">Colour cycle</label>
-    <div class="rate-row hidden" id="setup-gamer-speed-row">
-      <input id="setup-gamer-speed" type="range" min="1" max="60" step="1" value="16">
-      <span id="setup-gamer-speed-val">16s</span>
+    <label for="setup-user-name">Your name</label>
+    <input id="setup-user-name" type="text" placeholder="you" autocomplete="off">
+    <label for="setup-user-avatar-upload">Your pfp</label>
+    <div class="avatar-row">
+      <span id="setup-user-avatar-preview" class="avatar-wrap avatar-big"></span>
+      <button id="setup-user-avatar-upload" class="btn small">upload…</button>
+      <button id="setup-user-avatar-clear" class="btn small">clear</button>
     </div>
     <label>Text size</label>
     <div class="rate-row">
       <input id="setup-font-size" type="range" min="12" max="22" step="1" value="14">
       <span id="setup-font-size-val">14px</span>
     </div>
-    <label>Background</label>
-    <div class="rate-row">
-      <button id="setup-bg-upload" class="btn small">upload a picture or video…</button>
-      <button id="setup-bg-clear" class="btn small">clear</button>
-    </div>
     <label>When the agent finishes</label>
     <label class="check-label"><input id="setup-done-sound" type="checkbox"> play a sound</label>
     <label></label>
     <label class="check-label"><input id="setup-done-notify" type="checkbox"> desktop notification</label>
-    <label>Voice input</label>
-    <label class="check-label"><input id="setup-voice-autosend" type="checkbox"> send as soon as the mic stops</label>
-    <label id="setup-shorts-label">Shorts feed</label>
-    <select id="setup-shorts-provider">
-      <option value="instagram">Instagram Reels</option>
-      <option value="tiktok">TikTok</option>
-      <option value="youtube">YouTube Shorts</option>
-      <option value="none">None (hide the button)</option>
-      <option value="browser">Browser (any URL, in the split pane)</option>
-    </select>
     <label>Network</label>
     <label class="check-label"><input id="setup-lan" type="checkbox"> let other devices on this network open this WebUI</label>
   </div>
-  <p class="setup-sub">Worth knowing: the <b>sub-agents</b> button in the top bar shows what each child agent is
-    doing and opens its own conversation, fork paths in the session list can be <b>folded away</b> with the
-    arrow, the timer at the bottom counts the whole task (and survives a reload), background images and videos have
-    no size limit (they are stored, never sent to the model), and voice input can run on a local
-    <b>Whisper</b> model from Settings → Voice.</p>
   </div>
   <div class="dialog-buttons">
     <button id="setup-skip" class="btn">skip</button>
@@ -445,12 +409,12 @@
       <label></label>
       <label id="label-web-search">Web search</label>
       <div class="rate-row">
-        <input id="set-searxng-url" type="text" placeholder="http://localhost:8080" style="flex:1;min-width:0">
+        <input id="set-searxng-url" type="text" placeholder="http://localhost:8091" style="flex:1;min-width:0">
         <button id="btn-searxng-test" class="btn small">test</button>
         <button id="btn-searxng-setup" class="btn small" title="Install and start a local SearXNG — uses Docker when available, otherwise a private Python install">set up</button>
       </div>
       <label></label>
-      <div class="hint" id="set-searxng-note" data-note-help data-help-target="#label-web-search">pi-searxng reads ~/.pi/searxng.json. Camoufox is only for browsing, not search; give it a running SearXNG instance.</div>
+      <div class="hint" id="set-searxng-note" data-note-help data-help-target="#label-web-search">pi-searxng reads ~/.pi/searxng.json. Camoucat is only for browsing, not search; give it a running SearXNG instance.</div>
       <label>When the agent finishes</label>
       <label class="check-label"><input id="set-done-sound" type="checkbox"> play a sound</label>
       <label></label>
@@ -757,7 +721,7 @@
         <option value="bedrock-converse-stream">bedrock-converse-stream</option>
       </select>
       <label>API key</label>
-      <input id="prov-api-key" type="password" placeholder="sk-… (blank keeps existing key)" autocomplete="off">
+      <input id="prov-api-key" type="password" placeholder="sk-… (blank keeps existing key, or uses a local key for keyless endpoints)" autocomplete="off">
       <label>Models</label>
       <textarea id="prov-models" rows="4" placeholder="one model id per line (optional)" spellcheck="false"></textarea>
       <label></label>

@@ -1,10 +1,11 @@
 /* Where pi lives: on this machine, or inside a docker container (issue #157).
  *
- * The choice used to be a terminal prompt in start-webui.sh. It is asked here
- * now - on the setup screen and in Settings - and saved through the bridge to
- * the same file the scripts read, so the terminal is optional and the desktop
- * app needs no terminal at all. The bridge picks the change up the next time it
- * starts, which is exactly how the script's prompt always worked.
+ * The choice used to be a terminal prompt in start-webui.sh. It is asked in
+ * Settings -> PI only (not again in the first-run setup dialog) and saved
+ * through the bridge to the same file the scripts read, so the terminal is
+ * optional and the desktop app needs no terminal at all. The bridge picks the
+ * change up the next time it starts, which is exactly how the script's prompt
+ * always worked.
  */
 import { api } from '@/app';
 import { toast } from '@/toasts';
@@ -78,11 +79,11 @@ export async function saveAgentSource(prefix?: any) : Promise<any> {
   }
 }
 
-/* Wired once, for both places it is asked (the setup screen and Settings). */
+/* Wired once, for Settings -> PI (the first-run dialog no longer asks this). */
 export function wireAgentSourceUi() {
-  for (const prefix of ['set-pi', 'setup-pi']) {
-    const src = $(`${prefix}-source`);
-    if (!src || src._wired) continue;
+  const prefix = 'set-pi';
+  const src = $(`${prefix}-source`);
+  if (src && !src._wired) {
     src._wired = true;
     src.onchange = () => {
       const box = $(`${prefix}-container`);
@@ -93,7 +94,6 @@ export function wireAgentSourceUi() {
     if (box) box.onchange = () => saveAgentSource(prefix);
   }
   loadAgentSource().then(() => {
-    fillAgentSourceUi('set-pi');
-    fillAgentSourceUi('setup-pi');
+    fillAgentSourceUi(prefix);
   }).catch(() => {});
 }

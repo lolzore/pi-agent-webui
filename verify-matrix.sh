@@ -137,9 +137,9 @@ if [ "$CHANGED_ONLY" = 1 ]; then
       bridge/agent.ts|bridge/agent.js) add_targets "test-agent-env.js test-stale-session-cwd.js test-plain-models.js test-goals.js test-goal-controls.js test-ui-issues.js test-resume-at-start.js test-plain-chat.js test-endpoints-container.js test-rpc-ids.js test-bash-stream.js test-settings-broadcast.js test-ext-dialog-ids.js test-ext-dialog-wedge.js test-ext-dialog-page.js test-fork-broadcast.js test-edit-fork-entry.js test-edit-branch-file.js test-edit-message-rpc.js test-agent-wedge.js test-session-rename.js test-gui-enhancements.js" ;;
       bridge/session-fork.ts|bridge/session-fork.js) add_targets "test-edit-branch-file.js test-edit-message-rpc.js" ;;
       bridge/compaction-thinking.ts|bridge/compaction-thinking.js) add_targets "test-compaction-thinking-extension.js test-compaction-extension-loaded.js" ;;
-      bridge/routes/pi.ts|bridge/routes/pi.js) add_targets "test-goals.js test-goal-controls.js test-goals-session-cwd.js test-pi-config.js test-searxng.js test-providers-tab.js test-provider-add.js test-mcp-config.js test-endpoints-container.js" ;;
+      bridge/routes/pi.ts|bridge/routes/pi.js) add_targets "test-goals.js test-goal-controls.js test-goals-session-cwd.js test-pi-config.js test-searxng.js test-providers-tab.js test-provider-add.js test-provider-models-ui.js test-mcp-config.js test-endpoints-container.js" ;;
       bridge/routes/sessions.ts|bridge/routes/sessions.js) add_targets "test-resume-at-start.js test-ui-issues.js test-pending-row-session.js test-endpoints.js test-endpoints-container.js test-docker-mode.js test-plain-chat.js test-session-scan-cache.js test-session-rename.js" ;;
-      bridge/routes/websearch.ts|bridge/routes/websearch.js) add_targets "test-websearch-setup.js test-camoufox-install.js test-searxng-native.js test-searxng.js" ;;
+      bridge/routes/websearch.ts|bridge/routes/websearch.js) add_targets "test-websearch-setup.js test-camoucat-install.js test-searxng-native.js test-searxng.js" ;;
       bridge/routes/statistics.ts|bridge/routes/statistics.js) add_targets "test-statistics.js" ;;
       bridge/routes/pets.ts|bridge/routes/pets.js) add_targets "test-pet-library.js test-pet.js" ;;
       bridge/routes/system.ts|bridge/routes/system.js) add_targets "test-system-fonts.js" ;;
@@ -162,7 +162,7 @@ if [ "$CHANGED_ONLY" = 1 ]; then
       web/src/sessions.ts) add_targets "test-media-observers.js test-ui-issues.js test-resume-at-start.js test-session-folders.js test-rapid-switch.js test-sidebar-anchor.js test-pending-row-session.js test-session-title.js test-fork-edit.js test-plain-chat.js test-run-clock.js test-ctx-sessions.js test-reload-running-tool.js test-issues-284-292.js" ;;
       web/style.css) add_targets "test-ui-issues.js test-stray-one.js test-goals.js test-settings-grid.js test-settings-paint.js test-pill-stability.js test-run-clock.js test-stream-scroll.js test-scrollbar.js test-ui-uniformity.js test-pet.js test-pet-frames.js test-issues-284-292.js test-prov-adv-style.js test-font-preview.js test-context-menu.js" ;;
       web/src/clock.ts) add_targets "test-run-clock.js" ;;
-      web/src/pi-panel.ts) add_targets "test-providers-tab.js test-provider-add.js test-mcp-config.js test-provider-advanced.js test-prov-adv-style.js" ;;
+      web/src/pi-panel.ts) add_targets "test-providers-tab.js test-provider-add.js test-provider-models-ui.js test-mcp-config.js test-provider-advanced.js test-prov-adv-style.js" ;;
       web/src/model-menu.ts) add_targets "test-font-preview.js test-menu-position.js test-settings-open.js test-slash-menu.js" ;;
       web/src/settings-ui.ts) add_targets "test-ui-issues.js test-settings-grid.js test-settings-open.js test-settings-voices.js test-tts-settings.js test-tts-key.js test-websearch-setup.js test-setup-packages.js test-agent-source.js test-pi-config.js test-issues-284-292.js test-font-preview.js test-instance-fixes.js" ;;
       web/src/settings-state.ts|web/src/settings-store.ts) add_targets "test-settings-open.js test-tts-key.js test-tts-key-page.js test-settings-grid.js test-pet.js test-issues-284-292.js" ;;
@@ -956,6 +956,8 @@ if [ -n "$SPATH" ]; then
     # string of an object) so pi can read it and a second add works.
     run "provider add: full endpoint is trimmed, key is saved, models.json stays an object" \
         node "$V/test-provider-add.js"
+    run "providers: custom provider models show in the model selection UI after reload" \
+        node "$V/test-provider-models-ui.js" "$BROWSER"
     # Issue #106: opening Settings must not start a llama-probe storm. The
     # bridge caches an empty answer and the providers retries only run while
     # that tab is shown; this test runs a bridge whose llama server is a closed
@@ -1028,10 +1030,10 @@ if [ -n "$SPATH" ]; then
     # instead of installing the package and leaving a to-do list.
     run "websearch: first-run setup points pi-searxng at a working instance" \
         node "$V/test-websearch-setup.js" "$BROWSER"
-    # The Camoufox half: a failed SearXNG must not hide it, and a `uv tool`
+    # The Camoucat half: a failed SearXNG must not hide it, and a `uv tool`
     # install that lands outside the bridge's PATH still has to report ready.
-    run "camoufox: a failed SearXNG still installs it, and uv installs report their version" \
-        node "$V/test-camoufox-install.js"
+    run "camoucat: a failed SearXNG still installs it, and uv installs report their version" \
+        node "$V/test-camoucat-install.js"
     # A Linux host with uv/git and no Docker installs SearXNG into a private
     # venv. The test stubs git/uv and the venv launcher, so nothing is downloaded.
     run "searxng native: without Docker it installs, starts and tests a private SearXNG" \

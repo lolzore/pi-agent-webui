@@ -187,14 +187,31 @@ function handle(msg?: any) {
     case 'get_commands':
       respond(id, msg.type, true, { commands });
       return;
-    case 'get_available_models':
-      respond(id, msg.type, true, {
-        models: [
-          state.model,
-          { id: 'mock-small', name: 'Mock Small', provider: 'mock', reasoning: false, input: ['text'], contextWindow: 32000 },
-        ],
-      });
+    case 'get_available_models': {
+      const models: any[] = [
+        state.model,
+        { id: 'mock-small', name: 'Mock Small', provider: 'mock', reasoning: false, input: ['text'], contextWindow: 32000 },
+      ];
+      /* Dedicated provider-selection tests ask the mock to expose custom
+       * providers from models.json the way pi does, so the picker can be
+       * checked after a save + reload without a real pi install. */
+      if (process.env.PI_MOCK_READ_PROVIDERS === '1') {
+        try {
+          const dir = process.env.PI_CODING_AGENT_DIR || process.env.PI_AGENT_DIR || path.join(os.homedir(), '.pi', 'agent');
+          const file = JSON.parse(fs.readFileSync(path.join(dir, 'models.json'), 'utf8')) || {};
+          for (const [provider, p] of Object.entries(file.providers || {}) as [string, any][]) {
+            if (p && p.apiKey) {
+              for (const m of p.models || []) {
+                const id = typeof m === 'string' ? m : m && m.id;
+                if (id) models.push({ id, name: (m && m.name) || id, provider, reasoning: !!(m && m.reasoning), input: (m && m.input) || ['text'] });
+              }
+            }
+          }
+        } catch { /* no models.json yet */ }
+      }
+      respond(id, msg.type, true, { models });
       return;
+    }
     case 'set_model':
       state.model = { ...state.model, id: msg.modelId, provider: msg.provider };
       respond(id, msg.type, true);
