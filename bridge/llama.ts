@@ -246,7 +246,7 @@ function thinkingLevelMapFor(tokens: string[]) : Record<string, any> | undefined
  * and plain OpenAI-style endpoints send just an id. Only fields that were
  * actually present are set, so a sparse answer never overwrites values pi
  * already knows or defaults and never invents a capability. */
-function parseModelEntry(m: any, extra?: any) : any {
+function parseModelEntry(m: any) : any {
   if (!m || typeof m !== 'object') return null;
   const id = typeof m.id === 'string' ? m.id
     : (typeof m.model === 'string' ? m.model : (typeof m.name === 'string' ? m.name : ''));
@@ -260,9 +260,6 @@ function parseModelEntry(m: any, extra?: any) : any {
   const top = (m.top_provider && typeof m.top_provider === 'object') ? m.top_provider : {};
   const limits = (m.limits && typeof m.limits === 'object') ? m.limits : {};
   const capObj = (m.capabilities && typeof m.capabilities === 'object') ? m.capabilities : {};
-  const props = (extra && typeof extra === 'object') ? extra : null;
-  const propsGen = props && props.default_generation_settings && typeof props.default_generation_settings === 'object' ? props.default_generation_settings : {};
-  const propsMod = props && props.modalities && typeof props.modalities === 'object' ? props.modalities : null;
 
   const ctx = minPositive([
     m.context_length, m.contextLength, m.context_window, m.contextWindow, m.context_limit,
@@ -270,8 +267,6 @@ function parseModelEntry(m: any, extra?: any) : any {
     m.n_ctx, meta.n_ctx, meta.n_ctx_train, meta.context_length, meta.max_context_length,
     top.context_length, top.max_context_length, limits.context, limits.context_window,
     arch.context_length, capObj.context_length,
-    props && props.default_generation_settings ? propsGen.n_ctx : undefined,
-    props && props.n_ctx, props && props.context_length,
   ]);
   if (ctx !== undefined) out.contextWindow = ctx;
 
@@ -279,7 +274,6 @@ function parseModelEntry(m: any, extra?: any) : any {
     m.max_output_tokens, m.max_output_length, m.max_completion_tokens, m.maxTokens, m.max_generated_tokens,
     m.max_tokens, top.max_completion_tokens, top.max_output_tokens, limits.max_output_tokens, limits.max_tokens,
     meta.max_output_tokens, meta.max_completion_tokens,
-    props && propsGen.n_predict && Number(propsGen.n_predict) > 0 ? propsGen.n_predict : undefined,
   ]);
   if (max !== undefined) out.maxTokens = max;
 
@@ -290,7 +284,6 @@ function parseModelEntry(m: any, extra?: any) : any {
   if (meta.capabilities !== undefined) collectCapabilities(meta.capabilities, yesCaps, noCaps);
   if (Array.isArray(m.supported_parameters)) collectCapabilities(m.supported_parameters, yesCaps, noCaps);
   if (m.supported_parameters && !Array.isArray(m.supported_parameters)) collectCapabilities(m.supported_parameters, yesCaps, noCaps);
-  if (props && props.capabilities !== undefined) collectCapabilities(props.capabilities, yesCaps, noCaps);
 
   // Vision / image input.
   let vision: boolean | undefined;
@@ -308,10 +301,6 @@ function parseModelEntry(m: any, extra?: any) : any {
     if (typeof m[key] === 'boolean') vision = m[key];
   }
   if (typeof arch.modality === 'string' && /image|vision|multimodal/i.test(arch.modality)) vision = true;
-  if (propsMod) {
-    if (typeof propsMod.vision === 'boolean') vision = propsMod.vision;
-    if (typeof propsMod.image === 'boolean') vision = propsMod.image;
-  }
   if (vision === undefined) {
     for (const token of yesCaps) {
       if (VISION_TOKENS.includes(token) || /(^|_)vision$|^multimodal$|image[_-]?input/.test(token)) { vision = true; break; }
@@ -352,8 +341,7 @@ function parseModelEntry(m: any, extra?: any) : any {
   for (const token of noCaps) {
     if (/^(reasoning|thinking)$/.test(token)) reasoning = false;
   }
-  const rawLevels = findThinkingLevels(m);
-  const levels = rawLevels.length ? rawLevels : (props ? findThinkingLevels(props) : []);
+  const levels = findThinkingLevels(m);
   const levelMap = thinkingLevelMapFor(levels);
   if (levels.length) reasoning = true;
   if (typeof reasoning === 'boolean') out.reasoning = reasoning;
@@ -378,10 +366,10 @@ function parseModelResponse(d: any) : any[] | null {
   if (!data && !models) return null;
   let arr: any[] = data || [];
   if (data && models && models.length) {
-    /* llama.cpp's GET /v1/models returns both `data` (id/architecture/meta) and
-     * `models` (Ollama-compatible entries carrying `capabilities`). Merge them
-     * by model name so capability flags are not lost while keeping `data`'s
-     * context and architecture fields authoritative. */
+    /* Some GET /v1/models implementations return both `data` (id/architecture/
+     * meta) and an Ollama-style `models` list carrying `capabilities`. Merge
+     * them by model name so capability flags are not lost while keeping
+     * `data`'s context and architecture fields authoritative. */
     const byName = new Map<string, any>();
     for (const m of models) {
       if (!m || typeof m !== 'object') continue;
@@ -406,90 +394,62 @@ function parseModelResponse(d: any) : any[] | null {
   return out;
 }
 
-/* Merge llama.cpp's /props metadata (the loaded model's runtime n_ctx,
- * modalities.vision and chat_template_caps.reasoning_effort_levels) into the
- * /v1/models answer when the model endpoint did not carry it itself. */
-function applyPropsMetadata(model: any, props: any) : any {
-  if (!props || typeof props !== 'object') return model;
-  const out = { ...model };
-  const gen = props.default_generation_settings && typeof props.default_generation_settings === 'object'
-    ? props.default_generation_settings : {};
-  if (out.contextWindow === undefined) {
-    const ctx = minPositive([gen.n_ctx, props.n_ctx]);
-    if (ctx !== undefined) out.contextWindow = ctx;
+/* Discovery candidates for a base URL. A provider base URL may be the host
+ * root (http://host:port, http://host/prefix) or already include /v1. Servers
+ * commonly expose models at <base>/v1/models (OpenAI-compatible) or
+ * <base>/models (some local servers, including llama.cpp). The response's
+ * path also tells us which chat base pi must be given: for OpenAI-style APIs
+ * pi appends /chat/completions or /responses to the base, so a host-root base
+ * that answered at /v1/models needs /v1 appended or every chat request 404s. */
+function modelDiscoveryCandidates(rawBase?: any) : { endpoint: string; url: string }[] {
+  const base = String(rawBase || '').replace(/\/+$/, '');
+  if (/\/v\d+(?:\.\d+)*(?:beta\d*)?$/i.test(base)) {
+    return [{ endpoint: base + '/models', url: base }];
   }
-  const mod = props.modalities && typeof props.modalities === 'object' ? props.modalities : null;
-  const vision = mod && (typeof mod.vision === 'boolean' ? mod.vision : (typeof mod.image === 'boolean' ? mod.image : undefined));
-  if (out.input === undefined && vision !== undefined) out.input = vision ? ['text', 'image'] : ['text'];
-  const levels = findThinkingLevels(props);
-  const map = thinkingLevelMapFor(levels);
-  if (out.reasoning === undefined && (levels.length || vision !== undefined)) {
-    if (levels.length) out.reasoning = true;
+  return [
+    { endpoint: base + '/v1/models', url: base + '/v1' },
+    { endpoint: base + '/models', url: base },
+  ];
+}
+
+async function fetchModelsWithBase(rawBase?: any, timeoutMs: any = 1200, headers?: any) : Promise<{ url: string; models: any[] } | null> {
+  const timeout = Math.max(150, Number(timeoutMs) || 1200);
+  for (const cand of modelDiscoveryCandidates(rawBase)) {
+    let res: any;
+    try {
+      res = await fetch(cand.endpoint, { headers, signal: AbortSignal.timeout(timeout) });
+    } catch {
+      return null; // unreachable host: do not wait out another timeout on the same host
+    }
+    if (!res.ok) continue;
+    try {
+      const models = parseModelResponse(await res.json());
+      if (models) return { url: cand.url, models };
+    } catch { /* not JSON; try the next path */ }
   }
-  if (levels.length) {
-    if (out.reasoning === undefined) out.reasoning = true;
-    if (!out.thinkingLevelMap && map) out.thinkingLevelMap = map;
-  }
-  return out;
+  return null;
 }
 
 async function fetchLlamaModels(url?: any, timeoutMs: any = 1200, headers?: any) : Promise<any> {
-  const timeout = Math.max(150, Number(timeoutMs) || 1200);
-  const base = String(url || '').replace(/\/+$/, '');
-  // A custom-provider base URL usually already ends in /v1; a llama.cpp probe
-  // URL is the host root. Try the right model path first either way, and keep
-  // the other spelling as a fallback for unusual mounts.
-  const endpoints = /\/v1$/i.test(base)
-    ? [base + '/models', base + '/v1/models']
-    : [base + '/v1/models', base + '/models'];
-  try {
-    for (const endpoint of endpoints) {
-      const res: any = await fetch(endpoint, { headers, signal: AbortSignal.timeout(timeout) });
-      if (!res.ok) continue;
-      try {
-        const models = parseModelResponse(await res.json());
-        if (models) return models;
-      } catch { /* not JSON; try the next path */ }
-    }
-    return null;
-  } catch {
-    return null; // unreachable host
-  }
+  const found = await fetchModelsWithBase(url, timeoutMs, headers);
+  return found ? found.models : null;
 }
 
-/* Discovery for the custom-provider form: fetch /v1/models (with the same
- * /models fallback) and, for llama.cpp servers, also read /props to get the
- * chat template's reasoning effort levels and the live context/vision fields
- * when /v1/models did not include them. Non-llama endpoints simply ignore the
- * failed /props request. */
-async function probeProviderModels(url?: any, timeoutMs: any = 8000, headers?: any) : Promise<any> {
+/* Discovery for the custom-provider form. Returns the model metadata and the
+ * base URL pi should talk to. For OpenAI-compatible APIs the base is resolved
+ * from where /models answered (so http://host:port becomes http://host:port/v1
+ * when that is where the endpoint lives); other API implementations
+ * (Anthropic, Google, Mistral, ...) expect the user's base as entered, so it is
+ * left alone. Never assumes a particular server implementation. */
+async function probeProviderModels(url?: any, timeoutMs: any = 8000, headers?: any, opts: any = {}) : Promise<any> {
   const base = String(url || '').replace(/\/+$/, '');
   const timeout = Math.max(150, Number(timeoutMs) || 8000);
-  const models: any = await fetchLlamaModels(base, timeout, headers);
-  if (!models) return null;
-  if (!models.length) return models;
-  let props: any = null;
-  const propsUrls: string[] = [];
-  try {
-    const u = new URL(base);
-    const root = new URL(u.toString());
-    root.pathname = (u.pathname.replace(/\/+$/, '').replace(/\/v1$/i, '') || '') + '/props';
-    root.search = '';
-    propsUrls.push(root.toString());
-  } catch { /* fall through */ }
-  if (!propsUrls.includes(base + '/props')) propsUrls.push(base + '/props');
-  for (const propsUrl of propsUrls) {
-    try {
-      const res: any = await fetch(propsUrl, { headers, signal: AbortSignal.timeout(Math.min(timeout, 2000)) });
-      if (res.ok) { props = await res.json(); break; }
-    } catch { /* not a llama.cpp server, or /props disabled */ }
-  }
-  if (!props || typeof props !== 'object') return models;
-  const alias = [props.model_alias, props.model_path].find((x?: any) => typeof x === 'string' && x.trim());
-  const aliasBase = alias ? alias.split(/[\\/]/).pop() : '';
-  const applies = (m: any) => models.length === 1 || !alias
-    || m.id === alias || m.id === aliasBase || m.name === alias || m.name === aliasBase;
-  return models.map((m: any) => (applies(m) ? applyPropsMetadata(m, props) : m));
+  const found = await fetchModelsWithBase(base, timeout, headers);
+  if (!found) return null;
+  const api = String((opts && opts.api) || '').toLowerCase();
+  const openaiStyle = !api || api === 'openai-completions' || api === 'openai-responses'
+    || api === 'azure-openai-responses' || api === 'openai-codex-responses';
+  return { url: openaiStyle ? found.url : base, models: found.models };
 }
 
 /* One llama.cpp host is usually reachable at several of its own addresses at

@@ -679,11 +679,15 @@ $('btn-prov-discover').onclick = async () => {
     const r: any = await fetch(api('/api/probe-models'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url, apiKey: $('prov-api-key').value.trim(), timeoutMs: 8000 }),
+      body: JSON.stringify({ url, apiKey: $('prov-api-key').value.trim(), api: $('prov-api').value, timeoutMs: 8000 }),
     });
     const d: any = await r.json();
     if (!r.ok) throw new Error(d.error || `probe failed (${r.status})`);
     if (!d.models.length) { toast('No models found at that URL', 'warning'); return; }
+    // For OpenAI-style APIs discovery resolves the base that pi must call
+    // (e.g. http://host:port -> http://host:port/v1); keep the field in sync so
+    // saving writes the URL that actually answers /chat/completions.
+    if (d.url && typeof d.url === 'string') $('prov-base-url').value = d.url;
     rememberDiscoveredModels(d.models);
     $('prov-models').value = d.models.map((m?: any) => m.id).join('\n');
     const detailed = d.models.filter((m?: any) => m && (m.contextWindow !== undefined || m.reasoning !== undefined || Array.isArray(m.input))).length;
@@ -736,7 +740,7 @@ $('btn-prov-test').onclick = async () => {
 
 $('btn-prov-add').onclick = async () => {
   const id = $('prov-id').value.trim();
-  const baseUrl = providerBaseUrl($('prov-base-url').value);
+  let baseUrl = providerBaseUrl($('prov-base-url').value);
   // Do not call this `api`: it shadows the api() URL helper below, and the add
   // button then failed with "api is not a function" before it ever sent a save.
   const providerApi = $('prov-api').value;
@@ -765,10 +769,14 @@ $('btn-prov-add').onclick = async () => {
         const r: any = await fetch(api('/api/probe-models'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: baseUrl, apiKey, timeoutMs: needModels ? 8000 : 1800 }),
+          body: JSON.stringify({ url: baseUrl, apiKey, api: providerApi, timeoutMs: needModels ? 8000 : 1800 }),
         });
         const d: any = await r.json();
         if (r.ok && Array.isArray(d.models)) {
+          if (d.url && typeof d.url === 'string') {
+            baseUrl = d.url;
+            $('prov-base-url').value = baseUrl;
+          }
           if (!d.models.length && needModels) $('prov-models').value = '';
           else if (d.models.length) {
             rememberDiscoveredModels(d.models);

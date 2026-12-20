@@ -1,8 +1,7 @@
 /*
  * Custom-provider discovery reads model metadata from the endpoint:
  * /v1/models can publish context limits, image input, reasoning support and
- * thinking-effort levels (llama.cpp also keeps some in /props). Saving a custom
- * provider writes those fields into models.json per model instead of asking the
+ * thinking-effort levels. Saving a custom provider writes those fields into models.json per model instead of asking the
  * user to tick a vision box or type context/thinking limits by hand, and a
  * later sparse /v1/models answer must not erase metadata already saved.
  *
@@ -77,7 +76,7 @@ const waitModels = async (id, pred, ms = 9000) => {
         object: 'list',
         models: [
           { name: 'vision-model', model: 'vision-model', capabilities: ['completion', 'multimodal'] },
-          { name: 'llama-chat', model: 'llama-chat', capabilities: ['completion'] },
+          { name: 'local-chat', model: 'local-chat', capabilities: ['completion'] },
         ],
         data: [
           {
@@ -88,9 +87,10 @@ const waitModels = async (id, pred, ms = 9000) => {
             chat_template_caps: { reasoning_effort_levels: ['none', 'low', 'high'] },
           },
           {
-            id: 'llama-chat', object: 'model',
+            id: 'local-chat', object: 'model',
             architecture: { input_modalities: ['text'], output_modalities: ['text'] },
             meta: { n_ctx: 4096, n_ctx_train: 65536 },
+            chat_template_caps: { reasoning_effort_levels: ['low', 'medium', 'high'] },
           },
           {
             id: 'remote-model', name: 'Remote Model', object: 'model',
@@ -101,15 +101,6 @@ const waitModels = async (id, pred, ms = 9000) => {
           },
           { id: 'sparse-model', object: 'model' },
         ],
-      }));
-      return;
-    }
-    if (u === '/props') {
-      res.end(JSON.stringify({
-        model_alias: 'llama-chat',
-        default_generation_settings: { n_ctx: 8192 },
-        modalities: { vision: false },
-        chat_template_caps: { reasoning_effort_levels: ['low', 'medium', 'high'] },
       }));
       return;
     }
@@ -136,22 +127,30 @@ const waitModels = async (id, pred, ms = 9000) => {
   for (let i = 0; i < 80; i++) { try { const d = await getJson(PORT, '/api/health'); if (d && d.ok) { up = true; break; } } catch { /* wait */ } await sleep(200); }
   if (!up) fail('bridge never came up\n' + err.slice(-400));
 
-  /* 1. Backend discovery returns rich metadata from /v1/models (+ /props). */
+  /* 1. Backend discovery returns rich metadata from /v1/models. */
   const full = `http://127.0.0.1:${UPSTREAM}/v1/chat/completions`;
   const probed = await postJson('/api/probe-models', { url: full, apiKey: 'sk-test', timeoutMs: 3000 });
   if (probed.status !== 200 || !Array.isArray(probed.body.models)) fail('probe-models failed: ' + JSON.stringify(probed));
   if (probed.body.url !== `http://127.0.0.1:${UPSTREAM}/v1`) fail('probe-models did not trim the endpoint: ' + JSON.stringify(probed.body.url));
+  const rootProbe = await postJson('/api/probe-models', { url: `http://127.0.0.1:${UPSTREAM}`, apiKey: 'sk-test', api: 'openai-completions', timeoutMs: 3000 });
+  if (rootProbe.status !== 200 || rootProbe.body.url !== `http://127.0.0.1:${UPSTREAM}/v1`) {
+    fail('OpenAI-compatible discovery from a host-root URL did not resolve /v1 (pi would POST /chat/completions and get 404): ' + JSON.stringify(rootProbe.body));
+  }
+  const anthropicProbe = await postJson('/api/probe-models', { url: `http://127.0.0.1:${UPSTREAM}`, apiKey: 'sk-test', api: 'anthropic-messages', timeoutMs: 3000 });
+  if (anthropicProbe.status !== 200 || anthropicProbe.body.url !== `http://127.0.0.1:${UPSTREAM}`) {
+    fail('non-OpenAI API base URL was changed during discovery: ' + JSON.stringify(anthropicProbe.body));
+  }
   const byId = Object.fromEntries(probed.body.models.map((m) => [m.id, m]));
-  const vm = byId['vision-model'], lm = byId['llama-chat'], rm = byId['remote-model'], sm = byId['sparse-model'];
+  const vm = byId['vision-model'], lm = byId['local-chat'], rm = byId['remote-model'], sm = byId['sparse-model'];
   if (!vm || vm.contextWindow !== 8192 || vm.maxTokens !== 4096) fail('vision-model context/output missing: ' + JSON.stringify(vm));
   if (!vm.input || vm.input.join(',') !== 'text,image' || vm.reasoning !== true) fail('vision-model capabilities wrong: ' + JSON.stringify(vm));
   if (JSON.stringify(vm.thinkingLevelMap) !== JSON.stringify({ off: 'none', minimal: null, low: 'low', medium: null, high: 'high', xhigh: null, max: null })) {
     fail('vision-model thinking level map wrong: ' + JSON.stringify(vm.thinkingLevelMap));
   }
-  if (!lm || lm.contextWindow !== 4096 || lm.maxTokens !== undefined) fail('llama-chat context/max wrong: ' + JSON.stringify(lm));
-  if (!lm.input || lm.input.join(',') !== 'text' || lm.reasoning !== true) fail('llama-chat capabilities wrong: ' + JSON.stringify(lm));
+  if (!lm || lm.contextWindow !== 4096 || lm.maxTokens !== undefined) fail('local-chat context/max wrong: ' + JSON.stringify(lm));
+  if (!lm.input || lm.input.join(',') !== 'text' || lm.reasoning !== true) fail('local-chat capabilities wrong: ' + JSON.stringify(lm));
   if (JSON.stringify(lm.thinkingLevelMap) !== JSON.stringify({ minimal: null, low: 'low', medium: 'medium', high: 'high', xhigh: null, max: null })) {
-    fail('llama-chat /props thinking levels were not merged: ' + JSON.stringify(lm.thinkingLevelMap));
+    fail('/v1/models thinking levels were not mapped: ' + JSON.stringify(lm.thinkingLevelMap));
   }
   if (!rm || rm.contextWindow !== 200000 || rm.maxTokens !== 8192 || rm.reasoning !== true || (rm.input || []).join(',') !== 'text' || rm.thinkingLevelMap !== undefined) {
     fail('OpenRouter-style model metadata wrong: ' + JSON.stringify(rm));
@@ -159,7 +158,7 @@ const waitModels = async (id, pred, ms = 9000) => {
   if (!sm || sm.id !== 'sparse-model' || sm.contextWindow !== undefined || sm.reasoning !== undefined || sm.input !== undefined) {
     fail('a sparse /v1/models entry invented metadata: ' + JSON.stringify(sm));
   }
-  console.log('  /v1/models + /props: context, vision, reasoning and thinking levels mapped into pi model fields');
+  console.log('  /v1/models: context, vision, reasoning and thinking levels mapped into pi model fields');
 
   /* 2. Browser: discover, save, then re-save against a sparse response. */
   userDir = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-provmeta-b-'));
@@ -189,21 +188,23 @@ const waitModels = async (id, pred, ms = 9000) => {
   if (noManual.adv || noManual.vision || noManual.ctx || noManual.reasoning) fail('the manual capability/advanced controls are still in the provider form: ' + JSON.stringify(noManual));
   if (!/\/v1\/models/.test(noManual.hint)) fail('the provider form does not explain automatic metadata discovery: ' + JSON.stringify(noManual.hint));
 
-  // Discover + save through the real form.
-  await evalJs(`(async () => {
+  // Discover + save through the real form, starting from a host-root URL (no /v1).
+  const discoverField = await evalJs(`(async () => {
     S.isStreaming = true;
     $('prov-id').value = 'disc-ui';
-    $('prov-base-url').value = ${JSON.stringify(full)};
+    $('prov-base-url').value = ${JSON.stringify(`http://127.0.0.1:${UPSTREAM}`)};
     $('prov-api').value = 'openai-completions';
     $('prov-api-key').value = 'sk-ui';
     $('prov-models').value = '';
     $('btn-prov-discover').click();
     for (let i = 0; i < 80; i++) { if ($('prov-models').value.includes('vision-model')) break; await new Promise((r) => setTimeout(r, 100)); }
-    $('btn-prov-add').click();
-    return true;
+    return $('prov-base-url').value;
   })()`);
+  if (discoverField !== `http://127.0.0.1:${UPSTREAM}/v1`) fail('discover did not update the base URL field to the resolved /v1 base: ' + JSON.stringify(discoverField));
+  await evalJs("$('btn-prov-add').click(); true");
   const savedUi = await waitModels('disc-ui', (p) => Array.isArray(p.models) && p.models.length === 4);
   if (!savedUi) fail('provider saved from the form did not appear in models.json');
+  if (savedUi.baseUrl !== `http://127.0.0.1:${UPSTREAM}/v1`) fail('saved provider kept a base URL that 404s /chat/completions: ' + JSON.stringify(savedUi.baseUrl));
   const uiById = Object.fromEntries(savedUi.models.map((m) => [m.id, m]));
   if (uiById['vision-model'].contextWindow !== 8192 || uiById['vision-model'].maxTokens !== 4096 || (uiById['vision-model'].input || []).join(',') !== 'text,image' || uiById['vision-model'].reasoning !== true) {
     fail('the form did not save discovered vision-model metadata: ' + JSON.stringify(uiById['vision-model']));
@@ -211,8 +212,8 @@ const waitModels = async (id, pred, ms = 9000) => {
   if (!uiById['vision-model'].thinkingLevelMap || uiById['vision-model'].thinkingLevelMap.off !== 'none') {
     fail('the form did not save thinking levels: ' + JSON.stringify(uiById['vision-model']));
   }
-  if (uiById['llama-chat'].reasoning !== true || !uiById['llama-chat'].thinkingLevelMap || uiById['llama-chat'].thinkingLevelMap.medium !== 'medium') {
-    fail('the form did not save /props thinking metadata: ' + JSON.stringify(uiById['llama-chat']));
+  if (uiById['local-chat'].reasoning !== true || !uiById['local-chat'].thinkingLevelMap || uiById['local-chat'].thinkingLevelMap.medium !== 'medium') {
+    fail('the form did not save /v1/models thinking metadata: ' + JSON.stringify(uiById['local-chat']));
   }
   if (uiById['remote-model'].contextWindow !== 200000 || uiById['remote-model'].reasoning !== true || uiById['remote-model'].thinkingLevelMap !== undefined) {
     fail('the form did not save OpenRouter-style metadata: ' + JSON.stringify(uiById['remote-model']));

@@ -2030,26 +2030,26 @@ async function handleRequest(req?: any, res?: any) : Promise<any> {
     req.on('data', (c?: any) => { body += c; if (body.length > 64 * 1024) req.destroy(); });
     req.on('end', async () => {
       try {
-        const { baseUrl, apiKey, modelId } = JSON.parse(body || '{}');
+        const { baseUrl, apiKey, modelId, api } = JSON.parse(body || '{}');
         if (typeof baseUrl !== 'string' || !/^https?:\/\//i.test(baseUrl.trim())) {
           throw new Error('baseUrl must be an http(s) URL');
         }
         // Accept the endpoint people copy from a provider's docs as well as
         // the base URL pi needs (see normalizeProviderBaseUrl).
-        const base = normalizeProviderBaseUrl(baseUrl.trim());
+        const inputBase = normalizeProviderBaseUrl(baseUrl.trim());
         const key = apiKey || '';
         const headers: Record<string, any> = { 'Content-Type': 'application/json' };
         if (key) headers['Authorization'] = `Bearer ${key}`;
         const timeout = (ms?: any) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms); return { signal: c.signal, done: () => clearTimeout(t) }; };
-        // 1) model list (OpenAI-style)
+        // 1) model list, using the same discovery/API-base resolution as the
+        // providers form so a host-root URL becomes .../v1 for OpenAI-style APIs.
         let models: any[] = [];
+        let base = inputBase;
         try {
-          const t = timeout(8000);
-          const r: any = await fetch(`${base}/models`, { headers, signal: t.signal });
-          t.done();
-          if (r.ok) {
-            const d: any = await r.json();
-            models = (d.data || d.models || []).map((m?: any) => m.id).filter(Boolean);
+          const probed: any = await probeProviderModels(inputBase, 8000, headers, { api });
+          if (probed) {
+            base = probed.url || inputBase;
+            models = (probed.models || []).map((m?: any) => m && m.id).filter(Boolean);
           }
         } catch { /* model list optional */ }
         // 2) minimal completion. No max_tokens: reasoning models (e.g.
@@ -2099,7 +2099,7 @@ async function handleRequest(req?: any, res?: any) : Promise<any> {
     req.on('data', (c?: any) => { body += c; if (body.length > 64 * 1024) req.destroy(); });
     req.on('end', async () => {
       try {
-        const { url, apiKey, timeoutMs } = JSON.parse(body || '{}');
+        const { url, apiKey, timeoutMs, api } = JSON.parse(body || '{}');
         if (typeof url !== 'string' || !/^https?:\/\//i.test(url.trim())) {
           throw new Error('url must be an http(s) base URL');
         }
@@ -2107,10 +2107,10 @@ async function handleRequest(req?: any, res?: any) : Promise<any> {
         const headers = apiKey ? { Authorization: `Bearer ${String(apiKey).trim()}` } : undefined;
         const wait = Number(timeoutMs);
         const timeout = Number.isFinite(wait) && wait > 0 ? Math.max(150, Math.min(8000, wait)) : 8000;
-        const models: any = await probeProviderModels(clean, timeout, headers);
-        if (!models) throw new Error(`no models found at ${clean} (tried /v1/models and /models)`);
+        const probed: any = await probeProviderModels(clean, timeout, headers, { api });
+        if (!probed) throw new Error(`no models found at ${clean} (tried /v1/models and /models)`);
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ url: clean, models }));
+        res.end(JSON.stringify({ url: probed.url || clean, models: probed.models || [] }));
       } catch (e: any) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: e.message }));
