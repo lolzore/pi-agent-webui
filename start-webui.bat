@@ -1,6 +1,16 @@
 @echo off
 setlocal enabledelayedexpansion
 title Pi Agent WebUI
+rem A second agent (INSTANCE=N, started by the instance switcher) gets its own
+rem pi home and port. The bridge route passes the PI_* paths explicitly and
+rem seeds shared config; these defaults cover manual launches too.
+if defined INSTANCE (
+  if not defined PI_CODING_AGENT_DIR set "PI_CODING_AGENT_DIR=!USERPROFILE!\.pi\webui-instances\!INSTANCE!\.pi\agent"
+  if not defined PI_AGENT_DIR set "PI_AGENT_DIR=!PI_CODING_AGENT_DIR!"
+  if not defined PI_CODING_AGENT_SESSION_DIR set "PI_CODING_AGENT_SESSION_DIR=!PI_CODING_AGENT_DIR!\sessions"
+  if not defined PI_SESSION_DIR set "PI_SESSION_DIR=!PI_CODING_AGENT_SESSION_DIR!"
+  if not defined PORT set "PORT=!PI_WEBUI_PORT!"
+)
 rem Pi Agent WebUI launcher.
 rem
 rem On first run the WebUI asks once where the pi agent lives (this machine or
@@ -72,15 +82,17 @@ goto :launch
 :docker
 :native
 if /i "!SOURCE!"=="native" (
-  where pi >nul 2>nul
-  if errorlevel 1 (
-    echo ERROR: "pi" was not found on PATH.
-    echo        Install it with: npm install -g @earendil-works/pi-coding-agent
-    pause
-    exit /b 1
+  if not defined PI_COMMAND (
+    where pi >nul 2>nul
+    if errorlevel 1 (
+      echo ERROR: "pi" was not found on PATH.
+      echo        Install it with: npm install -g @earendil-works/pi-coding-agent
+      pause
+      exit /b 1
+    )
+    set "PI_COMMAND=pi --mode rpc"
   )
-  set "PI_COMMAND=pi --mode rpc"
-  set "PI_SESSION_DIR=!USERPROFILE!\.pi\agent\sessions"
+  if not defined PI_SESSION_DIR set "PI_SESSION_DIR=!USERPROFILE!\.pi\agent\sessions"
 ) else if /i "!SOURCE!"=="docker" (
   if not defined CONTAINER (
     echo ERROR: a Docker container name is required.
@@ -136,6 +148,11 @@ echo Pi Agent WebUI starting on http://localhost:3080
 endlocal & (
   set "PI_COMMAND=%PI_COMMAND%"
   set "PI_SESSION_DIR=%PI_SESSION_DIR%"
+  set "PI_CODING_AGENT_DIR=%PI_CODING_AGENT_DIR%"
+  set "PI_AGENT_DIR=%PI_AGENT_DIR%"
+  set "PI_CODING_AGENT_SESSION_DIR=%PI_CODING_AGENT_SESSION_DIR%"
+  set "PI_WEBUI_SETTINGS=%PI_WEBUI_SETTINGS%"
+  set "PI_WEBUI_LAST_SESSION=%PI_WEBUI_LAST_SESSION%"
   set "PORT=%PORT%"
   set "WORKSPACE_DIR=%ROOT%"
 )

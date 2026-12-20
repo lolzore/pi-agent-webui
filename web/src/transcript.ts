@@ -452,6 +452,26 @@ export function attachPendingReferences(row?: any) {
   return true;
 }
 
+/* The inline edit control belongs to a finished assistant row. Rows painted
+ * during a live turn were rendered while S.isStreaming was true, so they had
+ * no edit button; after agent_settled refreshes it on every row that lacked
+ * one, instead of waiting for a session switch to rebuild the transcript. */
+export function addAssistantEditButton(tools?: any, msg?: any, root?: any) {
+  if (!tools || !msg) return;
+  if ([...tools.querySelectorAll('button')].some((b?: any) => /^Edit this response in place/i.test(b.title || ''))) return;
+  addToolButton(tools, 'edit', 'Edit this response in place (saves the edited agent message text without sending a prompt or re-running)',
+    () => startAssistantEdit(msg, root));
+}
+
+export function refreshAssistantEditButtons() {
+  if (S.isStreaming) return;
+  document.querySelectorAll('#chat .msg.assistant').forEach((row?: any) => {
+    const msg = row._msg;
+    if (!msg || msg.role !== 'assistant') return;
+    addAssistantEditButton(row.querySelector('.msg-tools'), msg, row);
+  });
+}
+
 export function renderAssistantMessage(msg?: any, timing?: any, opts: any = {}) {
   timing = timingFor(msg, timing);
   const { root, tools, bubble } = makeMsgShell('assistant', timeStr(msg.timestamp));
@@ -476,10 +496,7 @@ export function renderAssistantMessage(msg?: any, timing?: any, opts: any = {}) 
    * Not drawn while the agent is running - forking the session from under a turn
    * that is still being written would replace history out from beneath it. The
    * click re-checks, because a row can outlive the state it was drawn in. */
-  if (!S.isStreaming) {
-    addToolButton(tools, 'edit', 'Edit this response in place (saves the edited agent message text without sending a prompt or re-running)',
-      () => startAssistantEdit(msg, root));
-  }
+  if (!S.isStreaming) addAssistantEditButton(tools, msg, root);
 
   /* Narration that exists only to introduce a tool call is hidden with the tool
    * calls themselves (issue #36).

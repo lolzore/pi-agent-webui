@@ -178,6 +178,38 @@ const getJson = (p) => new Promise((res, rej) => {
         .find((b) => /Edit/i.test(b.title || ''));
       out.editTooltip = editBtn ? editBtn.title : null;
       out.tooltipInPlace = !!(out.editTooltip && /in place/i.test(out.editTooltip) && !/resend/i.test(out.editTooltip));
+
+      // 6. a response painted while streaming gets its edit button at settle
+      S.isStreaming = true;
+      host.replaceChildren();
+      const liveMsg = { role: 'assistant', timestamp: Date.now(), content: [{ type: 'text', text: 'a response completed live' }] };
+      renderAssistantMessage(liveMsg);
+      const liveRow = host.querySelector('.msg.assistant');
+      const hasEdit = () => !![...(liveRow ? liveRow.querySelectorAll('.msg-tools button') : [])]
+        .find((b) => /Edit this response in place/i.test(b.title || ''));
+      out.liveEditBeforeSettle = hasEdit();
+      S.isStreaming = false;
+      refreshAssistantEditButtons();
+      out.liveEditAfterSettle = hasEdit();
+
+      // 7. re-editing a response uses its session entryId instead of pi's
+      //    pre-edit tree text (which still has the old response after an
+      //    in-place file edit).
+      S.isStreaming = false;
+      host.replaceChildren();
+      const staleMsg = { role: 'assistant', timestamp: Date.now(), entryId: 'a1', content: [{ type: 'text', text: 'the corrected agent response' }] };
+      renderAssistantMessage(staleMsg);
+      const staleRow = host.querySelector('.msg.assistant');
+      calls.length = 0; sent.length = 0; responses.length = 0;
+      await startAssistantEdit(staleMsg, staleRow);
+      out.reEditOpen = !!staleRow.querySelector('.inline-edit-text');
+      const reArea = staleRow.querySelector('.inline-edit-text');
+      if (reArea) reArea.value = 'the second edit';
+      const reSave = staleRow.querySelector('.inline-edit-save');
+      if (reSave) reSave.click();
+      for (let i = 0; i < 30 && !responses.length; i++) await wait(20);
+      await wait(40);
+      out.reEditCalls = calls.filter((m) => m.type === 'edit_message_at').map((m) => ({ entryId: m.entryId, text: m.text }));
     } finally {
       rpc = realRpc;
       sendPrompt = realSend;
@@ -205,6 +237,12 @@ const getJson = (p) => new Promise((res, rej) => {
   want('...and leaves the composer untouched', res.composerUntouchedOnSave === 'composer draft must stay untouched', res.composerUntouchedOnSave);
   want('editing an EARLIER MESSAGE still uses fork and sends the revised question', res.userEditForks === true && /revised question/.test(res.userEditSent) && res.userBannerMentionsFork === true, { calls: res.userEditForks, sent: res.userEditSent });
   want('the edit-button tooltip describes inline editing', res.tooltipInPlace === true, res.editTooltip);
+  want('a response finished during streaming has no edit button while running', res.liveEditBeforeSettle === false, res.liveEditBeforeSettle);
+  want('...and gets it as soon as the turn settles', res.liveEditAfterSettle === true, res.liveEditAfterSettle);
+  want('editing an already-edited response uses its entryId despite stale tree text',
+    res.reEditOpen === true && res.reEditCalls && res.reEditCalls.length === 1 &&
+    res.reEditCalls[0].entryId === 'a1' && res.reEditCalls[0].text === 'the second edit',
+    { open: res.reEditOpen, calls: res.reEditCalls });
 
   let bad = 0;
   for (const c of checks) {

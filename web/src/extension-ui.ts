@@ -25,9 +25,17 @@ export function handleExtensionUi(req?: any) {
     .map(([, v]: any) => v)
     .join(sep);
   switch (req.method) {
-    case 'notify':
-      toast(redactText(stripAnsi(req.message)), req.notifyType === 'error' ? 'error' : req.notifyType === 'warning' ? 'warning' : 'info');
+    case 'notify': {
+      const text = redactText(stripAnsi(req.message));
+      /* pi-llama-cpp reports every configured-but-down server with a generic
+       * "[pi-llama-cpp] Server at '…' is unreachable." warning on startup.
+       * That is expected for a saved server that is simply off, and the model
+       * picker already says when a llama server is unreachable - do not toast
+       * it every time the agent starts or reloads. */
+      if (/^\[pi-llama-cpp\]\s*Server at ['"`][^'"`\n]+['"`] is unreachable\.?$/i.test(text.trim())) break;
+      toast(text, req.notifyType === 'error' ? 'error' : req.notifyType === 'warning' ? 'warning' : 'info');
       break;
+    }
     case 'setStatus': {
       /* goal-x uses the status line only for its unfocused hint ("goal:
        * unfocused [3 open] - /goal-focus"). The native goal bar already shows

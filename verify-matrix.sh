@@ -599,10 +599,9 @@ if [ -n "$SPATH" ]; then
     # banners hardcoded a dark background and inherited --text, which flips.
     run "light mode: every named surface flips and stays readable" \
         node "$V/test-light-mode.js" "http://127.0.0.1:$PORT" "$BROWSER"
-    # Issue #6: routine notices are opt-in. The two criteria a settings panel
-    # cannot prove are that they are off by default, and that a settings file
-    # written before these keys existed cannot accidentally switch one on.
-    run "notices: off by default, per-notice, and errors are never suppressible" \
+    # Settings follow-up: the Notices section was removed from Appearance;
+    # routine switches no longer announce themselves, errors still do.
+    run "notices: no section in Appearance, routine switches stay quiet, errors show" \
         node "$V/test-notice-toggles.js" "http://127.0.0.1:$PORT" "$BROWSER"
     # Issue #8: streamer mode. PR #31 shipped this with no test, which is how a
     # redaction feature goes wrong quietly - the failure is not a crash, it is one

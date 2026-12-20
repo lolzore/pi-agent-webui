@@ -137,9 +137,6 @@ export function openSettings() {
   $('set-bg-volume-val').textContent = `${SET.bgVolume == null ? 50 : Number(SET.bgVolume)}%`;
   $('set-bg-audio').checked = !!SET.bgAudio;
   if ($('set-appearance-mode')) $('set-appearance-mode').value = SET.appearanceMode || 'dark';
-  if ($('set-notice-session')) $('set-notice-session').checked = !!SET.noticeSessionSwitch;
-  if ($('set-notice-instance')) $('set-notice-instance').checked = !!SET.noticeInstanceSwitch;
-  if ($('set-notice-model')) $('set-notice-model').checked = !!SET.noticeModelSwitch;
   if ($('set-streamer-mode')) {
     $('set-streamer-mode').checked = !!SET.streamerMode;
     $('set-streamer-replace').value = SET.streamerReplace || '';
@@ -482,18 +479,6 @@ if ($('set-appearance-mode')) {
     applyAppearanceMode();
     saveSettings();
   };
-}
-
-/* Routine notices (issue #6). Each takes effect on the next notice; nothing here
- * has to re-render anything, because these are toasts and not part of the page. */
-if ($('set-notice-session')) {
-  $('set-notice-session').onchange = (e?: any) => { SET.noticeSessionSwitch = e.target.checked; saveSettings(); };
-}
-if ($('set-notice-instance')) {
-  $('set-notice-instance').onchange = (e?: any) => { SET.noticeInstanceSwitch = e.target.checked; saveSettings(); };
-}
-if ($('set-notice-model')) {
-  $('set-notice-model').onchange = (e?: any) => { SET.noticeModelSwitch = e.target.checked; saveSettings(); };
 }
 
 /* Streamer mode (issue #8). The terms are re-read by redact.ts on every call,

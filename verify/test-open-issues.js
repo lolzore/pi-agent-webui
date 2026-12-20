@@ -138,6 +138,17 @@ const getJson = (port, p) => new Promise((res, rej) => {
   `, 'extension notice');
   if (!extNotice.open || !extNotice.text.includes('MCP servers')) fail('an extension command notification did not open its detail: ' + JSON.stringify(extNotice));
   ok('extension notifications from commands open their detail');
+  const llamaNotice = await run(`
+    document.querySelectorAll('dialog[open]').forEach((d) => { try { d.close(); } catch {} });
+    const before = (S.notices || []).length;
+    handleExtensionUi({ method: 'notify', message: "[pi-llama-cpp]\\nServer at 'http://127.0.0.1:8080' is unreachable.", notifyType: 'error' });
+    const after = (S.notices || []).length;
+    const detail = document.getElementById('notice-detail-dialog');
+    const toasts = [...document.querySelectorAll('#toasts > *')].filter((t) => /unreachable/i.test(t.textContent || '')).length;
+    return JSON.stringify({ added: after - before, detailOpen: !!detail && detail.open, toasts });
+  `, 'llama unreachable notice');
+  if (llamaNotice.added !== 0 || llamaNotice.detailOpen || llamaNotice.toasts !== 0) fail('pi-llama-cpp unreachable warning was not suppressed: ' + JSON.stringify(llamaNotice));
+  ok('pi-llama-cpp server unreachable warning is hidden');
   const flag = await run(`
     const old = window.sendPrompt;
     window.sendPrompt = () => {};
@@ -152,19 +163,68 @@ const getJson = (port, p) => new Promise((res, rej) => {
   `, 'command notice flag');
   if (!flag.on) fail('an extension command did not keep the notice flag for its later answer');
   ok('extension commands keep the notice flag until their answer');
+  const goal = await run(`
+    document.querySelectorAll('dialog[open]').forEach((d) => { try { d.close(); } catch {} });
+    const old = window.sendPrompt;
+    let sent = 0;
+    window.sendPrompt = () => { sent++; };
+    S.noticesFromCommand = false;
+    input.value = '/goal a test goal';
+    await sendCurrent();
+    const flagAfterSend = S.noticesFromCommand;
+    handleExtensionUi({ method: 'notify', message: '[GOAL] goal confirmation requested', notifyType: 'info' });
+    const detail = document.getElementById('notice-detail-dialog');
+    const list = document.getElementById('notices-dialog');
+    const out = { sent, flagAfterSend, detailOpen: !!detail && detail.open, listOpen: !!list && list.open };
+    document.querySelectorAll('dialog[open]').forEach((d) => { try { d.close(); } catch {} });
+    S.noticesFromCommand = false;
+    window.sendPrompt = old;
+    resetComposer();
+    return JSON.stringify(out);
+  `, '/goal notification');
+  if (goal.flagAfterSend || goal.detailOpen || goal.listOpen) fail('/goal opened a full-screen notification or kept the command flag set: ' + JSON.stringify(goal));
+  ok('/goal does not open a full-screen notification');
   const reload = await run(`
     document.querySelectorAll('dialog[open]').forEach((d) => { try { d.close(); } catch {} });
     const old = S.isStreaming;
     S.isStreaming = true;
     input.value = '/reload';
-    await sendCurrent();
+    const p = sendCurrent();
+    const cleared = input.value;
+    await p;
     const list = document.getElementById('notices-dialog');
     const flag = S.noticesFromCommand;
     S.isStreaming = old;
-    return JSON.stringify({ open: !!list && list.open, flag });
+    return JSON.stringify({ cleared, open: !!list && list.open, flag });
   `, 'reload notification');
+  if (reload.cleared !== '') fail('/reload left its text in the composer while reloading: ' + JSON.stringify(reload));
   if (reload.open || reload.flag) fail('/reload opened the notification list or left the command flag set: ' + JSON.stringify(reload));
-  ok('/reload runs without opening notifications');
+  ok('/reload clears the composer immediately and opens no notifications');
+
+  // Changing the thinking level survives the next state/level refresh.
+  const thinking = await run(`
+    const sel = document.getElementById('thinking-select');
+    const oldRpc = rpc;
+    const oldState = S.state;
+    const calls = [];
+    try {
+      S.state = { ...(oldState || {}), thinkingLevel: 'high' };
+      sel.innerHTML = '<option value="off">off</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option>';
+      sel.value = 'high';
+      rpc = (msg) => { calls.push(msg && msg.type); return Promise.resolve({}); };
+      sel.value = 'medium';
+      sel.onchange({ target: sel });
+      await new Promise((r) => setTimeout(r, 30));
+      return JSON.stringify({ calls, state: S.state && S.state.thinkingLevel, selected: sel.value });
+    } finally {
+      rpc = oldRpc;
+      S.state = oldState;
+    }
+  `, 'thinking level change');
+  if (!thinking.calls.includes('set_thinking_level') || thinking.state !== 'medium' || thinking.selected !== 'medium') {
+    fail('changing the thinking level did not stick in the select/state: ' + JSON.stringify(thinking));
+  }
+  ok('thinking level changes update the select and state');
 
   // the statistics status uses the animated dots while it waits.
   const stats = await run(`

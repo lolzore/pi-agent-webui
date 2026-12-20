@@ -25,7 +25,7 @@ import { $, el, timeStr } from '@/util';
 import { setAutoTts } from '@/voice';
 
 /* ───────────────────────── composer / sending ───────────────────────── */
-const ROUTINE_COMMANDS = new Set(['compact', 'reload', 'goal-resume', 'goal-pause']);
+const ROUTINE_COMMANDS = new Set(['compact', 'reload', 'goal', 'goal-resume', 'goal-pause']);
 
 export { input } from '@/dom';
 
@@ -289,7 +289,10 @@ export async function handleBuiltinCommand(name?: any, arg?: any) : Promise<any>
     case 'reload': {
       // Same routine as the Settings button: the agent is restarted (which is
       // what re-reads extensions, skills, prompts, keybindings and themes) and
-      // the session is resumed afterwards, so nothing is lost.
+      // the session is resumed afterwards, so nothing is lost. Clear the
+      // command text visibly right away; waiting for reloadPi() left "/reload"
+      // sitting in the composer until the whole restart finished.
+      resetComposer();
       await reloadPi();
       return true;
     }
@@ -618,12 +621,20 @@ export function cancelAssistantInlineEdit() : boolean {
 export async function startAssistantEdit(msg?: any, row?: any) : Promise<any> {
   if (S.isStreaming) { toast('Wait for the agent to finish before editing a response', 'warning'); return; }
   const { text } = messageBlock(msg && msg.content);
-  if (typeof ensureForkTree === 'function') await ensureForkTree();
+  /* Session messages carry their own entryId from /api/session-messages. Use it
+   * first: pi's in-memory tree still has the pre-edit text after an in-place
+   * edit (the file was changed under pi), so matching by text made a second
+   * edit of the same response fail with "Cannot place this response in the
+   * session history". Only live rows without an id need the tree lookup. */
   const norm = (v?: any) => String(v || '').replace(/\s+/g, ' ').trim();
   const want = norm(text);
-  const list: any[] = S.assistantEntries || [];
-  let hit: any = list.find((a?: any) => norm(a.text) === want && !a.used) || null;
-  if (hit) hit.used = true;
+  let hit: any = msg && msg.entryId ? { entryId: msg.entryId } : null;
+  if (!hit) {
+    if (typeof ensureForkTree === 'function') await ensureForkTree();
+    const list: any[] = S.assistantEntries || [];
+    hit = list.find((a?: any) => norm(a.text) === want && !a.used) || null;
+    if (hit) hit.used = true;
+  }
   if (!hit || !hit.entryId) {
     toast('Cannot place this response in the session history, so it cannot be edited', 'error');
     return;
@@ -686,6 +697,8 @@ export async function finishAssistantInlineEdit(newText?: any) : Promise<any> {
     setForkInFlight(null); setForkSessionKey(null);
     activeInlineEdit = null;
     try { edit.row.classList.remove('inline-editing'); } catch { /* rebuilt */ }
+    const listed = (S.assistantEntries || []).find((a?: any) => a && a.entryId === edit.entryId);
+    if (listed) listed.text = value;
     await refreshMessages();
     await ensureForkable();
     toast('Agent response updated');

@@ -31,6 +31,48 @@ export default function instanceRoutes(deps?: any) {
   const INSTANCE_ROOT = path.join(os.homedir(), '.pi', 'webui-instances');
   const PORT_BASE = Number(process.env.PI_WEBUI_PORT_BASE || 3080);
 
+  /* A second instance gets its own agent directory (its own sessions and UI
+   * state) but should still see the main agent's configuration and extensions.
+   * start-webui.sh links these in on POSIX; the Windows batch launcher has no
+   * equivalent, so seed the same set from Node before starting it. A regular
+   * copy for files (hard link first, which also stays local on atomic writes),
+   * and a junction for directories so extensions/skills stay shared live. */
+  const SHARED_ITEMS = [
+    'auth.json', 'models.json', 'models-store.json', 'schizodev-catalog.json',
+    'settings.json', 'mcp.json', 'mcp-auth.json', 'mcp-cache.json', 'AGENTS.md',
+    'extensions', 'skills', 'prompts', 'themes', 'npm', 'pets',
+    'webui-settings.json', 'webui-session-modes.json', 'webui-model-cache.json',
+  ];
+  function seedInstanceAgent(instance: any) {
+    const target = path.join(INSTANCE_ROOT, String(instance), '.pi', 'agent');
+    const dest = path.resolve(target);
+    fs.mkdirSync(dest, { recursive: true });
+    /* Prefer the real per-user agent dir, as start-webui.sh does with HOME;
+     * fall back to the bridge's overridden PI_AGENT_DIR for tests/portable
+     * launches whose HOME layout has nothing. */
+    const sources: string[] = [path.resolve(path.join(os.homedir(), '.pi', 'agent')), path.resolve(String(PI_AGENT_DIR || ''))];
+    for (const name of SHARED_ITEMS) {
+      const dst = path.join(dest, name);
+      if (fs.existsSync(dst)) continue;
+      const src = sources.find((dir) => dir && dir !== dest && fs.existsSync(path.join(dir, name)));
+      if (!src) continue;
+      const from = path.join(src, name);
+      try {
+        if (fs.lstatSync(from).isDirectory()) {
+          try { fs.symlinkSync(from, dst, process.platform === 'win32' ? 'junction' : 'dir'); }
+          catch { fs.cpSync(from, dst, { recursive: true }); }
+        } else {
+          try { fs.symlinkSync(from, dst, process.platform === 'win32' ? 'file' : undefined); }
+          catch {
+            try { fs.linkSync(from, dst); }
+            catch { fs.copyFileSync(from, dst); }
+          }
+        }
+      } catch { /* a missing/busy shared item is not fatal */ }
+    }
+    return target;
+  }
+
   function readStarted() {
     try {
       const j = JSON.parse(fs.readFileSync(STARTED_FILE, 'utf8'));
@@ -135,7 +177,29 @@ export default function instanceRoutes(deps?: any) {
     try {
       if (hasScript) {
         if (process.platform === 'win32' && fs.existsSync(bat)) {
-          child = spawn('cmd', ['/c', bat, 'native'], { env, cwd: ROOT, detached: true, stdio: ['ignore', fd == null ? 'ignore' : fd, fd == null ? 'ignore' : fd] });
+          /* On Windows the batch launcher has no INSTANCE-home logic of its
+           * own. Point the child bridge and its pi at this instance's agent
+           * directory (seeded with the shared config) and give it its own
+           * settings/last-session record, otherwise both bridges and both pi
+           * processes share ~/.pi/agent and the same chat history. */
+          const agentHome = seedInstanceAgent(instance);
+          const sessionsDir = path.join(agentHome, 'sessions');
+          try { fs.mkdirSync(sessionsDir, { recursive: true }); } catch { /* bridge creates it too */ }
+          const winEnv = Object.assign({}, env, {
+            PI_CODING_AGENT_DIR: agentHome,
+            PI_AGENT_DIR: agentHome,
+            PI_CODING_AGENT_SESSION_DIR: sessionsDir,
+            PI_SESSION_DIR: sessionsDir,
+            PI_WEBUI_SETTINGS: path.join(agentHome, 'webui-settings.json'),
+            PI_WEBUI_LAST_SESSION: path.join(agentHome, 'webui-last-session.json'),
+          });
+          /* windowsHide alone is not enough with detached: true on Windows:
+           * libuv's DETACHED_PROCESS creates a new console window, which is the
+           * black cmd window that popped over everything when an instance was
+           * started. Without detached the child still survives the parent
+           * (children are not killed on exit) and CREATE_NO_WINDOW keeps it
+           * silent; stop() uses taskkill /T rather than a process group. */
+          child = spawn('cmd', ['/c', bat, 'native'], { env: winEnv, cwd: ROOT, detached: false, windowsHide: true, stdio: ['ignore', fd == null ? 'ignore' : fd, fd == null ? 'ignore' : fd] });
         } else {
           child = spawn('/bin/bash', [sh, 'native'], { env, cwd: ROOT, detached: true, stdio: ['ignore', fd == null ? 'ignore' : fd, fd == null ? 'ignore' : fd] });
         }
@@ -145,6 +209,7 @@ export default function instanceRoutes(deps?: any) {
          * point it back at this instance's data. */
         const home = path.join(INSTANCE_ROOT, String(instance));
         const agentHome = path.join(home, '.pi', 'agent');
+        seedInstanceAgent(instance);
         fs.mkdirSync(agentHome, { recursive: true });
         const ownEnv = Object.assign({}, env, {
           HOME: home,
@@ -157,7 +222,13 @@ export default function instanceRoutes(deps?: any) {
         for (const key of ['PI_CODING_AGENT_DIR', 'PI_AGENT_DIR', 'PI_CODING_AGENT_SESSION_DIR', 'PI_SESSION_DIR']) {
           delete ownEnv[key];
         }
-        child = spawn(selfExe as any, [], { env: ownEnv, cwd: path.dirname(selfExe as any), detached: true, stdio: ['ignore', fd == null ? 'ignore' : fd, fd == null ? 'ignore' : fd] });
+        const selfOpts: any = {
+          env: ownEnv, cwd: path.dirname(selfExe as any),
+          detached: process.platform !== 'win32',
+          windowsHide: true,
+          stdio: ['ignore', fd == null ? 'ignore' : fd, fd == null ? 'ignore' : fd],
+        };
+        child = spawn(selfExe as any, [], selfOpts);
       }
     } catch (e: any) {
       if (fd != null) { try { fs.closeSync(fd); } catch { /* gone */ } }

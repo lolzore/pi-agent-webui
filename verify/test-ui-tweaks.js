@@ -78,6 +78,9 @@ process.on('exit', cleanup);
     res.piIsLast = !!piPanel && piControls[piControls.length - 1] === 'set-pi-container';
     res.piTabHasCompaction = !!piPanel && !!piPanel.querySelector('#set-pi-compaction') && !!piPanel.querySelector('#set-pi-block-images') && !!piPanel.querySelector('#set-default-model');
     res.httpTimeoutInPi = !!piPanel && !!piPanel.querySelector('#set-pi-http-timeout-off');
+    res.httpTimeoutRedundantNote = !!document.getElementById('set-pi-http-timeout-note');
+    const httpLabel = piPanel && piPanel.querySelector('#set-pi-http-timeout-off') ? piPanel.querySelector('#set-pi-http-timeout-off').closest('label') : null;
+    res.httpTimeoutLabelText = httpLabel ? httpLabel.textContent.trim() : '';
     /* #46: cursor controls are hidden until a cursor exists; streamer fields hidden while off */
     res.cursorHidden = !!(document.getElementById('row-cursor-size') && document.getElementById('row-cursor-size').classList.contains('hidden'));
     res.streamerHidden = !!(document.getElementById('set-streamer-replace') && document.getElementById('set-streamer-replace').classList.contains('hidden'));
@@ -156,6 +159,7 @@ process.on('exit', cleanup);
   if (!out.piInPiTab || !out.piIsLast) fail('the pi location is not the last row of the PI tab: ' + JSON.stringify(out));
   if (!out.piTabHasCompaction) fail('PI tab is missing compaction/block-images/default-model controls: ' + JSON.stringify(out));
   if (!out.httpTimeoutInPi) fail('PI tab has no HTTP timeout control: ' + JSON.stringify(out));
+  if (out.httpTimeoutRedundantNote) fail('the HTTP timeout checkbox still has the extra "disabled" note element');
   if (!out.cursorHidden) fail('cursor size/hotspot are visible without a custom cursor');
   if (!out.streamerHidden) fail('streamer replace/terms are visible while streamer mode is off');
   if (!out.hintsGone) fail('one of the removed #46 hint lines is still in settings');

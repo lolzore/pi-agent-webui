@@ -21,7 +21,7 @@ import { autoCloseShortsIfOurs, autoOpenShortsIfEnabled } from '@/shorts';
 import { SUBAGENT_TOOLS, backFromSubagent, ensureTick, isLiveRun, noteSubagent } from '@/subagents';
 import { noteTerminalEnd, noteTerminalStart } from '@/terminals';
 import { setConn, toast } from '@/toasts';
-import { attachPendingReferences, clearPendingReferences, estWriteTokens, fillToolBody, fillToolResultBody, makeDots, makeThinking, makeToolCard, markHollowMessage, markHollowMessages, markSessionPath, notePendingReferenceResult, noteToolTimeout, refreshMessages, rememberTiming, removeCompactionLive, renderAssistantMessage, renderCompactionBlock, renderCompactionLive, renderCompactionNoop, saveCompactionFact, setCardRunning, toolResultText } from '@/transcript';
+import { attachPendingReferences, clearPendingReferences, estWriteTokens, fillToolBody, fillToolResultBody, makeDots, makeThinking, makeToolCard, markHollowMessage, markHollowMessages, markSessionPath, notePendingReferenceResult, noteToolTimeout, refreshMessages, rememberTiming, removeCompactionLive, refreshAssistantEditButtons, renderAssistantMessage, renderCompactionBlock, renderCompactionLive, renderCompactionNoop, saveCompactionFact, setCardRunning, toolResultText } from '@/transcript';
 import { syncToolBodyOpen } from '@/tool-card-body';
 import { $, el, timeStr } from '@/util';
 import { speak } from '@/voice';
@@ -125,6 +125,7 @@ export function handleEvent(msg?: any) {
         attachPendingReferences();
         S.isStreaming = false;
         markHollowMessages();
+        refreshAssistantEditButtons();
         if (typeof petSetState === 'function') petSetState('done');
         autoCloseShortsIfOurs();
         // The turn total is stamped after the transcript has been finalised

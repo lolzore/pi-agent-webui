@@ -11,7 +11,6 @@ import { askDialog, openSessionMenu } from '@/menus';
 import { openMenu } from '@/model-menu';
 import { applyDefaultModel } from '@/models';
 import { SET, saveSessionUi, saveSettings } from '@/settings-state';
-import { noticeOn } from '@/settings-store';
 import { updateStreamUi, updateViewBanner } from '@/stream';
 import { ensureTick, updateSubagentsBtn } from '@/subagents';
 import { toast } from '@/toasts';
@@ -996,11 +995,9 @@ export async function switchToSessionReal(sessionPath?: any) : Promise<any> {
      *
      * What has already happened by this point is the *view*: the highlight has
      * moved and the transcript has been drawn from the session file, both without
-     * the agent. So that is what is announced, immediately, and the confirmation
-     * is left to the thing that shows it - the highlight you can see and the
-     * conversation that is now on screen. Nothing claims the agent has moved; if
-     * it refuses, the error is reported and the view is put back. */
-    if (noticeOn('noticeSessionSwitch')) toast(`Switching to “${(String(sessionPath).split(/[\\/]/).pop() || '').replace(/\.jsonl$/, '').slice(0, 48)}”`);
+     * the agent. Routine switch toasts were removed (the visible highlight and
+     * transcript are the announcement); if the switch is refused, the error is
+     * reported and the view is put back. */
     try {
       await requestAgentSwitch(sessionPath);
     } catch (err: any) {

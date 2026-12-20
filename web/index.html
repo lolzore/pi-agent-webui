@@ -477,7 +477,7 @@
       <label></label>
       <div class="hint" data-note-help data-help-target="#label-block-images">pi's <code>images.blockImages</code>: the agent cannot read a picture and attachments never reach the model. This is pi's setting, not a way to hide pictures in the transcript.</div>
       <label id="label-pi-http-timeout">HTTP timeout</label>
-      <label class="check-label"><input id="set-pi-http-timeout-off" type="checkbox"> disable HTTP idle timeout (pi&#39;s httpIdleTimeoutMs = 0)<span id="set-pi-http-timeout-note"></span></label>
+      <label class="check-label"><input id="set-pi-http-timeout-off" type="checkbox"> disable HTTP idle timeout (pi&#39;s httpIdleTimeoutMs = 0)</label>
       <label></label>
       <div class="hint" data-note-help data-help-target="#label-pi-http-timeout">pi&#39;s provider HTTP requests run inside the --rpc agent, so this is a real timeout there. Takes effect when pi reloads; off restores the default 300 s.</div>
       <label></label>
@@ -593,10 +593,6 @@
       </select>
       <label>Background sound</label>
       <label class="check-label"><input id="set-bg-audio" type="checkbox"> play a background video's audio</label>
-      <label>Notices</label>
-      <label class="check-label"><input id="set-notice-session" type="checkbox"> tell me when a session is switched</label>
-      <label class="check-label"><input id="set-notice-instance" type="checkbox"> tell me when an agent instance is switched</label>
-      <label class="check-label"><input id="set-notice-model" type="checkbox"> tell me when the model is switched</label>
       <label>Streamer mode</label>
       <label class="check-label"><input id="set-streamer-mode" type="checkbox"> hide my name from the transcript, tool output and spoken text</label>
       <label id="label-streamer-replace">Replace it with</label>

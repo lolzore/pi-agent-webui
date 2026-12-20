@@ -102,8 +102,6 @@ export async function loadPiConfig() : Promise<any> {
     if (httpBox) {
       httpBox.checked = d && d.httpIdleTimeoutMs === 0;
       httpBox.disabled = false;
-      const n = $('set-pi-http-timeout-note');
-      if (n) n.textContent = d && d.httpIdleTimeoutMs === 0 ? ' disabled' : '';
     }
   } catch {
     /* An old bridge has no /api/pi-config at all (issue #91): the checkbox
@@ -132,8 +130,6 @@ if ($('set-pi-http-timeout-off')) {
       });
       const d: any = await r.json();
       if (!r.ok || !d.ok) throw new Error(d.error || `failed (${r.status})`);
-      const n = $('set-pi-http-timeout-note');
-      if (n) n.textContent = off ? ' disabled' : '';
       toast(off ? 'pi HTTP idle timeout disabled — reload pi to apply' : 'pi HTTP idle timeout restored to 300s — reload pi to apply');
     } catch (err: any) {
       box.checked = !off;
