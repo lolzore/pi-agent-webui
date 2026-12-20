@@ -292,15 +292,19 @@ if ($('set-searxng-url')) {
     try {
       const r: any = await fetch(api('/api/websearch-setup'), {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'start', camoucat: false }),
+        body: JSON.stringify({ action: 'start', camoucat: true }),
       });
       if (r.status === 404) throw new Error('this bridge is an older build — restart it first');
       const d: any = await r.json();
       if (!r.ok || !d.ok) throw new Error(d.error || `request failed (${r.status})`);
       input.value = d.url;
       const n = d.test && Number.isFinite(d.test.results) ? d.test.results : 0;
-      setSearxngNote(`saved in ~/.pi/searxng.json — SearXNG answers (${n} result${n === 1 ? '' : 's'})`);
-      toast(`SearXNG is ready at ${d.url}`);
+      const c = d.camoucat || {};
+      let extra = '';
+      if (c.available) extra = ' Camoucat is ready.';
+      else if (c.installing || c.running) extra = ' Installing Camoucat in the background…';
+      setSearxngNote(`saved in ~/.pi/searxng.json — SearXNG answers (${n} result${n === 1 ? '' : 's'}).${extra}`);
+      toast(`SearXNG is ready at ${d.url}${c.installing || c.running ? ' — Camoucat is installing' : ''}`);
       if (typeof loadSearxngConfig === 'function') loadSearxngConfig().catch(() => {});
     } catch (err: any) {
       setSearxngNote(`could not set up SearXNG: ${err.message}`);
@@ -380,6 +384,9 @@ export function setupShowStep(step?: any) {
   const packages = step === 'packages';
   $('setup-step-packages').classList.toggle('hidden', !packages);
   $('setup-step-prefs').classList.toggle('hidden', packages);
+  // Pi location belongs to the first (packages/extensions) step only; it was
+  // outside both steps and showed again on the name/pfp page.
+  if ($('setup-pi-grid')) $('setup-pi-grid').classList.toggle('hidden', !packages);
   $('setup-done').textContent = packages ? 'next' : "Let's go";
 }
 
@@ -400,6 +407,9 @@ export async function renderSetupPackages() : Promise<any> {
     cb.checked = isIn;
     cb.disabled = isIn;
     cb.dataset.package = p.source;
+    if (p.source === 'npm:pi-searxng' && !isIn) {
+      cb.onchange = () => { const ws = $('setup-websearch'); if (ws) ws.checked = cb.checked; };
+    }
     row.appendChild(cb);
     row.appendChild(el('span', null, `${p.label} — ${p.source}${isIn ? ' (installed)' : ''}`));
     box.appendChild(row);
@@ -426,7 +436,7 @@ export function setWebsearchStatus(text?: any) {
 }
 
 export async function pollCamoucat(done?: any, line?: any) : Promise<any> {
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 200; i++) {
     await new Promise((r?: any) => setTimeout(r, 3000));
     let d: any = null;
     try { d = await fetch(api('/api/websearch-setup'), { cache: 'no-store' }).then((r?: any) => r.json()); } catch { continue; }
@@ -434,7 +444,7 @@ export async function pollCamoucat(done?: any, line?: any) : Promise<any> {
     if (c.running) { setWebsearchStatus(`${line} Camoucat: ${c.log && c.log.length ? c.log[c.log.length - 1] : 'installing…'}`); continue; }
     if (c.available) { setWebsearchStatus(`${line} Camoucat is ready${c.version ? ' (' + c.version + ')' : ''}.`); }
     else if (c.ok === true) { setWebsearchStatus(`${line} Camoucat was installed${c.version ? ' (' + c.version + ')' : ''}.`); }
-    else if (c.ok === false) { setWebsearchStatus(`${line} Camoucat could not be installed — see Settings → General → Web search for the command.`); }
+    else if (c.ok === false) { setWebsearchStatus(`${line} Camoucat could not be installed${c.log && c.log.length ? ` — ${c.log[c.log.length - 1]}` : ''}.`); }
     return done(c);
   }
   return done({ available: false, running: false });

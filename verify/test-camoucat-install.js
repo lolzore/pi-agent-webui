@@ -47,7 +47,7 @@ writeExec('uv', `#!/bin/sh
 printf '%s\\n' "$*" >> "${installLog}"
 case "$*" in
   "--version") echo "uv 9.9.9"; exit 0 ;;
-  "tool install camoucat") printf '#!/bin/sh\\necho "camoucat 9.9.9"\\n' > "${bin}/camoucat"; chmod +x "${bin}/camoucat"; exit 0 ;;
+  "tool install --python 3.12 --force camoucat") printf '#!/bin/sh\\necho "camoucat 9.9.9"\\n' > "${bin}/camoucat"; chmod +x "${bin}/camoucat"; exit 0 ;;
   "tool dir --bin") echo "${bin}"; exit 0 ;;
   "tool run camoucat fetch") exit 0 ;;
   "tool run camoucat --version") [ -x "${bin}/camoucat" ] || exit 1; "${bin}/camoucat" --version; exit 0 ;;
@@ -96,7 +96,9 @@ const postJson = (p, body) => new Promise((res, rej) => {
       // Keep this test on the Docker/SearXNG failure path so it can observe the
       // Camoucat install that follows; a native SearXNG install is tested apart.
       PI_GIT: path.join(scratch, 'no-such-git'),
-      PI_UV: path.join(scratch, 'no-such-uv'),
+      // Fail the native SearXNG path before uv while keeping the fake `uv` on
+      // PATH available to the Camoucat install.
+      PI_SEARXNG_NO_DOWNLOAD: '1',
       PI_CAMOUCAT_CMD: 'camoucat',
       PI_SEARXNG_CONFIG: path.join(scratch, 'searxng.json'),
       PI_SEARXNG_PORT: '1',
@@ -137,7 +139,7 @@ const postJson = (p, body) => new Promise((res, rej) => {
   if (!fin.available) fail('Camoucat is installed but the status route still says unavailable: ' + JSON.stringify(fin));
   if (!/9\.9\.9/.test(String(fin.version || ''))) fail('the Camoucat version was not reported: ' + JSON.stringify(fin));
   const logText = fs.readFileSync(installLog, 'utf8');
-  if (!/tool install camoucat/.test(logText) || !/tool run camoucat fetch/.test(logText)) {
+  if (!/tool install .*camoucat/.test(logText) || !/tool run camoucat fetch/.test(logText)) {
     fail('the installer did not run uv install + fetch: ' + JSON.stringify(logText));
   }
   console.log('  no Docker, failed SearXNG, uv install + fetch, Camoucat available at ' + fin.version);

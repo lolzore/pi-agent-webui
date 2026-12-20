@@ -74,8 +74,9 @@ http.createServer((req, res) => {
 writeExec(path.join(bin, 'uv'), `#!/bin/sh
 case "$*" in
   "--version") echo "uv 9.9.9"; exit 0 ;;
+  "python install "*) exit 0 ;;
   "venv "*)
-    d="$2"
+    for d in "$@"; do :; done
     mkdir -p "$d/bin"
     printf '#!/bin/sh\\nexit 0\\n' > "$d/bin/python"
     chmod +x "$d/bin/python"

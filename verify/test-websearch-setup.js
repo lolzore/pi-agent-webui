@@ -99,6 +99,8 @@ const postJson = (port, p, body) => new Promise((res, rej) => {
       // uv/git would otherwise install SearXNG natively; fail the clone instead.
       PI_GIT: path.join(scratch, 'no-such-git'),
       PI_UV: path.join(scratch, 'no-such-uv'),
+      PI_SEARXNG_NO_DOWNLOAD: '1',
+      PI_UV_DOWNLOAD: '0',
       // node answers --version, so the wizard sees Camoucat as present and does
       // not start a real browser download in a test
       PI_CAMOUCAT_CMD: process.execPath,
@@ -204,6 +206,17 @@ const postJson = (port, p, body) => new Promise((res, rej) => {
     // Leave the package unchecked: clicking next with the websearch box ticked
     // must select it, not silently skip the setup.
     res.pkgInitiallyUnchecked = !!pkg && !pkg.checked;
+    // Ticking the Web search extension also ticks "set up web search now";
+    // unticking it clears the box, so the wizard setup (SearXNG + Camoucat)
+    // follows the extension checkbox.
+    if (pkg) {
+      const ws = $('setup-websearch');
+      pkg.checked = true; pkg.dispatchEvent(new Event('change', { bubbles: true }));
+      res.pkgCheckTicksBox = !!(ws && ws.checked);
+      pkg.checked = false; pkg.dispatchEvent(new Event('change', { bubbles: true }));
+      res.pkgUncheckClearsBox = !!(ws && !ws.checked);
+      if (ws) ws.checked = true;
+    }
     const realFetch = window.fetch;
     window.fetch = (u, o) => String(u).includes('/api/pi-extensions/package')
       ? Promise.resolve(new Response('{"ok":true}', { status: 200, headers: { 'Content-Type': 'application/json' } }))
@@ -229,6 +242,9 @@ const postJson = (port, p, body) => new Promise((res, rej) => {
   if (!/result/.test(out.status)) fail('the wizard does not report the test query result: ' + out.status);
   if (!out.pkgInitiallyUnchecked || !out.pkgSelected) {
     fail('the setup box did not select the pi-searxng package it needs: ' + JSON.stringify(out));
+  }
+  if (!out.pkgCheckTicksBox || !out.pkgUncheckClearsBox) {
+    fail('the pi-searxng extension checkbox and the setup box are not kept in sync: ' + JSON.stringify(out));
   }
   if (!out.camoucatReady) fail('the wizard did not report the Camoucat state: ' + out.status);
   if (!out.prefsShown) fail('the wizard did not move on to the preferences after setting up search');

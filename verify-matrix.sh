@@ -139,7 +139,7 @@ if [ "$CHANGED_ONLY" = 1 ]; then
       bridge/compaction-thinking.ts|bridge/compaction-thinking.js) add_targets "test-compaction-thinking-extension.js test-compaction-extension-loaded.js" ;;
       bridge/routes/pi.ts|bridge/routes/pi.js) add_targets "test-goals.js test-goal-controls.js test-goals-session-cwd.js test-pi-config.js test-searxng.js test-providers-tab.js test-provider-add.js test-provider-models-ui.js test-provider-discovery.js test-mcp-config.js test-endpoints-container.js" ;;
       bridge/routes/sessions.ts|bridge/routes/sessions.js) add_targets "test-resume-at-start.js test-ui-issues.js test-pending-row-session.js test-endpoints.js test-endpoints-container.js test-docker-mode.js test-plain-chat.js test-session-scan-cache.js test-session-rename.js" ;;
-      bridge/routes/websearch.ts|bridge/routes/websearch.js) add_targets "test-websearch-setup.js test-camoucat-install.js test-searxng-native.js test-searxng.js" ;;
+      bridge/routes/websearch.ts|bridge/routes/websearch.js) add_targets "test-websearch-setup.js test-websearch-native.js test-camoucat-install.js test-searxng-native.js test-searxng.js" ;;
       bridge/routes/statistics.ts|bridge/routes/statistics.js) add_targets "test-statistics.js" ;;
       bridge/routes/pets.ts|bridge/routes/pets.js) add_targets "test-pet-library.js test-pet.js" ;;
       bridge/routes/system.ts|bridge/routes/system.js) add_targets "test-system-fonts.js" ;;
@@ -1030,6 +1030,10 @@ if [ -n "$SPATH" ]; then
     # instead of installing the package and leaving a to-do list.
     run "websearch: first-run setup points pi-searxng at a working instance" \
         node "$V/test-websearch-setup.js" "$BROWSER"
+    # Native SearXNG install path when git/Docker/uv are absent: downloaded
+    # source archive + uv bootstrap + Windows pwd compatibility patch.
+    run "websearch native: archive source + uv bootstrap starts SearXNG without git/Docker" \
+        node "$V/test-websearch-native.js"
     # The Camoucat half: a failed SearXNG must not hide it, and a `uv tool`
     # install that lands outside the bridge's PATH still has to report ready.
     run "camoucat: a failed SearXNG still installs it, and uv installs report their version" \
