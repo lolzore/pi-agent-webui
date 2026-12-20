@@ -79,8 +79,8 @@ npm run dist:win:nsis   # NSIS installer - needs wine on Linux
 npm run dist            # the release set (Linux + the portable exe)
 ```
 
-The version in `package.json` is **0.1.4**, the same number used by the previous
-release; the release workflow overwrites it from the pushed tag when publishing.
+The version in `package.json` is **0.1.1**, the next release version; the release
+workflow overwrites it from the pushed tag when publishing.
 For a bridge-only native executable without the Electron window, the root
 `npm run build:webui-bin` script builds standalone WebUI binaries for Linux and
 Windows in `dist-webui/`.

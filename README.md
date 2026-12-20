@@ -37,7 +37,7 @@ On Windows, pi's `bash` tool needs Git Bash. If it is missing, the bridge automa
 
 ### Single-file executable
 
-The release `pi-webui` (Linux) and `pi-webui.exe` (Windows) are one-file WebUI builds, about **0.9 MB** each. They contain the bridge, its dependencies, the built-in extensions and the complete `web/dist` UI. Node and pi must still be installed; there is no checkout and no `npm install`.
+The release `pi-webui` (Linux) and `pi-webui.exe` (Windows) are one-file WebUI builds, about **1.9 MB** each. They contain the bridge, its dependencies, the built-in extensions and the complete `web/dist` UI. Node and pi must still be installed; there is no checkout and no `npm install`.
 
 ```sh
 chmod +x pi-webui
