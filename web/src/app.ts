@@ -14,7 +14,7 @@ import { alignAvatarVideo, applyThemeColours, avatarStillSrc, mediaNode, release
 import { openTurnMenu } from '@/menus';
 import { openMenu, openThinkingMenu, refreshModels, updateModelBtn, updateThinkingBtn } from '@/model-menu';
 import { petSetState } from '@/pet';
-import { redactText } from '@/redact';
+import { redactText, setStreamerIdentity } from '@/redact';
 import { addFolderDialog, assignToFolder, dragSession, loadForkCollapse, refreshSessions, sameSessionPath, switchGen, switchToSession, updateDocumentTitle } from '@/sessions';
 import { maybeShowSetup } from '@/settings-pi';
 import { SET, SETTINGS_CLIENT_ID, loadServerSettings, loadSessionUi, reloadSettingsFromServer, saveSessionUi, saveSettings, settingsLoaded } from '@/settings-state';
@@ -25,7 +25,7 @@ import { handleRpcMessage, updateStreamUi, updateViewBanner } from '@/stream';
 import { ensureTick, openSubagentsMenu, updateSubagentsBtn } from '@/subagents';
 import { noteAgentGone } from '@/terminals';
 import { closeNoticesDialog, hideBanner, openNoticesDialog, renderNotices, setConn, showBanner, toast, updateBell } from '@/toasts';
-import { isSessionFile, refreshMessages, removeCompactionLive, resetForkQueue, takeForkable, yieldToPage } from '@/transcript';
+import { isSessionFile, refreshMessages, removeCompactionLive, resetForkQueue, takeForkable } from '@/transcript';
 import { $, el } from '@/util';
 import { chat } from '@/dom';
 import { speak, ttsVoicesReady } from '@/voice';
@@ -405,10 +405,14 @@ export function connect() {
   // Another instance's socket is reached through the proxy on this origin, so a
   // host that is down cannot take the page with it.
   const wsPath = S.remote ? `/proxy/${encodeURIComponent(S.remote)}/ws` : '/ws';
+  const wsGen = (S.wsGen = (S.wsGen || 0) + 1);
+  const instanceGen = S.instanceGen || 0;
   const ws = new WebSocket(`${proto}://${location.host}${wsPath}`);
   S.ws = ws;
+  const current = () => S.ws === ws && S.wsGen === wsGen && (S.instanceGen || 0) === instanceGen;
 
   ws.onopen = () => {
+    if (!current()) return;
     reconnectDelay = 1000; // a healthy connection resets the backoff
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
     setConn('on');
@@ -416,6 +420,9 @@ export function connect() {
     initSession(true);
   };
   ws.onmessage = (ev?: any) => {
+    // A socket from the instance we just left must not feed events (text,
+    // thinking, tool cards, settle notices) into the new instance.
+    if (!current()) return;
     let msg: any;
     try { msg = JSON.parse(ev.data); } catch { return; }
     if (msg.bridge === 'rpc') handleRpcMessage(msg.payload);
@@ -444,8 +451,14 @@ export function connect() {
      * so this page is now showing a branch that is no longer the active one -
      * re-render from the file rather than letting the next turn land on top of a
      * view that has moved (issue #5). */
-    else if (msg.bridge === 'session_forked') {
+    else if (msg.bridge === 'session_forked' || msg.bridge === 'session_edited') {
       refreshMessages().catch(() => {});
+    }
+    /* Windows had no Git Bash, so the bash tool failed until the bridge
+     * downloaded Git for Windows and restarted the agent with it on PATH. */
+    else if (msg.bridge === 'git_bash') {
+      if (msg.ok) toast(msg.restarted ? 'Git Bash installed — the bash tool is ready' : 'Git Bash installed — it will be available after this turn');
+      else toast(`Could not install Git Bash automatically: ${msg.error || 'download failed'}`, 'warning');
     }
     /* The bridge found the agent stopped answering and is restarting it. Say so:
      * before this, a wedged agent looked exactly like a slow one, because the
@@ -459,6 +472,7 @@ export function connect() {
     else if (msg.bridge === 'agent_stderr' && msg.text.trim()) console.warn('[pi stderr]', msg.text);
   };
   ws.onclose = () => {
+    if (S.ws !== ws || S.wsGen !== wsGen) return;
     // Everything in here is cleanup, and any one step throwing used to skip the
     // reconnect below - leaving the page sitting there disconnected, with the
     // whole UI quietly broken until a manual reload.
@@ -483,6 +497,11 @@ export function connect() {
     scheduleReconnect();
   };
   ws.onerror = () => { /* onclose follows */ };
+}
+
+export function clearReconnectTimer() {
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+  reconnectDelay = 1000;
 }
 
 /* Reconnect automatically with backoff — a manual page reload used to be the
@@ -744,16 +763,20 @@ export function onAgentExit(msg?: any) {
 }
 
 export async function initSession(resumeLast?: any, prefetched?: any, alreadyDrawn?: any, gen?: any) : Promise<any> {
+  const epoch = S.instanceGen || 0;
   try {
     /* `gen` is set only by switchToSession. If a newer switch has started since
      * this one, nothing below may be applied: `applyState` takes the session
      * file from get_state, and answering about the wrong session is exactly how
      * the highlight ended up on the wrong row. */
-    const stale = () => gen !== undefined && switchGen !== gen;
+    const stale = () => (S.instanceGen || 0) !== epoch || (gen !== undefined && switchGen !== gen);
     await rpc({ type: 'get_state' }).then((d?: any) => { if (!stale()) applyState(d); });
     if (stale()) return;
     if (resumeLast) await resumeLastSession();
     if (stale()) return;
+    // The other instance's face/background loads alongside the transcript; it
+    // must not hold up the switch.
+    loadRemoteLook().catch(() => {});
     /* The transcript is what the person is waiting for, so it starts first and
      * the rest goes alongside it.
      *
@@ -773,15 +796,16 @@ export async function initSession(resumeLast?: any, prefetched?: any, alreadyDra
       refreshLevels(),
       refreshCommands(),
       refreshBuiltinCommands(),
-      loadRemoteLook().catch(() => {}),   // another instance's face and background
       refreshSessions(true),
       refreshStats(),
       refreshGoals(),
     ]);
+    if (stale()) return;
     loadDraft();
     restoreRunClock();
     S.initialized = true;
   } catch (e: any) {
+    if ((S.instanceGen || 0) !== epoch) return;   // old socket was superseded on purpose
     console.error('init failed', e);
     toast(`Init failed: ${e.message}`, 'error');
   }
@@ -1942,30 +1966,14 @@ export async function jumpToTop() : Promise<any> {
   const btn = $('btn-jump-top');
   if (!btn) return;
   const sc = chatScroller();
-  // Nothing above to reach: a short conversation, or already at the top.
-  if (sc.scrollHeight - sc.clientHeight <= JUMP_TOP_SHOW_AT) { sc.scrollTop = 0; return; }
-  const before = S.historyRender;
-  S.jumpTopBusy = true;
-  measureJumpTopDock();
-  btn.classList.add('show', 'busy');
-  try {
-    // If a transcript render is still running, its rows land *after* this scroll
-    // and would push the top away again. Wait for it - bounded, so a render that
-    // never finishes cannot leave the button spinning.
-    const waited = Date.now();
-    while (S.historyRender === before && Date.now() - waited < 4000) {
-      await yieldToPage();
-    }
-    S.stickToBottom = false;    // we are deliberately leaving the bottom
-    S.userScrolling = false;
-    lastProgrammaticScroll = Date.now();
-    sc.scrollTop = 0;
-    saveReading();
-  } finally {
-    S.jumpTopBusy = false;
-    btn.classList.remove('busy');
-    updateJumpTop();
-  }
+  // Immediate, like jump-to-bottom: an explicit click is the intent, and the
+  // old wait-for-render spinner sat for its full timeout doing nothing.
+  S.stickToBottom = false;
+  S.userScrolling = false;
+  lastProgrammaticScroll = Date.now();
+  sc.scrollTop = 0;
+  saveReading();
+  updateJumpTop();
 }
 $('btn-jump-top').addEventListener('click', () => { jumpToTop(); });
 $('btn-jump-bottom')?.addEventListener('click', () => { jumpToBottom(); });
@@ -2033,28 +2041,39 @@ export function displayAgentName() {
 
 /* The other instance's own UI settings, read (never written) through the proxy.
  * An older bridge without the endpoint, or one that is unreachable, just leaves
- * the card's name and picture in place. */
-export async function loadRemoteLook() : Promise<any> {
-  if (!S.remote) { S.remoteLook = null; return null; }
+ * the card's name and picture in place. One in-flight request per origin is
+ * shared: both reloadForInstance and initSession ask for the look, and without
+ * this every switch made the same duplicate /api/ui-settings round-trip. */
+let remoteLookReq: any = null;
+let remoteLookReqOrigin: any = null;
+export function loadRemoteLook() : Promise<any> {
+  if (!S.remote) { S.remoteLook = null; return Promise.resolve(null); }
   const origin = S.remote;
-  if (S.remoteLook && S.remoteLook.origin === origin && Date.now() - (S.remoteLook.at || 0) < 30000) return S.remoteLook;
-  try {
-    const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), 6000);
-    const d: any = await fetch(`/proxy/${encodeURIComponent(origin)}/api/ui-settings`, { signal: ctl.signal, cache: 'no-store' })
-      .then((r?: any) => r.json());
-    clearTimeout(t);
-    if (S.remote !== origin) return null;                 // switched again meanwhile
-    S.remoteLook = (d && typeof d === 'object') ? { ...d, origin, at: Date.now() } : null;
-  } catch {
-    if (S.remote === origin) S.remoteLook = null;         // card only
-  }
-  // The switcher's label should read the same name the chat does.
-  const look = instanceLook();
-  if (S.remote && look.name) S.remoteName = look.name;
-  updateInstanceBtn();
-  applySettings();
-  return S.remoteLook;
+  if (S.remoteLook && S.remoteLook.origin === origin && Date.now() - (S.remoteLook.at || 0) < 30000) return Promise.resolve(S.remoteLook);
+  if (remoteLookReq && remoteLookReqOrigin === origin) return remoteLookReq;
+  remoteLookReqOrigin = origin;
+  remoteLookReq = (async () => {
+    try {
+      const ctl = new AbortController();
+      const t = setTimeout(() => ctl.abort(), 6000);
+      const d: any = await fetch(`/proxy/${encodeURIComponent(origin)}/api/ui-settings`, { signal: ctl.signal, cache: 'no-store' })
+        .then((r?: any) => r.json());
+      clearTimeout(t);
+      if (S.remote !== origin) return null;                 // switched again meanwhile
+      S.remoteLook = (d && typeof d === 'object') ? { ...d, origin, at: Date.now() } : null;
+    } catch {
+      if (S.remote === origin) S.remoteLook = null;         // card only
+    }
+    // The switcher's label should read the same name the chat does.
+    const look = instanceLook();
+    if (S.remote && look.name) S.remoteName = look.name;
+    updateInstanceBtn();
+    applySettings();
+    return S.remoteLook;
+  })().finally(() => {
+    if (remoteLookReqOrigin === origin) { remoteLookReq = null; remoteLookReqOrigin = null; }
+  });
+  return remoteLookReq;
 }
 
 /* ── a video avatar is decoded ONCE ─────────────────────────────────────
@@ -2316,13 +2335,34 @@ export function refreshAvatars() {
       prev.style.visibility = 'hidden';
     }
   }
-  // These two only make sense for a picture that exists. Leaving them visible
-  // on an empty row put three buttons beside "Profile image" and made the
-  // upload button look like one of a set rather than the way in.
+
+  const uprev = $('set-user-avatar-preview');
+  if (uprev) {
+    const localUser = userAvatarWant(false);
+    if (avatarSlotMatches(uprev, localUser)) {
+      uprev.style.visibility = 'visible';
+    } else if (localUser) {
+      const node = avatarNodeFrom(localUser, true);
+      if (node) { releaseVideosIn(uprev); uprev.replaceChildren(...node.childNodes); uprev.style.visibility = 'visible'; }
+    } else {
+      releaseVideosIn(uprev);
+      uprev.replaceChildren();
+      uprev.style.visibility = 'hidden';
+    }
+  }
+  // Crop/clear only make sense for a picture that exists - for both sides.
+  // Leaving them visible on an empty row put three buttons beside the avatar
+  // field and made the upload button look like one of a set rather than the
+  // way in.
   const hasAvatar = !!SET.avatar;
   for (const id of ['btn-avatar-crop', 'btn-avatar-clear']) {
     const b = $(id);
     if (b) b.classList.toggle('hidden', !hasAvatar);
+  }
+  const hasUserAvatar = !!SET.userAvatar;
+  for (const id of ['btn-user-avatar-crop', 'btn-user-avatar-clear']) {
+    const b = $(id);
+    if (b) b.classList.toggle('hidden', !hasUserAvatar);
   }
 }
 
@@ -2605,7 +2645,7 @@ export function playDoneSound() {
   playBuiltInChime();
 }
 
-export function notifyTurnDone() {
+export function notifyTurnDone(opts: any = {}) {
   const hidden = !document.hasFocus() || document.visibilityState !== 'visible';
   if (SET.doneOnlyUnfocused !== false && !hidden) return;
   if (SET.doneSound) playDoneSound();
@@ -2613,10 +2653,16 @@ export function notifyTurnDone() {
   try {
     if (!('Notification' in window)) return;
     if (Notification.permission === 'granted') {
-      const name = displayAgentName();
-      const session = ($('session-name') && $('session-name').value.trim()) || '';
-      const note = new Notification(`${name} finished`, { body: session || 'The agent finished its turn.', tag: 'piwebui-done', silent: true });
-      note.onclick = () => { try { window.focus(); note.close(); } catch { /* ignore */ } };
+      const name = opts.name || displayAgentName();
+      const session = opts.session || (($('session-name') && $('session-name').value.trim()) || '');
+      const note = new Notification(`${name} finished`, { body: session || 'The agent finished its turn.', tag: opts.tag || 'piwebui-done', silent: true });
+      note.onclick = () => {
+        try {
+          window.focus();
+          if (typeof opts.onClick === 'function') opts.onClick();
+          note.close();
+        } catch { /* ignore */ }
+      };
     } else if (Notification.permission === 'default') {
       Notification.requestPermission();
     }
@@ -2696,6 +2742,28 @@ loadServerSettings().then(() => {
 connect();
 updateInstanceBtn();
 
+/* Streamer mode's automatic identity (OS username, home folder and hostname).
+ * Fetched lazily once per page; once it lands the transcript is repainted if
+ * the mode is already on so paths and standalone names are hidden right away. */
+let streamerIdentityReq: any = null;
+export function ensureStreamerIdentity() : Promise<any> {
+  if (!streamerIdentityReq) {
+    streamerIdentityReq = fetch(api('/api/streamer-identity'), { cache: 'no-store' })
+      .then((r?: any) => r.json())
+      .then((d?: any) => {
+        if (d && d.ok) {
+          setStreamerIdentity(d);
+          if (SET.streamerMode) refreshMessages().catch(() => {});
+        }
+        return d;
+      })
+      .catch(() => null);
+  }
+  return streamerIdentityReq;
+}
+if (SET.streamerMode) ensureStreamerIdentity();
+
+
 /* thinking level: the button opens the same dropdown as the model picker */
 if ($('thinking-btn')) $('thinking-btn').onclick = (e?: any) => { e.stopPropagation(); openThinkingMenu(); };
 
@@ -2704,7 +2772,8 @@ chat.addEventListener('contextmenu', (e?: any) => {
   const node = e.target.closest('.msg');
   if (!node || node.classList.contains('compaction')) return;
   e.preventDefault();
-  openTurnMenu(node, { x: e.clientX, y: e.clientY });
+  const attach = e.target && e.target.closest ? e.target.closest('.msg-attach') : null;
+  openTurnMenu(node, { x: e.clientX, y: e.clientY }, attach);
 });
 
 /* instances: the button opens the switcher, and the dots refresh in the
@@ -2763,8 +2832,8 @@ wireDropRow($('set-avatar-preview') && $('set-avatar-preview').closest('.avatar-
 // Issue #7: the reader's own picture takes a dropped file too, like the agent's.
 wireDropRow($('set-user-avatar-preview') && $('set-user-avatar-preview').closest('.avatar-row'), (f?: any) => acceptUserAvatarFile(f), 'Your picture');
 wireDropRow($('bg-input') && $('bg-input').closest('.rate-row'), (f?: any) => setBackgroundFromFile(f), 'Background');
-wireDropRow($('setup-avatar-preview') && $('setup-avatar-preview').closest('.avatar-row'), (f?: any) => acceptAvatarFile(f), 'Profile image');
-wireDropRow($('setup-bg-upload') && $('setup-bg-upload').closest('.rate-row'), (f?: any) => setBackgroundFromFile(f), 'Background');
+wireDropRow($('setup-avatar-preview') && $('setup-avatar-preview').closest('.avatar-row'), (f?: any) => acceptAvatarFile(f), 'Agent pfp');
+wireDropRow($('setup-user-avatar-preview') && $('setup-user-avatar-preview').closest('.avatar-row'), (f?: any) => acceptUserAvatarFile(f), 'Your pfp');
 
 /* The empty part of the session list: right-click for a new folder, drop a
  * session there to take it out of its folder. */
@@ -2824,12 +2893,11 @@ if ($('btn-instance')) {
   startGoalPoll();
   refreshGoals().catch(() => {});
   // Every eight seconds means a request to every configured instance, all day,
-  // to keep one dot in a menu that is closed almost all of the time. Polled only
-  // while the page is on screen (a hidden tab asking a LAN machine how it is
-  // doing is both wasteful and rude), and the menu is refreshed in place when
-  // it happens to be open.
+  // to keep one dot in a menu that is closed almost all of the time - and to
+  // notice a background instance finishing while this window is hidden or
+  // minimised, which is exactly when the completion notification is wanted.
+  // The menu is refreshed in place when it happens to be open.
   setInterval(() => {
-    if (document.visibilityState !== 'visible') return;
     pollInstances().catch(() => {});
   }, 8000);
 }

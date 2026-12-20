@@ -1,16 +1,16 @@
 /*
- * The first-run web-search step installs Camoufox in the background. This checks
+ * The first-run web-search step installs Camoucat in the background. This checks
  * the parts that are easy to get wrong without downloading anything:
  *
- *   - a failed SearXNG (no Docker) must not hide the Camoufox result;
- *   - `uv tool install camoufox` followed by `uv tool run camoufox fetch` makes
+ *   - a failed SearXNG (no Docker) must not hide the Camoucat result;
+ *   - `uv tool install camoucat` followed by `uv tool run camoucat fetch` makes
  *     the tool available even when it lands in a bin directory the bridge did
  *     not start with on PATH (the uv shim case);
  *   - the status route reports the version afterwards, not a permanent
  *     "installed: false".
  *
- * The `uv` and `camoufox` executables are shell stubs; no package is installed.
- * Usage: node test-camoufox-install.js
+ * The `uv` and `camoucat` executables are shell stubs; no package is installed.
+ * Usage: node test-camoucat-install.js
  */
 'use strict';
 const { spawn } = require('child_process');
@@ -21,12 +21,12 @@ const path = require('path');
 
 const fail = (m) => { console.error('FAIL: ' + m); process.exit(1); };
 if (process.platform === 'win32') {
-  console.log('  SKIP the uv/camoufox stub test is POSIX-only');
+  console.log('  SKIP the uv/camoucat stub test is POSIX-only');
   process.exit(0);
 }
 const ROOT = path.resolve(__dirname, '..');
 const PORT = 24100 + (process.pid % 300);
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-camoufox-'));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-camoucat-'));
 const bin = path.join(scratch, 'bin');
 const agentDir = path.join(scratch, 'agent');
 const sessionDir = path.join(scratch, 'sessions');
@@ -40,18 +40,18 @@ const writeExec = (name, body) => {
   return file;
 };
 
-/* A uv that records its calls and drops a working `camoufox` shim into bin/ on
+/* A uv that records its calls and drops a working `camoucat` shim into bin/ on
  * install. `tool dir --bin` points at that same directory, and `tool run` works
  * for version and fetch. */
 writeExec('uv', `#!/bin/sh
 printf '%s\\n' "$*" >> "${installLog}"
 case "$*" in
   "--version") echo "uv 9.9.9"; exit 0 ;;
-  "tool install camoufox") printf '#!/bin/sh\\necho "camoufox 9.9.9"\\n' > "${bin}/camoufox"; chmod +x "${bin}/camoufox"; exit 0 ;;
+  "tool install --python 3.12 --force camoucat") printf '#!/bin/sh\\necho "camoucat 9.9.9"\\n' > "${bin}/camoucat"; chmod +x "${bin}/camoucat"; exit 0 ;;
   "tool dir --bin") echo "${bin}"; exit 0 ;;
-  "tool run camoufox fetch") exit 0 ;;
-  "tool run camoufox --version") [ -x "${bin}/camoufox" ] || exit 1; "${bin}/camoufox" --version; exit 0 ;;
-  "tool list") if [ -x "${bin}/camoufox" ]; then printf 'camoufox v9.9.9\\n- camoufox\\n'; exit 0; else exit 1; fi ;;
+  "tool run camoucat fetch") exit 0 ;;
+  "tool run camoucat --version") [ -x "${bin}/camoucat" ] || exit 1; "${bin}/camoucat" --version; exit 0 ;;
+  "tool list") if [ -x "${bin}/camoucat" ]; then printf 'camoucat v9.9.9\\n- camoucat\\n'; exit 0; else exit 1; fi ;;
   *) exit 1 ;;
 esac
 `);
@@ -94,10 +94,12 @@ const postJson = (p, body) => new Promise((res, rej) => {
       PI_LLAMA_SCAN: 'off',
       PI_DOCKER: path.join(scratch, 'no-such-docker'),
       // Keep this test on the Docker/SearXNG failure path so it can observe the
-      // Camoufox install that follows; a native SearXNG install is tested apart.
+      // Camoucat install that follows; a native SearXNG install is tested apart.
       PI_GIT: path.join(scratch, 'no-such-git'),
-      PI_UV: path.join(scratch, 'no-such-uv'),
-      PI_CAMOUFOX_CMD: 'camoufox',
+      // Fail the native SearXNG path before uv while keeping the fake `uv` on
+      // PATH available to the Camoucat install.
+      PI_SEARXNG_NO_DOWNLOAD: '1',
+      PI_CAMOUCAT_CMD: 'camoucat',
       PI_SEARXNG_CONFIG: path.join(scratch, 'searxng.json'),
       PI_SEARXNG_PORT: '1',
       PORT: String(PORT),
@@ -114,34 +116,34 @@ const postJson = (p, body) => new Promise((res, rej) => {
   if (!up) fail('the scratch bridge never came up\n' + berr.slice(-500));
 
   const before = await getJson('/api/websearch-setup');
-  if (before.camoufox.available) fail('Camoufox was reported installed before the install ran: ' + JSON.stringify(before.camoufox));
+  if (before.camoucat.available) fail('Camoucat was reported installed before the install ran: ' + JSON.stringify(before.camoucat));
 
-  /* Start search. SearXNG must fail (no Docker), but Camoufox must still be
+  /* Start search. SearXNG must fail (no Docker), but Camoucat must still be
    * installed - the old UI returned before even looking at it. */
-  const started = await postJson('/api/websearch-setup', { action: 'start', camoufox: true });
+  const started = await postJson('/api/websearch-setup', { action: 'start', camoucat: true });
   if (started.ok) fail('SearXNG reported success without Docker: ' + JSON.stringify(started));
-  if (!started.camoufox || !(started.camoufox.installing || started.camoufox.running)) {
-    fail('a failed SearXNG did not start or report the Camoufox install: ' + JSON.stringify(started.camoufox));
+  if (!started.camoucat || !(started.camoucat.installing || started.camoucat.running)) {
+    fail('a failed SearXNG did not start or report the Camoucat install: ' + JSON.stringify(started.camoucat));
   }
 
   let fin = null;
   for (let i = 0; i < 120; i++) {
     const d = await getJson('/api/websearch-setup');
-    const c = d.camoufox || {};
+    const c = d.camoucat || {};
     if (c.running) { await sleep(100); continue; }
     fin = c;
     break;
   }
-  if (!fin) fail('Camoufox install never finished');
-  if (fin.ok !== true) fail('the Camoufox install did not report success: ' + JSON.stringify(fin));
-  if (!fin.available) fail('Camoufox is installed but the status route still says unavailable: ' + JSON.stringify(fin));
-  if (!/9\.9\.9/.test(String(fin.version || ''))) fail('the Camoufox version was not reported: ' + JSON.stringify(fin));
+  if (!fin) fail('Camoucat install never finished');
+  if (fin.ok !== true) fail('the Camoucat install did not report success: ' + JSON.stringify(fin));
+  if (!fin.available) fail('Camoucat is installed but the status route still says unavailable: ' + JSON.stringify(fin));
+  if (!/9\.9\.9/.test(String(fin.version || ''))) fail('the Camoucat version was not reported: ' + JSON.stringify(fin));
   const logText = fs.readFileSync(installLog, 'utf8');
-  if (!/tool install camoufox/.test(logText) || !/tool run camoufox fetch/.test(logText)) {
+  if (!/tool install .*camoucat/.test(logText) || !/tool run camoucat fetch/.test(logText)) {
     fail('the installer did not run uv install + fetch: ' + JSON.stringify(logText));
   }
-  console.log('  no Docker, failed SearXNG, uv install + fetch, Camoufox available at ' + fin.version);
-  console.log('  PASS Camoufox installs in the background and survives a failed SearXNG');
+  console.log('  no Docker, failed SearXNG, uv install + fetch, Camoucat available at ' + fin.version);
+  console.log('  PASS Camoucat installs in the background and survives a failed SearXNG');
   cleanup();
   process.exit(0);
 })().catch((e) => { cleanup(); fail(e && e.stack ? e.stack : String(e)); });

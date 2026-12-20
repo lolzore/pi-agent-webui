@@ -8,6 +8,7 @@ import { S, api } from '@/app';
 import { sendPrompt } from '@/composer';
 import { askDialog } from '@/menus';
 import { sameSessionPath } from '@/sessions';
+import { redactText } from '@/redact';
 import { setBarContent } from '@/stream';
 import { toast } from '@/toasts';
 import { $, el } from '@/util';
@@ -122,6 +123,19 @@ export function goalBelongsToSession(goal?: any, current?: any) {
   return !!(goal.sessionId && String(current).includes(goal.sessionId));
 }
 
+/* A goal that has been approved/finished should not stay on the bar. goal-x
+ * marks it complete/done/approved, and an older paused record whose tasks are
+ * all complete is finished too (the audit/approval leaves the status paused). */
+function goalIsFinished(g?: any) {
+  if (!g) return true;
+  const st = String(g.status || '').trim().toLowerCase();
+  if (/^(complete|completed|done|approved|archived|cancel+ed|closed)$/.test(st)) return true;
+  if (g.approved === true) return true;
+  const c = g.counts || {};
+  if (/paus/.test(st) && Number(c.total) > 0 && Number(c.complete) >= Number(c.total)) return true;
+  return false;
+}
+
 export function renderGoalBar() {
   const bar = $('goal-bar');
   if (!bar) return;
@@ -137,7 +151,7 @@ export function renderGoalBar() {
    * reader around. A goal without a resolved session path is an old/foreign
    * record; keep it visible rather than hiding something we cannot classify. */
   const current = (S.state && S.state.sessionFile) || null;
-  const list = all.filter((g?: any) => goalBelongsToSession(g, current));
+  const list = all.filter((g?: any) => goalBelongsToSession(g, current) && !goalIsFinished(g));
   const goal = list.find((g?: any) => g.focused) || list[0] || null;
   if (!goal) {
     bar.classList.add('hidden');
@@ -159,8 +173,8 @@ export function renderGoalBar() {
   bar.classList.toggle('open', open);
   bar.innerHTML = '';
   const head = el('div', 'goal-head');
-  head.appendChild(el('span', 'goal-status', goal.status || 'goal'));
-  head.appendChild(el('span', 'goal-objective', goal.objective || '(no objective)'));
+  head.appendChild(el('span', 'goal-status', redactText(goal.status || 'goal')));
+  head.appendChild(el('span', 'goal-objective', redactText(goal.objective || '(no objective)')));
   const bits: any[] = [];
   if (c.total) bits.push(`${c.complete || 0}/${c.total} tasks`);
   if (c.inProgress) bits.push(`${c.inProgress} running`);
@@ -180,7 +194,7 @@ export function renderGoalBar() {
   }
   head.appendChild(actions);
   bar.appendChild(head);
-  if (goal.pauseReason) bar.appendChild(el('div', 'goal-note', goal.pauseReason));
+  if (goal.pauseReason) bar.appendChild(el('div', 'goal-note', redactText(goal.pauseReason)));
   if (goal.tasks && goal.tasks.length) {
     const tasks = el('div', 'goal-tasks');
     for (const t of goal.tasks) {
@@ -188,9 +202,9 @@ export function renderGoalBar() {
       const skipped = /skip/i.test(t.status || '');
       const row = el('div', 'goal-task' + (done ? ' done' : ''));
       row.appendChild(el('span', 'gt-mark', done ? '\u2713' : skipped ? '\u2013' : '\u25cb'));
-      row.appendChild(el('span', 'gt-title', t.title || t.id || ''));
-      row.title = t.evidence ? `${t.title || ''}\n\n${t.evidence}` : (t.title || '');
-      if (t.contract) row.title += `\n\nverification contract: ${t.contract}`;
+      row.appendChild(el('span', 'gt-title', redactText(t.title || t.id || '')));
+      row.title = t.evidence ? `${redactText(t.title || '')}\n\n${redactText(t.evidence)}` : redactText(t.title || '');
+      if (t.contract) row.title += `\n\nverification contract: ${redactText(t.contract)}`;
       // goal-x's gates, shown before the click: a parent with open children
       // cannot be completed, and a contracted task needs evidence.
       const kids = (goal.tasks || []).filter((x?: any) => x.parentId && x.parentId === t.id);

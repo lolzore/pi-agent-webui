@@ -9,10 +9,10 @@
  */
 import { S, api, applyState, asArray, initSession, lastProgrammaticScroll, rpc, scrollbarIntent, send, syncSelect, waitForAgentReady } from '@/app';
 import { input } from '@/composer';
+import { redactText } from '@/redact';
 import { SET, saveSettings } from '@/settings-state';
 // A leaf, so this adds no edge to the app <-> settings cycle that @/settings-state
 // would have added.
-import { noticeOn } from '@/settings-store';
 import { hideBanner, showBanner, toast } from '@/toasts';
 import { $, el } from '@/util';
 
@@ -137,7 +137,13 @@ export function openMenu(anchor?: any, items?: any, opts: any = {}) {
     search.spellcheck = false;
     menu.appendChild(search);
   }
-  if (opts.title) menu.appendChild(el('div', 'model-group', opts.title));
+  if (opts.title) menu.appendChild(el('div', 'model-group', redactText(opts.title)));
+  if (opts.previewText) {
+    const pv = el('div', 'font-preview menu-font-preview');
+    pv.id = 'font-preview';
+    pv.textContent = String(opts.previewText);
+    menu.appendChild(pv);
+  }
   const list = el('div', 'model-list');
   /* The rows currently drawn, in order, paired with the item behind each one -
    * rebuilt on every render, so the arrow keys can never point at a row that a
@@ -167,7 +173,8 @@ export function openMenu(anchor?: any, items?: any, opts: any = {}) {
     let group: any = null;
     for (const it of rows) {
       if (it.sep) { list.appendChild(el('div', 'menu-sep', '')); group = null; continue; }
-      if (it.group && it.group !== group) { group = it.group; list.appendChild(el('div', 'model-group', group)); }
+      const shownGroup = redactText(it.group);
+      if (shownGroup && shownGroup !== group) { group = shownGroup; list.appendChild(el('div', 'model-group', group)); }
       const row = el('div', 'model-item' + (it.active ? ' sel' : '') + (it.danger ? ' danger' : '') + (it.cls ? ` ${it.cls}` : ''));
       if (it.instanceUrl) row.dataset.instance = it.instanceUrl;
       if (it.id) row.dataset.menuId = String(it.id);
@@ -178,8 +185,8 @@ export function openMenu(anchor?: any, items?: any, opts: any = {}) {
         row.appendChild(img);
       }
       if (it.dot) row.appendChild(el('span', `menu-dot ${it.dot}`, ''));
-      row.appendChild(el('span', 'model-label', it.label || ''));
-      if (it.hint) row.appendChild(el('span', 'model-provider', it.hint));
+      row.appendChild(el('span', 'model-label', redactText(it.label || '')));
+      if (it.hint) row.appendChild(el('span', 'model-provider', redactText(it.hint)));
       if (it.trailing) {
         // A control inside the row - the instance menu's stop button (issue
         // #79). Clicking it must not also pick the row.
@@ -469,9 +476,9 @@ export function renderModelMenu(query?: any) {
       renderModelMenu($('model-search') ? $('model-search').value : '');
     };
     row.appendChild(star);
-    row.appendChild(el('span', 'model-label', it.label));
+    row.appendChild(el('span', 'model-label', redactText(it.label)));
     if (it.missing) row.appendChild(el('span', 'model-provider', 'not available'));
-    else if (!it.group) row.appendChild(el('span', 'model-provider', it.value.split('||')[0]));
+    else if (!it.group) row.appendChild(el('span', 'model-provider', redactText(it.value.split('||')[0])));
     row.onclick = () => {
       const s = $('model-select');
       s.value = it.value;
@@ -490,7 +497,7 @@ export function renderModelMenu(query?: any) {
   for (const it of rest) {
     if (it.group && it.group !== group) {
       group = it.group;
-      list.appendChild(el('div', 'model-group', group));
+      list.appendChild(el('div', 'model-group', redactText(group)));
     }
     addRow(it);
   }
@@ -790,10 +797,6 @@ export async function fixLlamaConfig(urls?: any) : Promise<any> {
         await rpc({ type: 'set_model', provider: pm.provider, modelId: pm.modelId });
         // applyState below picks up the model change and re-reads the levels
         await rpc({ type: 'get_state' }).then(applyState);
-        /* Issue #6: routine by default. The picker already shows the current
-         * model, so this is a second copy of something on screen - and a failed
-         * switch below is an error, which is never suppressible. */
-        if (noticeOn('noticeModelSwitch')) toast(`Model switched: ${pm.modelId}`);
       } catch (e: any) {
         toast(`Agent restarted, but model switch failed: ${e.message}`, 'error');
       }

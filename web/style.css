@@ -124,13 +124,14 @@
  * Videos need a real element behind the app (body background-image only
  * handles static images / GIFs). Kept out of the layout entirely. */
 #bg-media {
-  position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
+  position: fixed; inset: 0; z-index: -1; pointer-events: none !important; overflow: hidden;
   user-select: none;
   /* centred so a cropped picture (which is bigger than the frame) stays put
    * inside it, and the frame does the clipping */
   display: flex; align-items: center; justify-content: center;
 }
 #bg-media.hidden { display: none; }
+#bg-media *, #bg-media video, #bg-media img { pointer-events: none !important; }
 #bg-media video, #bg-media img {
   width: 100%; height: 100%; object-fit: cover; object-position: center;
   /* object-position pans, transform zooms - see the cropper */
@@ -543,6 +544,17 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   border-radius: 8px;
   padding: 10px 12px; max-height: 340px; overflow-y: auto;
 }
+
+.msg.assistant.inline-editing .bubble { width: 100%; }
+.inline-edit { display: flex; flex-direction: column; gap: 8px; }
+.inline-edit-text {
+  width: 100%; min-height: 84px; resize: vertical;
+  background: var(--bg-elev); color: var(--text);
+  border: 1px solid var(--accent); border-radius: 7px;
+  padding: 8px 10px; font: inherit; line-height: 1.45;
+}
+.inline-edit-text:focus { outline: none; box-shadow: 0 0 0 2px var(--accent-dim); }
+.inline-edit-actions { display: flex; gap: 6px; justify-content: flex-end; }
 
 /* diff view for file edits */
 .diffbox {
@@ -1059,25 +1071,6 @@ dialog#setup-dialog h3 { margin: 0 0 2px; }
 .prov-empty { font-size: 12px; color: var(--text-dim); }
 .prov-actions { margin-top: 10px; }
 
-/* Advanced provider settings, collapsed by default. A wrong context window is
-   worse than no context window - it overrides whatever pi would have chosen - so
-   the panel stays shut unless the person opens it. */
-.prov-adv { margin: 4px 0 0; }
-.prov-adv > summary {
-  cursor: pointer; font-size: 12.5px; color: var(--text-dim);
-  list-style: none; display: inline-flex; align-items: center; gap: 7px;
-  padding: 3px 0;
-}
-.prov-adv > summary::-webkit-details-marker { display: none; }
-.prov-adv > summary::before {
-  content: '\25B8';   /* ▸ */
-  display: inline-block; transition: transform .12s ease;
-}
-.prov-adv[open] > summary::before { transform: rotate(90deg); }
-.prov-adv > summary:hover { color: var(--text); }
-.prov-adv-note { font-size: 11px; color: var(--text-dim); font-weight: 400; }
-.prov-adv > .hint { margin: 6px 0 8px; }
-
 /* State of the provider picked in the /login picker. */
 .auth-status { font-size: 12px; color: var(--text-dim); margin: 8px 0 0; min-height: 15px; }
 .auth-status.ok { color: var(--green); }
@@ -1374,6 +1367,13 @@ details.thinking .th-body { white-space: pre-wrap; margin-top: 6px; }
   padding: 1px 0;
 }
 .live-working .live-working-label { letter-spacing: .02em; }
+.live-working .streaming-dots { display: inline-flex; color: var(--accent); }
+.live-working .streaming-dots .dot { animation: bob 1.1s ease-in-out infinite; }
+.live-working .streaming-dots .dot:nth-child(2) { animation-delay: .16s; }
+.live-working .streaming-dots .dot:nth-child(3) { animation-delay: .32s; }
+@media (prefers-reduced-motion: reduce) {
+  .streaming-dots .dot, .loading-dots .dot, .live-working .streaming-dots .dot { animation: none; }
+}
 .agent-stats { color: var(--text-dim); font-weight: 400; font-size: calc(10.5px * var(--chat-scale)); letter-spacing: 0; text-transform: none; }
 
 /* The message header carries numbers that grow while it streams (tokens read and
@@ -2616,24 +2616,26 @@ body.hide-tools .msg.tool { display: none; }
 #pet-overlay[data-state="jumping"] .pet-art { animation: pet-jump 1.2s ease-in-out infinite; }
 #pet-overlay.wandering { transition-property: left, top; transition-timing-function: linear; }
 
-/* Font preview (issue #3). Shows the chosen family and size without leaving the
- * dialog. It reads --chat-font and --chat-size - the same two variables the
- * transcript is styled from (settings-ui.ts sets them together) - so it cannot
- * disagree with what actually gets applied, which is the failure mode a separate
- * copy of the font list would have had. */
+/* Font preview (issue #3 follow-up): a live sample inside the font picker menu. */
 .font-preview {
   font-family: var(--chat-font);
-  font-size: calc(13px * var(--chat-scale));
-  line-height: 1.5;
-  color: var(--text);
-  padding: 8px 10px;
-  margin-top: 6px;
+  font-size: calc(12px * var(--chat-scale));
+  line-height: 1.25;
+  color: var(--text-dim);
+  padding: 3px 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--bg-elev) calc(var(--ui-alpha) * 100%), transparent);
-  overflow-wrap: anywhere;
-  /* A font that is not installed falls back silently; the preview showing the
-     fallback is the honest result, so nothing extra is needed for that case. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-menu .menu-font-preview {
+  margin: 6px 8px 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg-elev) 70%, transparent);
 }
 /* Upload progress (issue #11). Fixed, because an upload can outlive whatever panel
  * started it - a background video is often set from Settings, and the dialog closes.

@@ -260,8 +260,8 @@ const getJson = (p) => new Promise((res, rej) => {
   }
   const ui = saved.providers['ui-provider'];
   if (ui.baseUrl !== FAKE_URL + '/v1') fail('the saved provider kept the chat endpoint: ' + JSON.stringify(ui.baseUrl));
-  if (!ui.models || !ui.models.every((m) => m.reasoning === true)) {
-    fail('the "supports thinking" choice was not saved on the models: ' + JSON.stringify(ui.models));
+  if (!ui.models || ui.models.some((m) => m.reasoning !== undefined)) {
+    fail('the form invented thinking support for a model whose /v1/models had no capabilities: ' + JSON.stringify(ui.models));
   }
   if (ui.apiKey !== 'sk-test-ui') fail('the saved provider lost its API key');
   if (!ui.models || !ui.models.some((m) => m.id === 'verify-llama-a')) {

@@ -12,7 +12,7 @@ import { loadPetLibrary, syncPetOptionVisibility } from '@/pet';
 import { closeAuthProviderMenu, loadAuthProviders, loadExtensionsTab, loadPiProviders, stopPiProvidersRetry } from '@/pi-panel';
 import { loadPiConfig, loadSearxngConfig } from '@/settings-pi';
 import { SET, saveSettings } from '@/settings-state';
-import { applyAppearanceMode, syncDependentSettings } from '@/settings-ui';
+import { applyAppearanceMode, refreshStreamerRedaction, syncDependentSettings } from '@/settings-ui';
 import { refreshLanSetting, setGamerSpeedVisible, syncCursorUi, syncDoneSoundUi } from '@/settings-tools';
 import { SHORTS_FEEDS } from '@/shorts';
 import { toast } from '@/toasts';
@@ -60,6 +60,14 @@ export function applyDesktopOnlyTabs() {
   }
 }
 
+function syncStreamerFields() {
+  const on = SET.streamerMode === true;
+  for (const id of ['label-streamer-replace', 'set-streamer-replace', 'label-streamer-terms', 'set-streamer-terms']) {
+    const el = $(id);
+    if (el) el.classList.toggle('hidden', !on);
+  }
+}
+
 export function openSettings() {
   applyDesktopOnlyTabs();
   const note = $('remote-settings-note');
@@ -71,6 +79,10 @@ export function openSettings() {
   }
   $('set-agent-name').value = SET.agentName === 'pi' ? '' : SET.agentName;
   $('set-agent-name').placeholder = SET.agentName || 'pi';
+  if ($('set-user-name')) {
+    $('set-user-name').value = SET.userName === 'you' ? '' : (SET.userName || '');
+    $('set-user-name').placeholder = SET.userName || 'you';
+  }
   const prev = $('set-avatar-preview');
   if (SET.avatar) { prev.src = SET.avatar; prev.style.visibility = 'visible'; }
   else prev.style.visibility = 'hidden';
@@ -125,14 +137,12 @@ export function openSettings() {
   $('set-bg-volume-val').textContent = `${SET.bgVolume == null ? 50 : Number(SET.bgVolume)}%`;
   $('set-bg-audio').checked = !!SET.bgAudio;
   if ($('set-appearance-mode')) $('set-appearance-mode').value = SET.appearanceMode || 'dark';
-  if ($('set-notice-session')) $('set-notice-session').checked = !!SET.noticeSessionSwitch;
-  if ($('set-notice-instance')) $('set-notice-instance').checked = !!SET.noticeInstanceSwitch;
-  if ($('set-notice-model')) $('set-notice-model').checked = !!SET.noticeModelSwitch;
   if ($('set-streamer-mode')) {
     $('set-streamer-mode').checked = !!SET.streamerMode;
     $('set-streamer-replace').value = SET.streamerReplace || '';
     $('set-streamer-terms').value = SET.streamerTerms || '';
   }
+  syncStreamerFields();
   $('set-gamer').checked = !!SET.gamerMode;
   if ($('set-gamer-speed')) {
     $('set-gamer-speed').value = String(Number(SET.gamerSpeed) || 16);
@@ -228,6 +238,11 @@ $('set-agent-name').addEventListener('change', (e?: any) => {
   SET.agentName = e.target.value.trim() || 'pi';
   saveSettings();
   toast(`Agent renamed to "${SET.agentName}"`);
+});
+if ($('set-user-name')) $('set-user-name').addEventListener('change', (e?: any) => {
+  SET.userName = e.target.value.trim() || 'you';
+  saveSettings();
+  toast(`You are now shown as "${SET.userName}"`);
 });
 
 $('btn-avatar-upload').onclick = () => $('avatar-input').click();
@@ -466,34 +481,20 @@ if ($('set-appearance-mode')) {
   };
 }
 
-/* Routine notices (issue #6). Each takes effect on the next notice; nothing here
- * has to re-render anything, because these are toasts and not part of the page. */
-if ($('set-notice-session')) {
-  $('set-notice-session').onchange = (e?: any) => { SET.noticeSessionSwitch = e.target.checked; saveSettings(); };
-}
-if ($('set-notice-instance')) {
-  $('set-notice-instance').onchange = (e?: any) => { SET.noticeInstanceSwitch = e.target.checked; saveSettings(); };
-}
-if ($('set-notice-model')) {
-  $('set-notice-model').onchange = (e?: any) => { SET.noticeModelSwitch = e.target.checked; saveSettings(); };
-}
-
 /* Streamer mode (issue #8). The terms are re-read by redact.ts on every call,
  * so a change here takes effect on the next paint without a reload. */
 if ($('set-streamer-mode')) {
   $('set-streamer-mode').onchange = (e?: any) => {
     SET.streamerMode = e.target.checked;
+    syncStreamerFields();
     saveSettings();
-    /* Redaction happens at render time, so this applies to everything rendered
-     * from now on. Blocks already in the transcript keep what they were rendered
-     * with until the transcript is next built - a session switch, a reload, or
-     * the next message. Re-rendering the whole transcript here was the obvious
-     * move but it imports transcript.ts into settings.ts, which closes a cycle
-     * through app.ts for a checkbox; not worth it for a setting nobody toggles
-     * often. */
+    /* Apply the toggle to what is already on screen immediately: rebuild the
+     * transcript and repaint the sidebar/topbar rather than waiting for the next
+     * message or session switch. */
+    refreshStreamerRedaction();
   };
-  $('set-streamer-replace').onchange = (e?: any) => { SET.streamerReplace = e.target.value; saveSettings(); };
-  $('set-streamer-terms').onchange = (e?: any) => { SET.streamerTerms = e.target.value; saveSettings(); };
+  $('set-streamer-replace').onchange = (e?: any) => { SET.streamerReplace = e.target.value; saveSettings(); refreshStreamerRedaction(); };
+  $('set-streamer-terms').onchange = (e?: any) => { SET.streamerTerms = e.target.value; saveSettings(); refreshStreamerRedaction(); };
 }
 $('btn-bg-crop').onclick = () => openCropper('bg');
 

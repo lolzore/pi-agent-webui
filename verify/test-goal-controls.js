@@ -314,6 +314,37 @@ const taskOf = (rec, id) => rec.taskList.tasks.find((x) => x.id === id) || {};
   if (!cmds4.includes('/goal-focus')) fail('the focus control did not send /goal-focus: ' + JSON.stringify(cmds4));
   console.log('  focus: sent /goal-focus for a goal that is not the focused one');
 
+  // Finished/approved goals leave the bar instead of staying there.
+  const finName = 'active_goal_20260102000000_finish.md';
+  const finFile = path.join(goalsDir, finName);
+  const poolFile = path.join(goalsDir, 'goal_goaltest1.md');
+  const poolBak = path.join(goalsDir, 'pool-backup.txt');
+  if (fs.existsSync(poolFile)) fs.renameSync(poolFile, poolBak);
+  const baseRec = {
+    id: 'finish-test', objective: 'Finished goal test', autoContinue: true, sisyphus: false,
+    createdAt: '2026-01-02T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z',
+    scheduler: { owner: goalSessionId },
+    taskList: { tasks: [task('f1', 'done', 'complete')] },
+  };
+  const hiddenNow = async () => {
+    await evalJs("(async () => { await refreshGoals(); return true; })()");
+    return await evalJs("document.getElementById('goal-bar').classList.contains('hidden')");
+  };
+  writeGoal(finName, { ...baseRec, status: 'complete' });
+  const completeHidden = await hiddenNow();
+  writeGoal(finName, { ...baseRec, status: 'approved' });
+  const approvedHidden = await hiddenNow();
+  writeGoal(finName, { ...baseRec, status: 'paused' });
+  const pausedDoneHidden = await hiddenNow();
+  writeGoal(finName, { ...baseRec, status: 'active', taskList: { tasks: [task('f1', 'done', 'complete'), task('f2', 'open', 'pending')] } });
+  const activeHidden = await hiddenNow();
+  fs.rmSync(finFile, { force: true });
+  if (fs.existsSync(poolBak)) fs.renameSync(poolBak, poolFile);
+  await evalJs("(async () => { await refreshGoals(); return true; })()");
+  if (!completeHidden || !approvedHidden || !pausedDoneHidden) fail('a finished/approved goal stayed on the goal bar: ' + JSON.stringify({ completeHidden, approvedHidden, pausedDoneHidden }));
+  if (activeHidden) fail('an active unfinished goal was hidden from the bar');
+  console.log('  finished/approved goals leave the goal bar');
+
   if (problems.length) fail('the page reported errors:\n' + problems.join('\n'));
   console.log('  PASS #81 goal-x controls act on the file and the agent through goal-x\'s own commands');
   cleanupBrowser();

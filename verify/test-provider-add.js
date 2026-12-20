@@ -170,12 +170,17 @@ const readModels = () => JSON.parse(fs.readFileSync(modelsFile, 'utf8'));
   /* 4. A second add must read the first file back as an object. */
   const second = await postJson(PORT, '/api/pi-providers', {
     id: 'verify-second', baseUrl: `http://127.0.0.1:${UPSTREAM}/v1`, api: 'openai-completions',
+    models: ['m1', 'm2', 'm3'],
   });
   if (second.status !== 200) fail('second provider add failed (legacy string read?): ' + JSON.stringify(second));
   file = readModels();
   if (typeof file !== 'object' || !file.providers['verify-provider'] || !file.providers['verify-second']) {
     fail('the second add lost the first provider: ' + JSON.stringify(file));
   }
+  /* A custom provider without a key must still get a placeholder key, or pi
+   * treats it as unconfigured and omits all its models from the picker. */
+  if (!file.providers['verify-second'].apiKey) fail('a keyless custom provider was saved with no apiKey; pi will hide its models: ' + JSON.stringify(file.providers['verify-second']));
+  if (file.providers['verify-second'].models.length !== 3) fail('the three model ids were not saved: ' + JSON.stringify(file.providers['verify-second'].models));
 
   /* 5. A blank key on an update keeps the stored one. */
   const keep = await postJson(PORT, '/api/pi-providers', {

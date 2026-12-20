@@ -2,6 +2,8 @@
 bridge/node_modules/
 pi-desktop/node_modules/
 bridge/whisper/
+bridge/git-bash/
+bridge/.git-bash-*
 uploads/
 workspace/
 workspace;C/
@@ -59,6 +61,8 @@ pi-desktop/windows/**/.vs/
 *.msixbundle
 *.nupkg
 *.tgz
+# Microsoft VC++ runtime DLLs redistributed next to whisper-server.exe on Windows
+!bridge/win-runtime/*.dll
 
 # NuGet / MSBuild restore output
 project.assets.json

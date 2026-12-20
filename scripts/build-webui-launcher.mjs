@@ -86,9 +86,15 @@ const entries = [
   { rel: 'bridge/server.cjs', file: serverCjs },
   { rel: 'bridge/compaction-thinking.js', file: path.join(BRIDGE, 'compaction-thinking.js') },
   { rel: 'bridge/bash-timeout.js', file: path.join(BRIDGE, 'bash-timeout.js') },
+  { rel: 'bridge/gui-enhancements.js', file: path.join(BRIDGE, 'gui-enhancements.js') },
 ];
 for (const rel of (await walk(WEB_DIST)).sort()) {
   entries.push({ rel: path.join('web', 'dist', rel).split(path.sep).join('/'), file: path.join(WEB_DIST, rel) });
+}
+/* Windows whisper-server needs the VC++ runtime DLLs; the bridge copies these
+ * next to it on first use so a fresh Windows install needs no redistributable. */
+for (const rel of (await walk(path.join(BRIDGE, 'win-runtime'))).sort()) {
+  entries.push({ rel: path.join('bridge', 'win-runtime', rel).split(path.sep).join('/'), file: path.join(BRIDGE, 'win-runtime', rel) });
 }
 for (const e of entries) {
   const st = await fs.stat(e.file);

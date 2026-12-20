@@ -167,21 +167,18 @@ const getJson = (p) => new Promise((res, rej) => {
     /* ---- 2. the real font menu, checked by what the reader can see ---- */
     await loadSystemFonts();
     out.fontsLoaded = (systemFonts || []).length;
-    const previewEl = document.getElementById('font-preview');
+    closeAllMenus();
+    await wait(80);
+    out.previewNotInRow = !document.querySelector('.font-row #font-preview');
+    openFontMenu();
+    await wait(400);
+    menu = MENUS[MENUS.length - 1] || null;
+    const previewEl = menu ? menu.querySelector('#font-preview') : null;
     out.previewExists = !!previewEl;
+    out.previewInsideMenu = !!previewEl && !!menu && previewEl.closest('.model-menu') === menu;
     if (out.previewExists) {
       const family = () => getComputedStyle(previewEl).fontFamily;
-      previewEl.style.removeProperty('font-family');
-      closeAllMenus();
-      await wait(80);
       out.cleanStart = family();
-
-      // openFontMenu() opens through openMenu(), so the menu it made is the last
-      // one in the stack - not the page's own picker.
-      menu = MENUS[MENUS.length - 1] || null;
-      openFontMenu();
-      await wait(400);
-      menu = MENUS[MENUS.length - 1] || null;
       const rows = menu ? [...menu.querySelectorAll('.model-item')] : [];
       out.fontRows = rows.length;
       /* The first row is the "System (Segoe UI)" preset, whose value is the empty
@@ -206,10 +203,10 @@ const getJson = (p) => new Promise((res, rej) => {
         out.arrowMovesOffTheHoveredRow = family() !== afterHover;
       }
 
-      // and closing clears it, which is the half that used to stick
+      // and closing removes the menu (and its inline preview) cleanly
       closeAllMenus();
       await wait(120);
-      out.closeClearsIt = family() === out.cleanStart;
+      out.closeClearsIt = !document.getElementById('font-preview');
     }
 
     /* ---- 3. previewing must not commit ---- */
@@ -250,7 +247,9 @@ const getJson = (p) => new Promise((res, rej) => {
   want('filtering previews the row that matches', res.filterPreviewsTheMatch, res.filterPreviewsTheMatch);
   want('closing a menu lets go of the preview', res.closeClearsThePreview, res.closeClearsThePreview);
 
-  if (!res.previewExists) fail('the page has no #font-preview element');
+  if (!res.previewExists) fail('the font picker menu has no #font-preview element');
+  want('the preview is not in the settings font row', res.previewNotInRow, res.previewNotInRow);
+  want('the preview sits inside the font picker menu', res.previewInsideMenu, res.previewInsideMenu);
   want('the font list loaded', res.fontsLoaded > 0, res.fontsLoaded);
   want('the first row is the System preset (whose preview is a no-op by design)', res.firstRowIsTheSystemPreset, res.firstRowIsTheSystemPreset);
   want('hovering a real font changes the preview', res.hoverChangesThePreview, res.hoverChangesThePreview);

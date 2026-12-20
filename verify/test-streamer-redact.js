@@ -374,6 +374,36 @@ const NAME = 'jane.doe';
     out.offArgsKeepsName = clean(cardOff.body).indexOf(NAME) >= 0;
     cardOff.card.remove();
 
+    /* 11. automatic defaults: no manual name list required. OS identity from
+     * /api/streamer-identity, home paths, IPs, phone numbers, emails, addresses,
+     * coordinates, and every open menu go through the same redaction. */
+    let ident = null;
+    try { ident = await fetch('/api/streamer-identity', { cache: 'no-store' }).then((r) => r.json()); } catch { ident = null; }
+    out.identityEndpoint = !!(ident && ident.ok);
+    if (ident && ident.ok && typeof setStreamerIdentity === 'function') setStreamerIdentity(ident);
+    setMode(true, '', '');
+    out.autoHomePath = redactText('/home/alice/projects/secret').indexOf('alice') < 0
+      && redactText('C:\\Users\\bob\\notes.txt').indexOf('bob') < 0;
+    out.autoStandalone = redactText('/home/alice/x and alice again').indexOf('alice') < 0;
+    out.autoIp = redactText('connect to 192.168.1.39:3000 now').indexOf('192.168.1.39') < 0;
+    out.autoPhone = redactText('call +1 555 123 4567 today').indexOf('555') < 0;
+    out.autoEmail = redactText('mail jane.doe@example.com').indexOf('jane.doe@example.com') < 0;
+    out.autoAddress = redactText('ship to 123 Main Street, Springfield, IL 62704').indexOf('Main Street') < 0;
+    out.autoCoords = redactText('at 40.712776, -74.005974').indexOf('40.712') < 0;
+    out.autoDateKept = redactText('date 2026-12-17') === 'date 2026-12-17';
+    if (ident && ident.username) out.autoOsUser = redactText('owner ' + ident.username).indexOf(ident.username) < 0;
+    else out.autoOsUser = true;
+    const anchor = document.createElement('button');
+    document.body.appendChild(anchor);
+    if (typeof openMenu === 'function') {
+      const uname = ident && ident.username ? ident.username : '';
+      const mm = openMenu(anchor, [{ label: 'host 192.168.1.39' + (uname ? ' for ' + uname : ''), hint: 'phone +1 555 123 4567' }], { title: 'menu probe' });
+      const mt = mm ? (mm.textContent || '') : '';
+      out.menuRedacted = !!mm && mt.indexOf('192.168.1.39') < 0 && mt.indexOf('555 123') < 0 && (!uname || mt.indexOf(uname) < 0);
+      out.menuText = mm ? (mm.textContent || '').slice(0, 200) : 'null';
+      if (typeof closeAllMenus === 'function') closeAllMenus();
+    }
+    anchor.remove();
     setMode(false, '', '');
     return out;
   })()`);
@@ -428,6 +458,17 @@ const NAME = 'jane.doe';
   want('with the mode off the topbar shows the original name', res.topbarOffRestores === true, res.topbarOffRestores);
   want('the terminals menu redacts commands and session names', res.terminalMenuRedacted === true, res.terminalMenuText);
   want('the branches menu redacts message previews', res.branchMenuRedacted === true, res.branchMenuText);
+  want('streamer mode gets the bridge identity automatically', res.identityEndpoint === true, res.identityEndpoint);
+  want('automatic mode hides home-directory usernames even with no list', res.autoHomePath === true, res.autoHomePath);
+  want('...and hides standalone mentions of that username', res.autoStandalone === true, res.autoStandalone);
+  want('...and hides the OS username from the bridge', res.autoOsUser === true, res.autoOsUser);
+  want('...and hides IP addresses by default', res.autoIp === true, res.autoIp);
+  want('...and hides phone numbers by default', res.autoPhone === true, res.autoPhone);
+  want('...and hides email addresses by default', res.autoEmail === true, res.autoEmail);
+  want('...and hides street addresses by default', res.autoAddress === true, res.autoAddress);
+  want('...and coordinates by default', res.autoCoords === true, res.autoCoords);
+  want('ordinary ISO dates survive the default patterns', res.autoDateKept === true, res.autoDateKept);
+  want('every open menu runs through streamer redaction too', res.menuRedacted === true, res.menuText);
 
   let bad = 0;
   for (const c of checks) {

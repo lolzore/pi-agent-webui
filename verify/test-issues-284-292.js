@@ -422,6 +422,36 @@ const getJson = (p) => new Promise((res, rej) => {
   if (caret.present) fail('#297: the streaming caret is still drawn');
   ok('#297 the streaming caret is gone');
 
+  /* #19: working row animated and persisted through tool calls, then gone at end. */
+  const r19 = JSON.parse(await evalJs(`(() => {
+    const old = { st: SET.showThinking, tl: SET.showToolCalls, live: S.isStreaming };
+    SET.showThinking = false; SET.showToolCalls = false; S.isStreaming = true;
+    document.getElementById('chat').innerHTML = '';
+    const live = makeMsgShell('assistant streaming', '…').root;
+    document.getElementById('chat').appendChild(live);
+    markHollowMessages();
+    const w = live.querySelector('.live-working');
+    const dot = w && w.querySelector('.streaming-dots .dot');
+    const anim = dot ? getComputedStyle(dot).animationName : '';
+    live.classList.remove('streaming');
+    const row = makeMsgShell('assistant', '12:00').root;
+    row.querySelector('.bubble').appendChild(makeToolCard('bash', { state: 'done' }).card);
+    document.getElementById('chat').appendChild(row);
+    markHollowMessages();
+    const during = document.querySelectorAll('.live-working').length;
+    S.isStreaming = false;
+    markHollowMessages();
+    const after = document.querySelectorAll('.live-working').length;
+    SET.showThinking = old.st; SET.showToolCalls = old.tl; S.isStreaming = old.live;
+    document.getElementById('chat').innerHTML = '';
+    return JSON.stringify({ w: !!w, anim, during, after });
+  })()`));
+  if (!r19.w) fail('#19: the working row was not inserted with both blocks hidden');
+  if (!/bob/.test(String(r19.anim))) fail('#19: the working dots are not animated: ' + JSON.stringify(r19));
+  if (r19.during !== 1) fail('#19: expected exactly one working row during the run, got ' + JSON.stringify(r19));
+  if (r19.after !== 0) fail('#19: the working row remained after the run ended: ' + JSON.stringify(r19));
+  ok('#19 working dots animate, stay through tool calls, and clear at turn end');
+
   /* #286: viewing another instance keeps a local socket open, so the main
    * bridge's idle-kill timer cannot stop its agent. Run last because it resets
    * the page's instance state. */

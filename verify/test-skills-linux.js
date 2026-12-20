@@ -227,7 +227,7 @@ const postJson = (p, body) => new Promise((res, rej) => {
   if (row('verify-project-skill').buttons.length) {
     fail('the project skill row offers buttons it cannot honour: ' + JSON.stringify(row('verify-project-skill')));
   }
-  if (!/agent dir/.test(row('verify-local-skill').meta)) fail('the agent dir row does not name its source');
+  if (row('verify-local-skill').meta !== '') fail('the #46 removal left a meta line on the skill row: ' + JSON.stringify(row('verify-local-skill').meta));
   if (/failed|error/i.test(rows.map((r) => r.meta).join(' '))) fail('a row reports an error state');
   if (problems.length) fail('the page reported errors:\n' + problems.join('\n'));
 

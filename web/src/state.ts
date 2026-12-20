@@ -39,6 +39,8 @@ export const S: Record<string, any> = {
   instanceStatus: {},       // instance url -> {ok, busy, name} for the switcher
   instanceCards: {},        // instance url -> {name, avatar} from /api/instance-card
   remote: null,             // origin of the instance this page is looking at, or null
+  instanceGen: 0,           // bumped on every instance switch; stale sockets/fetches ignore results
+  wsGen: 0,                 // per-socket generation, so an old socket cannot drive the new one
   remoteName: null,         // its display name
   msgTiming: new Map(),    // message key -> {elapsedSec, prefillSec, est} for the t/s figure
   autoTts: false,
@@ -46,6 +48,7 @@ export const S: Record<string, any> = {
   stickToBottom: true,
   userScrolling: false,    // true during an active wheel/touch gesture (never pin then)
   live: null,              // in-flight assistant render {root, text, thinking, tools}
+  pendingRefResults: [],   // reference_file tool results waiting for the turn's final assistant row
   toolCards: new Map(),    // toolCallId -> {card, body, stateEl}
   viewSession: null,       // session path being viewed (null = the agent's own session)
   newSessionPending: false, // a new session has no title until its first message (#288)

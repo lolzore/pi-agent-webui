@@ -8,6 +8,7 @@ export default function systemRoutes(deps?: any) {
     execFile,
     fs,
     path,
+    os,
   } = deps;
 
   /* Cached for five minutes. This lives in the factory, not in handle(): the
@@ -244,10 +245,31 @@ export default function systemRoutes(deps?: any) {
 
   function match(req?: any) {
     if (req.url.startsWith('/api/system-fonts')) return true;
+    if (req.url.startsWith('/api/streamer-identity')) return true;
     return false;
   }
 
   async function handle(req?: any, res?: any) : Promise<any> {
+    /* Automatic streamer-mode identity (issue #8 follow-up): the page cannot
+     * read the OS account name or hostname itself, so the bridge hands over the
+     * names it should hide by default. Same trust boundary as the transcript
+     * API - it is display-only and never changes agent context. */
+    if (req.url.startsWith('/api/streamer-identity')) {
+      if (req.method !== 'GET') { res.writeHead(405).end(); return; }
+      let username = '';
+      let home = '';
+      let hostname = '';
+      try { username = os.userInfo().username || ''; } catch { /* no passwd entry */ }
+      try { home = os.homedir() || ''; } catch { /* none */ }
+      try { hostname = os.hostname() || ''; } catch { /* none */ }
+      const names = [username, process.env.USER, process.env.USERNAME, process.env.LOGNAME, process.env.NAME]
+        .map((v?: any) => String(v || '').trim()).filter(Boolean);
+      const homeBase = home ? path.basename(home) : '';
+      if (homeBase) names.push(homeBase);
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ ok: true, username, home, hostname, names: [...new Set(names)] }));
+      return;
+    }
     // Installed system fonts (Windows: font registry; POSIX: fontconfig/dirs).
     if (req.url.startsWith('/api/system-fonts')) {
       if (req.method !== 'GET') { res.writeHead(405).end(); return; }

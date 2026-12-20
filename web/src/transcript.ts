@@ -44,7 +44,7 @@ export function takeForkable(text?: any) {
  * format. */
 function splitAttachmentRefs(text?: any) {
   const refs: any[] = [];
-  const body = String(text ?? '').replace(/^\[Attached (video|audio|pdf|file): (.*?) → (.*?)\]$/gm, (_m?: any, kind?: any, name?: any, p?: any) => {
+  const body = String(text ?? '').replace(/^\[Attached (video|audio|image|pdf|file): (.*?) → (.*?)\]$/gm, (_m?: any, kind?: any, name?: any, p?: any) => {
     refs.push({ kind, name, path: p });
     return '';
   }).replace(/\n{3,}/g, '\n\n').trim();
@@ -58,19 +58,14 @@ function splitAttachmentRefs(text?: any) {
  * from whether it is looking at a remote instance - so the response says which host
  * did it and this words the two cases differently. Saying "opened" when it opened
  * somewhere else would be worse than not offering the button. */
-async function revealNow(realPath?: any, shownPath?: any) {
+async function revealNow(realPath?: any, _shownPath?: any) {
   try {
       const d: any = await fetch(api('/api/reveal'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path: realPath }),
       }).then((r?: any) => r.json());
-      if (d && d.ok) {
-        const remote = !!(S && (S.remote || S.remoteName));
-        toast(remote
-          ? `Opened on the bridge host${d.host ? ` (${d.host})` : ''} — that is not this machine.`
-          : `${d.note || 'Opened'}: ${d.path || shownPath}`);
-      } else {
+      if (!d || !d.ok) {
         // A headless bridge has no file manager. That is reported, not hidden.
         toast((d && d.error) || 'could not open that folder', 'warning');
       }
@@ -79,18 +74,11 @@ async function revealNow(realPath?: any, shownPath?: any) {
     }
 }
 
-function revealButton(realPath?: any, shownPath?: any) {
-  const b = el('button', 'btn small msg-reveal', 'show in folder');
-  b.type = 'button';
-  b.onclick = async () => {
-    b.disabled = true;
-    try {
-      await revealNow(realPath, shownPath);
-    } finally {
-      b.disabled = false;
-    }
-  };
-  return b;
+/* Right-click action for a reference (issue #11 follow-up): "show in folder"
+ * belongs in the reference's context menu, not as a permanent button under every
+ * embed. Exported for menus.ts. */
+export async function revealReference(realPath?: any, shownPath?: any) {
+  await revealNow(realPath, shownPath);
 }
 
 /* Can the bridge actually serve this path? It serves its uploads directory and
@@ -119,7 +107,9 @@ async function bridgeCanServe(url?: any): Promise<boolean> {
  */
 export function attachmentRefNode(ref?: any) {
   const wrap = el('div', 'msg-attach');
-  const url = api(`/api/upload-file?path=${encodeURIComponent(ref.path)}`);
+  wrap.dataset.revealPath = String(ref.path || '');
+  wrap.dataset.revealName = String(ref.name || '');
+  const url = api(`/api/reference-file?path=${encodeURIComponent(ref.path)}`);
   /* Issue #8, closing the gap #11 left behind: a path can contain the reader's
    * real name (/home/anna/notes.md), so everything a person can READ here is
    * redacted the same way prose is. The href deliberately is not - it is what
@@ -129,6 +119,22 @@ export function attachmentRefNode(ref?: any) {
    * path is offered up on hover rather than passed once. */
   const shownName = redactText(ref.name);
   const shownPath = redactText(ref.path);
+  if (ref.kind === 'image') {
+    const img = el('img', 'msg-img msg-ref-img');
+    img.alt = shownName;
+    img.loading = 'lazy';
+    img.src = url;
+    img.title = 'Click to view the image';
+    img.onclick = (e?: any) => { e.stopPropagation(); zoomImage(url); };
+    img.onerror = () => {
+      img.remove();
+      wrap.appendChild(el('div', 'msg-attach-bad',
+        `${shownName} — the bridge cannot serve this path. ${shownPath}`));
+    };
+    wrap.appendChild(img);
+    wrap.appendChild(el('div', 'msg-attach-name', shownName));
+    return wrap;
+  }
   if (ref.kind === 'video') {
     const v = el('video', 'msg-video');
     v.controls = true;
@@ -145,7 +151,6 @@ export function attachmentRefNode(ref?: any) {
     };
     wrap.appendChild(v);
     wrap.appendChild(el('div', 'msg-attach-name', shownName));
-    wrap.appendChild(revealButton(ref.path, shownPath));
     return wrap;
   }
   /* Audio was a plain link, which meant copying a path into something else to hear
@@ -163,7 +168,6 @@ export function attachmentRefNode(ref?: any) {
     };
     wrap.appendChild(au);
     wrap.appendChild(el('div', 'msg-attach-name', shownName));
-    wrap.appendChild(revealButton(ref.path, shownPath));
     return wrap;
   }
   const a = el('a', 'msg-attach-file', shownName);
@@ -184,13 +188,12 @@ export function attachmentRefNode(ref?: any) {
     await revealNow(ref.path, ref.path);
   });
   wrap.appendChild(a);
-  wrap.appendChild(revealButton(ref.path, ref.path));
   return wrap;
 }
 
 export function renderUserMessage(msg?: any) {
   const { text, images } = messageBlock(msg.content);
-  const { root, tools, bubble } = makeMsgShell('user', `you · ${timeStr(msg.timestamp)}`);
+  const { root, tools, bubble } = makeMsgShell('user', `${(SET.userName || '').trim() || 'you'} · ${timeStr(msg.timestamp)}`);
   root._msg = msg;
   /* Marked so a transcript rebuild can tell this row apart from one that came
    * from the session file. A row drawn here from a send exists only in the DOM:
@@ -226,7 +229,7 @@ export function renderUserMessage(msg?: any) {
    * that line names - a playable video, or a chip that opens it - instead of
    * only the path (issue #62). Copy and fork still use the full text. */
   const refs: any[] = [];
-  const bodyText = text.replace(/^\[Attached (video|audio|pdf|file): (.*?) → (.*?)\]$/gm, (_m?: any, kind?: any, name?: any, p?: any) => {
+  const bodyText = text.replace(/^\[Attached (video|audio|image|pdf|file): (.*?) → (.*?)\]$/gm, (_m?: any, kind?: any, name?: any, p?: any) => {
     refs.push({ kind, name, path: p });
     return '';
   }).replace(/\n{3,}/g, '\n\n').trim();
@@ -352,6 +355,123 @@ export function makeErrorBlock(msg?: any) {
   return d;
 }
 
+/* Append the inline embeds for a turn's reference_file tool results. */
+function appendReferenceResultsInto(box?: any, results?: any[]) {
+  if (!box || !Array.isArray(results)) return;
+  const seen = box._refIds || (box._refIds = new Set());
+  for (const r of results) {
+    if (!r) continue;
+    const id = r.toolCallId != null ? String(r.toolCallId) : '';
+    if (id && seen.has(id)) continue;
+    const raw = rawResultText(r.content !== undefined ? r.content : r.result);
+    const { refs, body } = splitAttachmentRefs(raw);
+    if (!refs.length && !body) continue;
+    if (id) seen.add(id);
+    for (const ref of refs) box.appendChild(attachmentRefNode(ref));
+    if (body) {
+      const d = el('div', 'md');
+      d.innerHTML = renderMarkdown(body);
+      box.appendChild(d);
+    }
+  }
+}
+
+/* Collect reference_file results per turn and attach them to the final
+ * assistant message of that turn. A turn starts at a user message (or the
+ * beginning of the transcript) and runs until the next user message; every
+ * reference emitted by that turn belongs under its last assistant response, not
+ * as a free-standing row between tool calls. */
+export function collectTurnReferenceResults(msgs?: any[]) {
+  const map: Map<any, any[]> = new Map();
+  const orphans: any[] = [];
+  let refs: any[] = [];
+  let lastAssistant: any = null;
+  const flush = () => {
+    if (refs.length) {
+      if (lastAssistant) {
+        const prev = map.get(lastAssistant) || [];
+        map.set(lastAssistant, prev.concat(refs));
+      } else {
+        orphans.push(...refs);
+      }
+      refs = [];
+    }
+    lastAssistant = null;
+  };
+  for (const m of msgs || []) {
+    if (!m) continue;
+    if (m.role === 'user') { flush(); continue; }
+    if (m.role === 'assistant') lastAssistant = m;
+    else if (m.role === 'toolResult' && m.toolName === 'reference_file') refs.push(m);
+  }
+  flush();
+  return { map, orphans };
+}
+
+/* Live reference_file results are held until the turn's final assistant message
+ * is rendered, then attached beneath it. Deduped by tool call id so the
+ * message_end and tool_execution_end forms of the same result produce one embed. */
+export function notePendingReferenceResult(msg?: any) {
+  if (!msg) return;
+  if (!Array.isArray(S.pendingRefResults)) S.pendingRefResults = [];
+  const id = msg.toolCallId != null ? String(msg.toolCallId) : '';
+  if (id && S.pendingRefResults.some((r?: any) => String(r.toolCallId) === id)) return;
+  S.pendingRefResults.push({
+    toolName: 'reference_file',
+    toolCallId: msg.toolCallId,
+    content: msg.content !== undefined ? msg.content : msg.result,
+    timestamp: msg.timestamp || Date.now(),
+  });
+}
+
+export function clearPendingReferences() {
+  S.pendingRefResults = [];
+}
+
+export function attachPendingReferences(row?: any) {
+  const list: any[] = Array.isArray(S.pendingRefResults) ? S.pendingRefResults.slice() : [];
+  if (!list.length) return false;
+  let target = row;
+  if (!target) {
+    const rows = [...chat.querySelectorAll('.msg.assistant')] as any[];
+    target = rows[rows.length - 1] || null;
+  }
+  const bubble = target && target.querySelector ? target.querySelector('.bubble') : null;
+  if (!bubble) {
+    // No assistant row to hang them under (e.g. a reference-only turn with no
+    // rendered assistant shell): fall back to the old standalone row so nothing
+    // disappears.
+    S.pendingRefResults = [];
+    for (const m of list) renderReferenceResult(m);
+    return true;
+  }
+  let box = bubble.querySelector('.msg-turn-refs');
+  if (!box) { box = el('div', 'msg-turn-refs'); bubble.appendChild(box); }
+  appendReferenceResultsInto(box, list);
+  S.pendingRefResults = [];
+  return true;
+}
+
+/* The inline edit control belongs to a finished assistant row. Rows painted
+ * during a live turn were rendered while S.isStreaming was true, so they had
+ * no edit button; after agent_settled refreshes it on every row that lacked
+ * one, instead of waiting for a session switch to rebuild the transcript. */
+export function addAssistantEditButton(tools?: any, msg?: any, root?: any) {
+  if (!tools || !msg) return;
+  if ([...tools.querySelectorAll('button')].some((b?: any) => /^Edit this response in place/i.test(b.title || ''))) return;
+  addToolButton(tools, 'edit', 'Edit this response in place (saves the edited agent message text without sending a prompt or re-running)',
+    () => startAssistantEdit(msg, root));
+}
+
+export function refreshAssistantEditButtons() {
+  if (S.isStreaming) return;
+  document.querySelectorAll('#chat .msg.assistant').forEach((row?: any) => {
+    const msg = row._msg;
+    if (!msg || msg.role !== 'assistant') return;
+    addAssistantEditButton(row.querySelector('.msg-tools'), msg, row);
+  });
+}
+
 export function renderAssistantMessage(msg?: any, timing?: any, opts: any = {}) {
   timing = timingFor(msg, timing);
   const { root, tools, bubble } = makeMsgShell('assistant', timeStr(msg.timestamp));
@@ -376,10 +496,7 @@ export function renderAssistantMessage(msg?: any, timing?: any, opts: any = {}) 
    * Not drawn while the agent is running - forking the session from under a turn
    * that is still being written would replace history out from beneath it. The
    * click re-checks, because a row can outlive the state it was drawn in. */
-  if (!S.isStreaming) {
-    addToolButton(tools, 'edit', 'Edit & resend (forks the session before this response so your text replaces it; the original session stays in the sidebar)',
-      () => startAssistantEdit(msg));
-  }
+  if (!S.isStreaming) addAssistantEditButton(tools, msg, root);
 
   /* Narration that exists only to introduce a tool call is hidden with the tool
    * calls themselves (issue #36).
@@ -410,6 +527,8 @@ export function renderAssistantMessage(msg?: any, timing?: any, opts: any = {}) 
     } else if (block.type === 'thinking') {
       bubble.appendChild(makeThinking(block.thinking || ''));
     } else if (block.type === 'toolCall') {
+      // reference_file is rendered from its result as a media embed, not a card.
+      if (block.name === 'reference_file') continue;
       // A call can still be executing when its assistant message is finalised
       // (message_end arrives before the tool runs), and finalizeLive re-renders
       // the message from history here. Keep such a card running, timer and all,
@@ -445,6 +564,17 @@ export function renderAssistantMessage(msg?: any, timing?: any, opts: any = {}) 
    * before the "(empty message)" fallback below, which is what a failed turn used
    * to display. */
   if (msg.errorMessage || msg.stopReason === 'error') bubble.appendChild(makeErrorBlock(msg));
+  const referenced = Array.isArray(opts.refResults) ? opts.refResults : [];
+  if (referenced.length) {
+    const box = el('div', 'msg-turn-refs');
+    appendReferenceResultsInto(box, referenced);
+    if (box.childNodes.length) bubble.appendChild(box);
+  }
+  const onlyReferenceCall = blocks.length > 0 && blocks.every((b?: any) =>
+    b && (b.type === 'toolCall' && b.name === 'reference_file' || b.type === 'text' && !String(b.text || '').trim()));
+  /* The embed row comes from the tool result; an empty assistant shell for a
+   * reference-only turn is not a message the reader should see. */
+  if (onlyReferenceCall && !bubble.childNodes.length) return;
   if (!bubble.childNodes.length) bubble.appendChild(el('div', 'md', '(empty message)'));
   transcriptHost().appendChild(root);
   markHollowMessage(root);
@@ -646,7 +776,45 @@ export function fillToolBody(card?: any, args?: any) {
   }
 }
 
+function rawResultText(content?: any): string {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) return content.filter((b?: any) => b && b.type === 'text').map((b?: any) => b.text || '').join('\n');
+  if (content && typeof content === 'object') {
+    if (Array.isArray(content.content)) return rawResultText(content.content);
+    for (const k of ['output', 'text', 'stdout', 'result', 'message']) {
+      if (typeof content[k] === 'string') return content[k];
+    }
+    try { return JSON.stringify(content, null, 2); } catch { return String(content); }
+  }
+  return content == null ? '' : String(content);
+}
+
+/* Render a reference_file result as a real transcript embed row (issue #11). */
+export function renderReferenceResult(msg?: any): boolean {
+  const raw = rawResultText(msg && msg.content !== undefined ? msg.content : msg && msg.result);
+  const { refs, body } = splitAttachmentRefs(raw);
+  if (!refs.length) return false;
+  const host = transcriptHost();
+  const id = msg && msg.toolCallId != null ? String(msg.toolCallId) : '';
+  if (id && [...host.querySelectorAll('.msg[data-ref-tool]')].some((n?: any) => n.dataset.refTool === id)) return true;
+  const ts = msg && msg.timestamp ? msg.timestamp : Date.now();
+  const { root, bubble } = makeMsgShell('assistant', timeStr(ts));
+  if (id) root.dataset.refTool = id;
+  for (const ref of refs) bubble.appendChild(attachmentRefNode(ref));
+  if (body) { const d = el('div', 'md'); d.innerHTML = renderMarkdown(body); bubble.appendChild(d); }
+  host.appendChild(root);
+  scrollBottom();
+  return true;
+}
+
 export function renderToolResult(msg?: any) {
+  /* A reference_file tool call is not a tool card the reader wants to read: the
+   * referenced media is the output. Draw it as a normal transcript embed row
+   * (issue #11 follow-up). */
+  /* reference_file results are collected per turn and drawn under that turn's
+   * final assistant message (collectTurnReferenceResults / pending references);
+   * they are never a standalone transcript row of their own. */
+  if (msg && msg.toolName === 'reference_file') return;
   const card = S.toolCards.get(msg.toolCallId);
   // A result with no text or picture must not erase the arguments that are
   // already on the card: a bash command that printed nothing would lose the
@@ -1511,11 +1679,12 @@ export async function refreshMessages(prefetched?: any) : Promise<any> {
    * See renderAssistantMessage. */
   const openTools = openToolCalls(msgs);
   const openLive = !!openTools && !!S.isStreaming && !S.viewSession;
+  const referenceGroups = collectTurnReferenceResults(msgs);
   // Render one message the same way whichever end of the session it came from.
   const drawMessage = (m?: any) => {
     const host = S.renderInto || chat;   // an older batch lives away from the chat
     const firstNew = host.children.length;
-    renderMessageRow(m, { prevTs, facts, openTools, openLive });
+    renderMessageRow(m, { prevTs, facts, openTools, openLive, refResults: referenceGroups.map.get(m) });
     // Stamp whatever node(s) this message produced, so a compaction marker can
     // be anchored to a point in time instead of a shifting position.
     if (m.timestamp != null) {
@@ -1623,6 +1792,9 @@ export async function refreshMessages(prefetched?: any) : Promise<any> {
      * "still loading" sitting under the newest message after everything has
      * arrived. This is the point at which the session is, in fact, loaded. */
     if (!S.userScrolling) scrollBottom(true);
+  }
+  if (referenceGroups.orphans.length) {
+    for (const r of referenceGroups.orphans) renderReferenceResult(r);
   }
   // Put the message that is being streamed right now back: it is not in the
   // session file yet, so the rebuild above could not have rendered it, and it
@@ -1848,6 +2020,14 @@ export function setLiveWorking(m?: any, on?: any) {
     return;
   }
   if (ph) return;
+  /* Only one working row may exist for the turn; clear any older assistant row
+   * that kept one before a new live shell appeared (issue #19). */
+  const scope = m.parentElement || bubble.parentElement;
+  if (scope && scope.querySelectorAll) {
+    for (const other of scope.querySelectorAll('.msg.assistant .live-working')) {
+      if (other.parentElement !== bubble) other.remove();
+    }
+  }
   ph = el('div', 'live-working');
   /* Label first, dots after, so it reads "working...". This was appended the
    * other way round, which rendered as "...working" - the words in the wrong
@@ -1874,6 +2054,15 @@ export function markHollowMessage(m: any) {
      * call returning and the next thinking block (issue #19). */
     setLiveWorking(m, hideThinking && hideTools);
     return;
+  }
+  /* While a turn is running, keep the working row on the newest assistant row
+   * even after its live streaming shell finalises into a tool-call message:
+   * with both block types hidden there is otherwise nothing on screen between
+   * calls (issue #19). */
+  if (hideThinking && hideTools && S.isStreaming) {
+    const host = m.parentElement;
+    const last = host ? [...host.querySelectorAll('.msg.assistant')].pop() : null;
+    if (m === last) { delete m.dataset.hollow; setLiveWorking(m, true); return; }
   }
   setLiveWorking(m, false);
   if (!hideThinking && !hideTools) { delete m.dataset.hollow; return; }

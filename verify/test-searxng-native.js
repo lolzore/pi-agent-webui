@@ -74,8 +74,9 @@ http.createServer((req, res) => {
 writeExec(path.join(bin, 'uv'), `#!/bin/sh
 case "$*" in
   "--version") echo "uv 9.9.9"; exit 0 ;;
+  "python install "*) exit 0 ;;
   "venv "*)
-    d="$2"
+    for d in "$@"; do :; done
     mkdir -p "$d/bin"
     printf '#!/bin/sh\\nexit 0\\n' > "$d/bin/python"
     chmod +x "$d/bin/python"
@@ -145,7 +146,7 @@ const postJson = (p, body) => new Promise((res, rej) => {
       PI_SEARXNG_NATIVE_DIR: nativeDir,
       PI_SEARXNG_CONFIG: config,
       PI_SEARXNG_PORT: String(SEARX_PORT),
-      PI_CAMOUFOX_CMD: process.execPath,
+      PI_CAMOUCAT_CMD: process.execPath,
       PORT: String(PORT),
     }),
     stdio: ['ignore', 'ignore', 'pipe'],
@@ -162,7 +163,7 @@ const postJson = (p, body) => new Promise((res, rej) => {
   const before = await getJson('/api/websearch-setup');
   if (before.native.installed) fail('the native install was reported before it ran: ' + JSON.stringify(before.native));
 
-  const started = await postJson('/api/websearch-setup', { action: 'start', camoufox: false });
+  const started = await postJson('/api/websearch-setup', { action: 'start', camoucat: false });
   console.log('  start without Docker:', JSON.stringify(started).slice(0, 260));
   if (!started.ok) fail('the native SearXNG fallback did not start: ' + JSON.stringify(started));
   if (!started.native) fail('the fallback did not identify itself as native: ' + JSON.stringify(started));

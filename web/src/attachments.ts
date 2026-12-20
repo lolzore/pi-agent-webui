@@ -333,7 +333,6 @@ document.addEventListener('paste', (e?: any) => {
     const file = item.getAsFile();
     if (file) addImageFile(file);
   }
-  toast('Image pasted from clipboard');
 });
 
 // drag & drop images onto the window

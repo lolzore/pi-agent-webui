@@ -56,31 +56,400 @@ function llamaServerCandidates() {
   return out;
 }
 
-/* Fetch the model list from one OpenAI-compatible server. Returns null when
- * the server is unreachable or has no models endpoint. A network error on the
- * first path means the host is unreachable — don't waste another timeout on
- * the second path. */
-async function fetchLlamaModels(url?: any, timeoutMs: any = 1200, headers?: any) : Promise<any> {
-  const parse = (d?: any) => {
-    const arr = Array.isArray(d) ? d : (Array.isArray(d.data) ? d.data : null);
-    if (!arr) return null;
-    return arr
-      .filter((m?: any) => m && typeof m.id === 'string')
-      .map((m?: any) => ({ id: m.id, name: m.name || m.id }));
-  };
-  try {
-    const res: any = await fetch(url + '/v1/models', { headers, signal: AbortSignal.timeout(Math.max(150, Number(timeoutMs) || 1200)) });
-    if (res.ok) {
-      const models = parse(await res.json());
-      if (models) return models;
-    }
-    // Server answered (404/405/etc.) — try the plain /models path (llama.cpp).
-    const res2: any = await fetch(url + '/models', { headers, signal: AbortSignal.timeout(1200) });
-    if (res2.ok) return parse(await res2.json());
-    return null;
-  } catch {
-    return null; // unreachable host
+/* The pi thinking levels, in order, and the words an endpoint may use for
+ * each. A model's thinkingLevelMap maps pi's level names to the provider's
+ * reasoning_effort values; null hides a level pi cannot request. */
+const PI_THINKING_LEVELS: any[] = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+const THINKING_ALIASES: Record<string, string[]> = {
+  off: ['off', 'none', 'disabled', 'disable', 'no', '0', 'false'],
+  minimal: ['minimal', 'min', 'minimum'],
+  low: ['low'],
+  medium: ['medium', 'med', 'mid'],
+  high: ['high'],
+  xhigh: ['xhigh', 'x-high', 'extra-high', 'extra_high', 'very-high'],
+  max: ['max', 'maximum', 'highest'],
+};
+const VISION_TOKENS: any[] = ['image', 'images', 'vision', 'visual', 'multimodal', 'image_input', 'image-input', 'supports_vision', 'supports_images'];
+
+function positiveInt(v?: any) : number | null {
+  if (typeof v === 'number' && Number.isFinite(v) && v > 0) return Math.floor(v);
+  if (typeof v === 'string' && /^\s*\d+(?:\.\d+)?\s*$/.test(v)) {
+    const n = Number(v);
+    if (Number.isFinite(n) && n > 0) return Math.floor(n);
   }
+  return null;
+}
+
+function firstPositive(vals: any[]) : number | undefined {
+  for (const v of vals) {
+    const n = positiveInt(v);
+    if (n !== null) return n;
+  }
+  return undefined;
+}
+
+/* Context limits reported by different OpenAI-compatible servers are caps on
+ * the same thing; when more than one is present (llama.cpp reports both the
+ * trained n_ctx_train and the running slot n_ctx) the smallest is the real
+ * working window. */
+function minPositive(vals: any[]) : number | undefined {
+  let best: number | undefined;
+  for (const v of vals) {
+    const n = positiveInt(v);
+    if (n !== null && (best === undefined || n < best)) best = n;
+  }
+  return best;
+}
+
+function collectCapabilities(v: any, yes: Set<string>, no: Set<string>, depth = 0) : void {
+  if (v == null || depth > 5) return;
+  if (typeof v === 'string') {
+    const t = v.trim().toLowerCase();
+    if (t) yes.add(t);
+    return;
+  }
+  if (Array.isArray(v)) {
+    for (const x of v) {
+      if (typeof x === 'string') {
+        const t = x.trim().toLowerCase();
+        if (t) yes.add(t);
+      } else if (x && typeof x === 'object') {
+        const name = x.name || x.id || x.type || x.capability;
+        if (typeof name === 'string' && name.trim()) yes.add(name.trim().toLowerCase());
+        else collectCapabilities(x, yes, no, depth + 1);
+      }
+    }
+    return;
+  }
+  if (typeof v !== 'object') return;
+  for (const [rawKey, val] of Object.entries(v)) {
+    const key = rawKey.toLowerCase();
+    if (val === true) yes.add(key);
+    else if (val === false) no.add(key);
+    else if (typeof val === 'number') { if (val > 0) yes.add(key); }
+    else if (typeof val === 'string') {
+      const lv = val.trim().toLowerCase();
+      if (/^(true|yes|on|enabled|supported|available)$/.test(lv)) yes.add(key);
+      else if (/^(false|no|off|disabled|unsupported|unavailable|none)$/.test(lv)) no.add(key);
+      else if (['type', 'name', 'id', 'kind'].includes(key) && lv) yes.add(lv);
+      else if (VISION_TOKENS.includes(key) && lv && !/^(0|false|no)$/.test(lv)) yes.add(key);
+    } else if (val && typeof val === 'object') {
+      // e.g. capabilities: { vision: { supported: true } } or { reasoning: { levels: [...] } }
+      collectCapabilities(val, yes, no, depth + 1);
+      if (Array.isArray(val) && val.length) yes.add(key);
+    }
+  }
+}
+
+function parseLevelTokens(v: any, depth = 0) : string[] {
+  if (v == null || depth > 4) return [];
+  if (typeof v === 'number') return [String(v)];
+  if (typeof v === 'string') {
+    const parts = v.split(/[,;|]/).map((s?: any) => s.trim()).filter(Boolean);
+    return parts.length ? parts : [];
+  }
+  if (Array.isArray(v)) {
+    const out: string[] = [];
+    for (const x of v) {
+      if (typeof x === 'string') {
+        const t = x.trim();
+        if (t && !out.includes(t)) out.push(t);
+      } else if (typeof x === 'number') {
+        const t = String(x);
+        if (!out.includes(t)) out.push(t);
+      } else if (x && typeof x === 'object') {
+        let picked = '';
+        for (const key of ['value', 'id', 'name', 'level', 'effort', 'label']) {
+          if (typeof x[key] === 'string' || typeof x[key] === 'number') { picked = String(x[key]).trim(); break; }
+        }
+        if (picked && !out.includes(picked)) out.push(picked);
+      }
+    }
+    return out;
+  }
+  if (typeof v === 'object') {
+    for (const key of ['levels', 'values', 'options', 'allowed', 'enum', 'choices', 'supported', 'efforts']) {
+      if (v[key] !== undefined) {
+        const got = parseLevelTokens(v[key], depth + 1);
+        if (got.length) return got;
+      }
+    }
+    // A map like { low: true, high: true } or { low: 'low', high: 'high' }
+    const out: string[] = [];
+    for (const [k, val] of Object.entries(v)) {
+      if (val === true || val === 1 || (typeof val === 'string' && /^(true|yes|on|enabled|supported)$/i.test(val))) {
+        if (!out.includes(k)) out.push(k);
+      }
+    }
+    return out;
+  }
+  return [];
+}
+
+/* Look for a reasoning-effort / thinking-level list anywhere in the model
+ * object (top level, capabilities, chat_template_caps, meta...). */
+function findThinkingLevels(root: any) : string[] {
+  const seen = new Set<any>();
+  const levelKey = /^(reasoning_effort_levels|reasoning_effort|reasoning_efforts|reasoning_levels|thinking_levels|thinking_level|thinking_efforts|thinking_effort|effort_levels|supported_reasoning_levels|supported_thinking_levels|reasoning_effort_options|thinking_effort_options|thinking_levels_supported)$/i;
+  const walk = (v: any, depth: number) : string[] => {
+    if (!v || typeof v !== 'object' || depth > 5 || seen.has(v)) return [];
+    seen.add(v);
+    if (Array.isArray(v)) {
+      for (const x of v) {
+        if (x && typeof x === 'object') { const got = walk(x, depth + 1); if (got.length) return got; }
+      }
+      return [];
+    }
+    for (const [k, val] of Object.entries(v)) {
+      if (levelKey.test(k)) {
+        const got = parseLevelTokens(val);
+        if (got.length) return got;
+      }
+    }
+    for (const val of Object.values(v)) {
+      if (val && typeof val === 'object') {
+        const got = walk(val, depth + 1);
+        if (got.length) return got;
+      }
+    }
+    return [];
+  };
+  return walk(root, 0);
+}
+
+function thinkingLevelMapFor(tokens: string[]) : Record<string, any> | undefined {
+  const mapped: Record<string, any> = {};
+  let found = false;
+  for (const raw of tokens || []) {
+    const token = String(raw == null ? '' : raw).trim();
+    if (!token) continue;
+    const low = token.toLowerCase();
+    if (['default', 'auto', 'enabled', 'true', 'false', 'string', 'number', 'boolean'].includes(low)) continue;
+    const piLevel = PI_THINKING_LEVELS.find((lvl?: any) => THINKING_ALIASES[lvl].includes(low));
+    if (!piLevel) continue;
+    if (mapped[piLevel] === undefined) { mapped[piLevel] = low; found = true; }
+  }
+  if (!found) return undefined;
+  const out: Record<string, any> = {};
+  for (const lvl of PI_THINKING_LEVELS) {
+    if (mapped[lvl] !== undefined) out[lvl] = mapped[lvl];
+    else if (lvl === 'off') continue; // omitting the key lets pi turn thinking off via its default
+    else out[lvl] = null;
+  }
+  return out;
+}
+
+/* Turn one model description from /v1/models into the per-model fields pi uses
+ * in models.json. Servers differ in how much they publish: llama.cpp sends
+ * architecture.input_modalities, meta.n_ctx/n_ctx_train and capabilities,
+ * OpenRouter-style servers send context_length/top_provider/input_modalities,
+ * and plain OpenAI-style endpoints send just an id. Only fields that were
+ * actually present are set, so a sparse answer never overwrites values pi
+ * already knows or defaults and never invents a capability. */
+function parseModelEntry(m: any) : any {
+  if (!m || typeof m !== 'object') return null;
+  const id = typeof m.id === 'string' ? m.id
+    : (typeof m.model === 'string' ? m.model : (typeof m.name === 'string' ? m.name : ''));
+  if (!id) return null;
+  const out: any = { id };
+  const display = [m.name, m.display_name, m.displayName, m.title].find((x?: any) => typeof x === 'string' && x.trim());
+  if (display) out.name = display.trim();
+
+  const meta = (m.meta && typeof m.meta === 'object') ? m.meta : {};
+  const arch = (m.architecture && typeof m.architecture === 'object') ? m.architecture : {};
+  const top = (m.top_provider && typeof m.top_provider === 'object') ? m.top_provider : {};
+  const limits = (m.limits && typeof m.limits === 'object') ? m.limits : {};
+  const capObj = (m.capabilities && typeof m.capabilities === 'object') ? m.capabilities : {};
+
+  const ctx = minPositive([
+    m.context_length, m.contextLength, m.context_window, m.contextWindow, m.context_limit,
+    m.max_context_length, m.max_context_tokens, m.max_model_len, m.max_input_tokens, m.input_token_limit,
+    m.n_ctx, meta.n_ctx, meta.n_ctx_train, meta.context_length, meta.max_context_length,
+    top.context_length, top.max_context_length, limits.context, limits.context_window,
+    arch.context_length, capObj.context_length,
+  ]);
+  if (ctx !== undefined) out.contextWindow = ctx;
+
+  const max = firstPositive([
+    m.max_output_tokens, m.max_output_length, m.max_completion_tokens, m.maxTokens, m.max_generated_tokens,
+    m.max_tokens, top.max_completion_tokens, top.max_output_tokens, limits.max_output_tokens, limits.max_tokens,
+    meta.max_output_tokens, meta.max_completion_tokens,
+  ]);
+  if (max !== undefined) out.maxTokens = max;
+
+  const yesCaps = new Set<string>();
+  const noCaps = new Set<string>();
+  if (m.capabilities !== undefined) collectCapabilities(m.capabilities, yesCaps, noCaps);
+  if (arch.capabilities !== undefined) collectCapabilities(arch.capabilities, yesCaps, noCaps);
+  if (meta.capabilities !== undefined) collectCapabilities(meta.capabilities, yesCaps, noCaps);
+  if (Array.isArray(m.supported_parameters)) collectCapabilities(m.supported_parameters, yesCaps, noCaps);
+  if (m.supported_parameters && !Array.isArray(m.supported_parameters)) collectCapabilities(m.supported_parameters, yesCaps, noCaps);
+
+  // Vision / image input.
+  let vision: boolean | undefined;
+  const inputLists: any[] = [arch.input_modalities, m.input_modalities, m.input, m.modalities && m.modalities.input, arch.input];
+  let sawInputList = false;
+  for (const list of inputLists) {
+    if (Array.isArray(list)) {
+      sawInputList = true;
+      const tokens = listStrings(list);
+      if (tokens.some((t?: any) => VISION_TOKENS.includes(t.toLowerCase()))) vision = true;
+      else if (!vision) vision = false;
+    }
+  }
+  for (const key of ['vision', 'supports_vision', 'supports_images', 'image_input', 'imageInput', 'supports_image_input']) {
+    if (typeof m[key] === 'boolean') vision = m[key];
+  }
+  if (typeof arch.modality === 'string' && /image|vision|multimodal/i.test(arch.modality)) vision = true;
+  if (vision === undefined) {
+    for (const token of yesCaps) {
+      if (VISION_TOKENS.includes(token) || /(^|_)vision$|^multimodal$|image[_-]?input/.test(token)) { vision = true; break; }
+    }
+  }
+  if (vision === undefined && m.capabilities && Array.isArray(m.capabilities)) {
+    const capTokens = listStrings(m.capabilities).map((x?: any) => x.toLowerCase());
+    if (capTokens.length && capTokens.includes('completion')) vision = false;
+    else if (capTokens.some((x?: any) => x === 'text' || x === 'chat')) vision = false;
+  }
+  for (const token of noCaps) {
+    if (VISION_TOKENS.includes(token) || /vision|image|multimodal/.test(token)) vision = false;
+  }
+  if ((vision === true || sawInputList) && vision !== undefined) out.input = vision ? ['text', 'image'] : ['text'];
+  else if (vision !== undefined) out.input = vision ? ['text', 'image'] : ['text'];
+
+  // Thinking / reasoning support and offered effort levels.
+  let reasoning: boolean | undefined;
+  for (const key of ['reasoning', 'supports_reasoning', 'supports_thinking', 'thinking', 'thinking_enabled', 'reasoning_supported']) {
+    const v = m[key];
+    if (typeof v === 'boolean') reasoning = v;
+    else if (typeof v === 'string') {
+      if (/^(true|yes|on|enabled|supported)$/i.test(v)) reasoning = true;
+      else if (/^(false|no|off|disabled|unsupported|none)$/i.test(v)) reasoning = false;
+    } else if (v && typeof v === 'object') {
+      if (typeof v.enabled === 'boolean') reasoning = v.enabled;
+      else if (typeof v.supported === 'boolean') reasoning = v.supported;
+      else if (!Array.isArray(v)) reasoning = true;
+    }
+  }
+  if (Array.isArray(m.supported_parameters)) {
+    const sp = m.supported_parameters.map((x?: any) => String(x).toLowerCase());
+    if (sp.some((x?: any) => x === 'reasoning' || x === 'include_reasoning' || x === 'reasoning_effort' || x === 'thinking')) reasoning = true;
+  }
+  for (const token of yesCaps) {
+    if (/reasoning|thinking|thinking_effort|reasoning_effort|include_reasoning/.test(token)) { reasoning = true; break; }
+  }
+  for (const token of noCaps) {
+    if (/^(reasoning|thinking)$/.test(token)) reasoning = false;
+  }
+  const levels = findThinkingLevels(m);
+  const levelMap = thinkingLevelMapFor(levels);
+  if (levels.length) reasoning = true;
+  if (typeof reasoning === 'boolean') out.reasoning = reasoning;
+  if (levelMap && reasoning !== false) out.thinkingLevelMap = levelMap;
+  return out;
+}
+
+function listStrings(v: any) : string[] {
+  const out: string[] = [];
+  if (typeof v === 'string') out.push(v);
+  else if (Array.isArray(v)) for (const x of v) {
+    if (typeof x === 'string') out.push(x);
+    else if (x && typeof x === 'object' && typeof x.name === 'string') out.push(x.name);
+  }
+  return out;
+}
+
+function parseModelResponse(d: any) : any[] | null {
+  if (!d || typeof d !== 'object') return null;
+  const data = Array.isArray(d) ? d : (Array.isArray(d.data) ? d.data : null);
+  const models = !Array.isArray(d) && Array.isArray(d.models) ? d.models : null;
+  if (!data && !models) return null;
+  let arr: any[] = data || [];
+  if (data && models && models.length) {
+    /* Some GET /v1/models implementations return both `data` (id/architecture/
+     * meta) and an Ollama-style `models` list carrying `capabilities`. Merge
+     * them by model name so capability flags are not lost while keeping
+     * `data`'s context and architecture fields authoritative. */
+    const byName = new Map<string, any>();
+    for (const m of models) {
+      if (!m || typeof m !== 'object') continue;
+      for (const key of [m.id, m.model, m.name]) if (typeof key === 'string' && key) byName.set(key, m);
+    }
+    arr = data.map((m: any) => {
+      if (!m || typeof m !== 'object') return m;
+      const extra = [m.id, m.model, m.name].map((key: any) => byName.get(key)).find(Boolean);
+      return extra ? { ...extra, ...m, capabilities: m.capabilities !== undefined ? m.capabilities : extra.capabilities } : m;
+    });
+  } else if (!data && models) {
+    arr = models.map((m: any) => (m && typeof m === 'object' ? { ...m, id: m.id || m.model || m.name } : m));
+  }
+  const out: any[] = [];
+  const seen = new Set<string>();
+  for (const m of arr) {
+    const entry = parseModelEntry(m);
+    if (!entry || seen.has(entry.id)) continue;
+    seen.add(entry.id);
+    out.push(entry);
+  }
+  return out;
+}
+
+/* Discovery candidates for a base URL. A provider base URL may be the host
+ * root (http://host:port, http://host/prefix) or already include /v1. Servers
+ * commonly expose models at <base>/v1/models (OpenAI-compatible) or
+ * <base>/models (some local servers, including llama.cpp). The response's
+ * path also tells us which chat base pi must be given: for OpenAI-style APIs
+ * pi appends /chat/completions or /responses to the base, so a host-root base
+ * that answered at /v1/models needs /v1 appended or every chat request 404s. */
+function modelDiscoveryCandidates(rawBase?: any) : { endpoint: string; url: string }[] {
+  const base = String(rawBase || '').replace(/\/+$/, '');
+  if (/\/v\d+(?:\.\d+)*(?:beta\d*)?$/i.test(base)) {
+    return [{ endpoint: base + '/models', url: base }];
+  }
+  return [
+    { endpoint: base + '/v1/models', url: base + '/v1' },
+    { endpoint: base + '/models', url: base },
+  ];
+}
+
+async function fetchModelsWithBase(rawBase?: any, timeoutMs: any = 1200, headers?: any) : Promise<{ url: string; models: any[] } | null> {
+  const timeout = Math.max(150, Number(timeoutMs) || 1200);
+  for (const cand of modelDiscoveryCandidates(rawBase)) {
+    let res: any;
+    try {
+      res = await fetch(cand.endpoint, { headers, signal: AbortSignal.timeout(timeout) });
+    } catch {
+      return null; // unreachable host: do not wait out another timeout on the same host
+    }
+    if (!res.ok) continue;
+    try {
+      const models = parseModelResponse(await res.json());
+      if (models) return { url: cand.url, models };
+    } catch { /* not JSON; try the next path */ }
+  }
+  return null;
+}
+
+async function fetchLlamaModels(url?: any, timeoutMs: any = 1200, headers?: any) : Promise<any> {
+  const found = await fetchModelsWithBase(url, timeoutMs, headers);
+  return found ? found.models : null;
+}
+
+/* Discovery for the custom-provider form. Returns the model metadata and the
+ * base URL pi should talk to. For OpenAI-compatible APIs the base is resolved
+ * from where /models answered (so http://host:port becomes http://host:port/v1
+ * when that is where the endpoint lives); other API implementations
+ * (Anthropic, Google, Mistral, ...) expect the user's base as entered, so it is
+ * left alone. Never assumes a particular server implementation. */
+async function probeProviderModels(url?: any, timeoutMs: any = 8000, headers?: any, opts: any = {}) : Promise<any> {
+  const base = String(url || '').replace(/\/+$/, '');
+  const timeout = Math.max(150, Number(timeoutMs) || 8000);
+  const found = await fetchModelsWithBase(base, timeout, headers);
+  if (!found) return null;
+  const api = String((opts && opts.api) || '').toLowerCase();
+  const openaiStyle = !api || api === 'openai-completions' || api === 'openai-responses'
+    || api === 'azure-openai-responses' || api === 'openai-codex-responses';
+  return { url: openaiStyle ? found.url : base, models: found.models };
 }
 
 /* One llama.cpp host is usually reachable at several of its own addresses at
@@ -381,6 +750,7 @@ const llamaModelsCache: Record<string, any> = { at: 0, data: null };
     VIRTUAL_IFACE,
     authEntryKind,
     fetchLlamaModels,
+    probeProviderModels,
     isLocalLlamaAddress,
     llamaConfiguredUrls,
     llamaLan,

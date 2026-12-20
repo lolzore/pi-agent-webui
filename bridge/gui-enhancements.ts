@@ -114,24 +114,47 @@ function insideRoot(root: string, candidate: string, depth = 0): string | null {
 }
 
 export default function guiEnhancements(pi: ExtensionApi) {
+  let workspaceRoot = '';
+  try { workspaceRoot = process.cwd(); } catch { /* no cwd */ }
+  const where = workspaceRoot ? ` (workspace root: ${workspaceRoot})` : '';
   pi.registerTool({
     name: TOOL_NAME,
     label: 'Reference a file',
     description:
-      'Point the reader at a file in the project so the WebUI shows it as a reference ' +
-      '(a clickable link, or a player for video and audio) instead of a path in prose. ' +
-      'The path must be relative to the working directory. Use this instead of writing ' +
-      'a bare path when the reader would benefit from being able to open it.',
-    promptSnippet: 'reference_file(path) - show a project file to the reader as a clickable reference',
+      'Render a local workspace file for the user directly in the chat instead of printing a raw path. ' +
+      'Images show as an inline preview (click to zoom), videos and audio as embedded players, and ' +
+      'PDFs/other files as clickable links (right-click the rendered reference for "show in folder"). ' +
+      `Paths are resolved relative to the current working directory${where}; pass a relative path such ` +
+      'as "assets/logo.png" or an absolute path inside that workspace. Files outside the workspace ' +
+      'are refused. This tool does not read the file for you (use read for its contents) and does ' +
+      'not fetch URLs; call it once per file, with an optional one-line caption in note.',
+    promptSnippet: 'reference_file(path, note?) - render a workspace image/video/audio/PDF/file for the user in the chat',
     promptGuidelines: [
-      'Use reference_file when you want the reader to be able to open a project file, ' +
-      'rather than quoting its path in prose.',
+      'Use reference_file to show the user any local image, video, audio, PDF, or other file from the ' +
+      'workspace instead of writing its path as plain text: the WebUI renders an inline image preview, ' +
+      'an embedded video/audio player, or a clickable file link under your reply (grouped with multiple ' +
+      'references from the same turn).',
+      `reference_file paths are resolved relative to the workspace root${where}; use a relative path ` +
+      'like "assets/logo.png" or an absolute path inside that folder. Paths outside the workspace are ' +
+      'refused — do not try to reference files elsewhere on the PC with this tool; ask the user to ' +
+      'attach or copy such a file into the workspace instead.',
+      'Verify the file exists and is a file (not a directory) before calling reference_file. It only ' +
+      'renders the file for the user; it does not read the contents into your context, so use read when ' +
+      'you need to inspect them. Put a short explanatory caption in note when the reference needs context.',
+      'Direct HTTP fetching of web links (curl, wget, fetch_content/plain requests) is often blocked by ' +
+      'bot protection or returns 403/Cloudflare challenges. When a link is blocked, needs JavaScript, or ' +
+      'fails to fetch, do not keep retrying the direct request: use the installed Camoucat anti-detect ' +
+      'browser (the camoucat CLI/Python Playwright driver; Camoucat can fetch/render the page in a real ' +
+      'browser) instead.',
     ],
     parameters: {
       type: 'object',
       properties: {
-        path: { type: 'string', description: 'Path to the file, relative to the working directory' },
-        note: { type: 'string', description: 'Optional one-line note about what the file is' },
+        path: {
+          type: 'string',
+          description: `File to show the user, relative to the workspace root${where} (or an absolute path inside it). Images render inline, video/audio as players, other files as links.`,
+        },
+        note: { type: 'string', description: 'Optional one-line caption shown under the rendered reference' },
       },
       required: ['path'],
     },
@@ -150,12 +173,21 @@ export default function guiEnhancements(pi: ExtensionApi) {
         };
       }
       const exists = fs.existsSync(resolved);
+      let isFile = false;
+      try { isFile = exists && fs.statSync(resolved).isFile(); } catch { /* vanished */ }
+      if (exists && !isFile) {
+        return {
+          content: [{ type: 'text', text: 'That path is a directory, not a file, so it cannot be referenced.' }],
+          details: { tool: TOOL_NAME, ok: false, rejected: 'not-file' },
+        };
+      }
       const name = path.basename(resolved);
       const ext = path.extname(resolved).toLowerCase();
       // The WebUI's own vocabulary for what a reference is. Anything else is a file.
       const kind = /^\.mp4$|^\.m4v$|^\.webm$|^\.mov$|^\.ogv$|^\.mkv$/.test(ext) ? 'video'
         : /^\.mp3$|^\.wav$|^\.ogg$|^\.m4a$|^\.flac$/.test(ext) ? 'audio'
-          : ext === '.pdf' ? 'pdf' : 'file';
+          : /^\.png$|^\.jpe?g$|^\.gif$|^\.webp$|^\.avif$|^\.bmp$|^\.svg$/.test(ext) ? 'image'
+            : ext === '.pdf' ? 'pdf' : 'file';
       const note = params && typeof params.note === 'string' ? params.note.trim() : '';
       const lines = [`[Attached ${kind}: ${name} → ${resolved}]`];
       if (note) lines.push(note);

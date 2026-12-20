@@ -12,7 +12,8 @@
  */
 import * as sessionModes from './session-modes.js';
 import * as plainModels from './plain-models.js';
-import { createBranchFile } from './session-fork.js';
+import { createBranchFile, editMessageInPlace } from './session-fork.js';
+import { applyGitBashEnv, ensureGitBash } from './git-bash.js';
 
 export default function agentSupervision(deps?: any) {
   const {
@@ -21,6 +22,7 @@ export default function agentSupervision(deps?: any) {
     HOST,
     PI_AGENT_DIR,
     PI_COMMAND,
+    PI_SETTINGS_FILE,
     PORT,
     SESSION_DIR,
     SETTINGS_FILE,
@@ -97,6 +99,9 @@ let agentIdleTimer: any = null;
  * it, its own id, and the command so session changes can be tracked. */
 const pendingOwner: Map<any, any> = new Map();
 let wireReqId = 0;
+let gitBashInstallStarted = false;
+let gitBashRestartPending = false;
+let gitBashReadyPath: any = null;
 // RPCs issued by the bridge itself (session bookkeeping): their responses are
 // consumed here instead of being routed to a client socket.
 const bridgePending: Map<any, any> = new Map(); // request id -> { resolve, reject }
@@ -212,6 +217,13 @@ function noteAgentActivity(obj?: any) {
   switch (obj.type) {
     case 'agent_start': agentStatus.busy = true; break;
     case 'agent_settled':
+      agentStatus.busy = false;
+      /* Git Bash finished installing while a turn was in flight: restart once
+       * the turn is really over so the next bash call uses the managed PATH. */
+      if (gitBashRestartPending) {
+        setTimeout(() => { if (gitBashRestartPending) restartAgentForGitBash(); }, 300).unref?.();
+      }
+      break;
     case 'agent_end': agentStatus.busy = false; break;
     /* pi reports a rename here, and this is the only moment the bridge hears
      * about one. The entry pi appends to the session file for it can end up
@@ -477,6 +489,51 @@ async function runAgentProbe(): Promise<void> {
   scheduleAgentProbe();
 }
 
+/* Restarting an idle agent after the one-time Git Bash install is what makes
+ * the bash tool appear without the user pressing /reload. If a turn is running
+ * the restart is deferred until agent_settled. */
+function restartAgentForGitBash() {
+  if (shuttingDown) return;
+  if (!agent) { gitBashRestartPending = false; return; }
+  if (agentStatus.busy || agentStatus.compacting || agentStatus.resuming) {
+    gitBashRestartPending = true;
+    return;
+  }
+  gitBashRestartPending = false;
+  console.log('bash: Git Bash installed - restarting the agent so its bash tool can use it');
+  const old = agent;
+  agent = null;
+  killTree(old);
+  broadcast({ bridge: 'git_bash', ok: true, restarted: true, path: gitBashReadyPath });
+  setTimeout(() => { if (!agent && !shuttingDown) startAgent(); }, 150).unref?.();
+}
+
+function maybeAutoInstallGitBash(available?: any) {
+  if (!isWin || available || gitBashInstallStarted || shuttingDown) return;
+  gitBashInstallStarted = true;
+  ensureGitBash().then((res: any) => {
+    if (!res || !res.ok) {
+      gitBashInstallStarted = false;
+      const error = (res && res.error) || 'download failed';
+      console.warn(`bash: automatic Git Bash install failed: ${error}`);
+      broadcast({ bridge: 'git_bash', ok: false, error });
+      return;
+    }
+    gitBashReadyPath = res.path || null;
+    if (agent && !agentStatus.busy && !agentStatus.compacting && !agentStatus.resuming) {
+      restartAgentForGitBash();
+    } else {
+      gitBashRestartPending = true;
+      broadcast({ bridge: 'git_bash', ok: true, restarted: false, path: gitBashReadyPath });
+    }
+  }).catch((e: any) => {
+    gitBashInstallStarted = false;
+    const error = e && e.message ? e.message : String(e);
+    console.warn(`bash: automatic Git Bash install failed: ${error}`);
+    broadcast({ bridge: 'git_bash', ok: false, error });
+  });
+}
+
 function startAgent() {
   if (agent) return agent;
   // A new child makes any resume belonging to the previous one moot; clearing
@@ -561,13 +618,25 @@ function startAgent() {
   const nativePi = agentMode !== 'plain'
     && !/^\s*docker\s+exec\b/i.test(PI_COMMAND)
     && /(^|[\s"'/\\])pi(?:\.cmd|\.exe)?(?=[\s"']|$)/.test(PI_COMMAND);
+  /* Windows native pi needs Git Bash on PATH for its bash tool. Plain chats and
+   * docker-exec agents have no host-side bash tool, so leave those envs alone. */
+  const gitBashEnv: any = nativePi
+    ? applyGitBashEnv(childEnv)
+    : { available: true, skipped: true };
+  if (gitBashEnv.available) gitBashRestartPending = false;
+  let disabledBuiltins: string[] = [];
+  try {
+    const ps: any = JSON.parse(fs.readFileSync(PI_SETTINGS_FILE, 'utf8'));
+    if (ps && ps.webui && Array.isArray(ps.webui.disabledBuiltinExtensions)) {
+      disabledBuiltins = ps.webui.disabledBuiltinExtensions.filter((x?: any) => typeof x === 'string');
+    }
+  } catch { /* no settings yet */ }
+  const builtinPath = (file: string) => (nativePi && !disabledBuiltins.includes(file) && fs.existsSync(path.join(WEBUI_DIR, file)))
+    ? path.join(WEBUI_DIR, file) : null;
   const extensionPaths = [
-    nativePi && fs.existsSync(path.join(WEBUI_DIR, 'compaction-thinking.js'))
-      ? path.join(WEBUI_DIR, 'compaction-thinking.js') : null,
-    nativePi && fs.existsSync(path.join(WEBUI_DIR, 'bash-timeout.js'))
-      ? path.join(WEBUI_DIR, 'bash-timeout.js') : null,
-    nativePi && fs.existsSync(path.join(WEBUI_DIR, 'gui-enhancements.js'))
-      ? path.join(WEBUI_DIR, 'gui-enhancements.js') : null,
+    builtinPath('compaction-thinking.js'),
+    builtinPath('bash-timeout.js'),
+    builtinPath('gui-enhancements.js'),
   ].filter(Boolean);
   const extensionArg = extensionPaths.map((p?: any) => ` --extension ${shellArg(p)}`).join('');
   const command = agentMode === 'plain'
@@ -610,6 +679,8 @@ function startAgent() {
     });
     return null;
   }
+
+  if (nativePi) maybeAutoInstallGitBash(gitBashEnv.available);
 
   // Writing to an agent that is on its way out raises EPIPE / ECONNRESET on the
   // next flush, not on the write itself - so `child.stdin.writable` is true at
@@ -955,6 +1026,30 @@ async function forkBranchAt(entryId?: any) {
   return { sessionFile: agentStatus.sessionFile || fork.path, entryId: target, state };
 }
 
+/* Edit an assistant response's stored text in place (the chosen stored-text-only
+ * semantics): rewrite that one session entry, keep the whole conversation tail
+ * and the same session file, do not switch pi to a branch, and never send a user
+ * prompt or re-run the agent. A `.before-edit` copy keeps the previous file. */
+async function editMessageAt(entryId?: any, text?: any) {
+  const target = String(entryId || '');
+  if (!target) throw new Error('no message was given to edit');
+  if (agentStatus.busy || agentStatus.compacting || agentStatus.resuming) {
+    throw new Error('wait for the agent to finish before editing a response');
+  }
+  if (SESSION_DIR.startsWith('docker:')) {
+    throw new Error('editing a response is not supported for container sessions yet');
+  }
+  let sessionFile = agentStatus.sessionFile;
+  if (!sessionFile || !/\.jsonl$/i.test(String(sessionFile))) {
+    const st: any = await bridgeRpc({ type: 'get_state' }, 15000);
+    sessionFile = st && st.sessionFile;
+  }
+  if (!sessionFile || !/\.jsonl$/i.test(String(sessionFile))) throw new Error('the agent is not in a saved session yet');
+  const res: any = editMessageInPlace(sessionFile, target, String(text == null ? '' : text), { fs, path });
+  agentStatus.sessionFile = res.path;
+  return { sessionFile: res.path, entryId: target, edited: true, inPlace: true, backup: res.backup };
+}
+
 server.on('upgrade', (req?: any, socket?: any, head?: any) => {
   /* The socket is the whole agent: every RPC, including `bash`, goes over it. A
    * WebSocket handshake carries Origin, so a page on another site can open one to
@@ -1069,6 +1164,16 @@ wss.on('connection', (ws?: any) => {
         broadcast({ bridge: 'session_forked', path: data && data.sessionFile ? data.sessionFile : null }, ws);
       }).catch((e?: any) => {
         wsSend(ws, { bridge: 'rpc', payload: { type: 'response', id: clientId, command: 'fork_branch_at', success: false, error: String((e && e.message) || e) } });
+      });
+      return;
+    }
+    if (msg.type === 'edit_message_at') {
+      const clientId = msg.id;
+      editMessageAt(msg.entryId, msg.text).then((data?: any) => {
+        wsSend(ws, { bridge: 'rpc', payload: { type: 'response', id: clientId, command: 'edit_message_at', success: true, data } });
+        broadcast({ bridge: 'session_edited', path: data && data.sessionFile ? data.sessionFile : null }, ws);
+      }).catch((e?: any) => {
+        wsSend(ws, { bridge: 'rpc', payload: { type: 'response', id: clientId, command: 'edit_message_at', success: false, error: String((e && e.message) || e) } });
       });
       return;
     }
@@ -1197,9 +1302,7 @@ server.listen(PORT, HOST, () => {
   listening = true;
   console.log(`Pi Agent WebUI`);
   console.log(`  http://localhost:${PORT}`);
-  console.log(`  agent command : ${PI_COMMAND}`);
   console.log(`  workspace     : ${WORKSPACE_DIR}`);
-  console.log(`  session dir   : ${SESSION_DIR}`);
   if (HOST === '0.0.0.0' || HOST === '::') {
     console.log('');
     console.log('  !! reachable from your network, not just this machine.');

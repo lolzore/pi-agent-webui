@@ -146,6 +146,11 @@ export function syncCursorUi() {
     f.value = storedFileLabel(src);
     f.dataset.src = src;
   }
+  const hasCursor = !!(SET.cursorImage || '').trim();
+  for (const id of ['label-cursor-size', 'row-cursor-size', 'label-cursor-hotspot', 'row-cursor-hotspot', 'cursor-note']) {
+    const el = $(id);
+    if (el) el.classList.toggle('hidden', !hasCursor);
+  }
   const size = Math.max(16, Math.min(128, Number(SET.cursorSize) || 32));
   if ($('set-cursor-size')) $('set-cursor-size').value = String(size);
   if ($('set-cursor-size-val')) $('set-cursor-size-val').textContent = `${size}px`;

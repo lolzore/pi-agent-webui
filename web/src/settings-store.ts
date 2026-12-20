@@ -8,6 +8,7 @@
 
 const DEFAULT_SETTINGS: Record<string, any> = {
   agentName: 'pi',        // display name next to the agent's messages
+  userName: 'you',        // display name next to the reader's own messages (#7)
   avatar: null,           // dataURL shown next to the agent's name
   userAvatar: null,       // dataURL shown on the reader's own messages (#7)
   userAvatarCrop: null,   // {x, y, z} — manual crop of the reader's picture
@@ -90,17 +91,6 @@ const DEFAULT_SETTINGS: Record<string, any> = {
   // created before this existed renders as; 'system' follows the OS and re-applies
   // without a reload.
   appearanceMode: 'dark', // 'dark' | 'light' | 'system'
-  /* Routine notices (issue #6). These fire on things that are not news, and on a
-   * busy window they bury the messages that matter. Off by default. One key per
-   * notice rather than a single switch for all of them, following the shape pi
-   * landed in 1.6.1 (notices.cacheMisses and friends) so the two stay consistent. */
-  noticeSessionSwitch: false,  // "Switching to …" when a session is opened
-  noticeInstanceSwitch: false, // "… added — switching" when an instance is picked
-  // "Model switched: …" after a switch that restarts the agent. Off by default
-  // because the model picker already shows the current model, so the toast is a
-  // second copy of something on screen - and on a busy window it is the one that
-  // arrives while a longer answer is still landing.
-  noticeModelSwitch: false,
   // Streamer mode (issue #8): keep the reader's own name off every surface. The
   // terms are typed by the reader — see web/src/redact.ts for why they are not
   // detected automatically yet.
@@ -109,17 +99,6 @@ const DEFAULT_SETTINGS: Record<string, any> = {
   streamerTerms: '',      // newline/comma separated; each entry 2+ characters
 };
 
-/* Is this routine notice switched on?
- *
- * Only the keys listed in DEFAULT_SETTINGS reach here, and only an explicit true
- * turns one on - an old settings file with no value gets the default of off.
- *
- * Errors are deliberately not part of this. A notice that says something failed
- * is never suppressible: a silent failure reads as a hang, which is worse than a
- * noisy transcript, and it is the case a streamer most needs to see. */
-export function noticeOn(key: string): boolean {
-  return SET[key] === true;
-}
 export let SET: Record<string, any> = { ...DEFAULT_SETTINGS };
 try {
   const cached = JSON.parse(localStorage.getItem('piwebui-settings') || '{}');

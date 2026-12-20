@@ -8,7 +8,6 @@ import { S, applyState, rpc, syncSelect } from '@/app';
 import { askDialog } from '@/menus';
 import { fixLlamaConfig, llamaLiveServers, llamaProviderFor, llamaServerForProvider, modelMenuItems, splitGluedModel, updateThinkingBtn } from '@/model-menu';
 import { SET, saveSettings } from '@/settings-state';
-import { noticeOn } from '@/settings-store';
 import { toast } from '@/toasts';
 import { $, el } from '@/util';
 
@@ -120,12 +119,6 @@ $('model-select').onchange = async (e?: any) => {
     // changed and refreshes the list (twice, because pi can still be settling
     // when set_model returns). Nothing to add here.
     await rpc({ type: 'get_state' }).then(applyState);
-    /* The normal model picker, not just the llama.cpp path in model-menu.ts.
-     * Gating one of the two left the common case announcing every switch
-     * regardless of the setting (issue #6). */
-    if (noticeOn('noticeModelSwitch')) {
-      toast(isLlama ? 'Model switched — loading into llama.cpp…' : 'Model switched');
-    }
   } catch (err: any) {
     toast(err.message + (isLlama
       ? ' — pi does not know this model yet. If the llama.cpp banner is showing, use "Point pi here & reload", or type /models in the chat'
@@ -140,7 +133,9 @@ $('thinking-select').onchange = async (e?: any) => {
     // The button is the only part of this control you can actually see (the
     // select is hidden), and it was refreshed by the full state sync alone - so
     // a new level showed up on the next page load and not before.
-    if (d && d.thinkingLevel) syncSelect($('thinking-select'), d.thinkingLevel);
+    const level = (d && d.thinkingLevel) || wanted;
+    if (S.state) S.state.thinkingLevel = level;
+    syncSelect($('thinking-select'), level);
     updateThinkingBtn();
     toast(`Thinking level: ${$('thinking-select').value}`);
   } catch (err: any) {

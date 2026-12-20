@@ -31,6 +31,8 @@ One pi process serves every connected window. The bridge relays every RPC comman
 | **pi** | 1.10.0 or newer. `npm install -g @earendil-works/pi-coding-agent` (the original `@mariozechner/pi-coding-agent` package also works), or a container that already runs pi. The WebUI talks to pi's RPC mode, so anything from 1.4.0 up should work; [docs/pi-compat.md](docs/pi-compat.md) records what was checked at each jump. |
 | **Browser** | A current Chromium-based browser for voice input; any modern browser for the rest. |
 
+On Windows, pi's `bash` tool needs Git Bash. If it is missing, the bridge automatically downloads the official portable MinGit into `bridge/git-bash/` (about 52 MB, once, no administrator rights), adds it to the agent's `PATH`, and restarts an idle agent so the bash tool becomes available. Existing Git for Windows installations are used instead when found.
+
 ## Quick start
 
 ### Single-file executable
@@ -50,8 +52,9 @@ On the first run it extracts the embedded files to a stable runtime directory an
 | WebUI settings | `<runtime>\webui-settings.json` | `<runtime>/webui-settings.json` |
 | Uploads | `<runtime>\uploads` | `<runtime>/uploads` |
 | Whisper.cpp + models | `<runtime>\bridge\whisper` | `<runtime>/bridge/whisper` |
+| Git Bash (Windows, if missing) | `<runtime>\bridge\git-bash` | — |
 
-`PI_WEBUI_RUNTIME_DIR` moves the whole runtime (and therefore the settings and uploads) somewhere else. A new build refreshes the code and assets in place but leaves `bridge/whisper` alone, so the optional ~200 MB whisper download survives upgrades.
+`PI_WEBUI_RUNTIME_DIR` moves the whole runtime (and therefore the settings and uploads) somewhere else. A new build refreshes the code and assets in place but leaves `bridge/whisper` and `bridge/git-bash` alone, so the optional ~200 MB whisper download and the Windows Git Bash runtime survive upgrades.
 
 Pi's own configuration, authentication and session files are not part of the runtime; they stay in the pi agent directory (`~/.pi/agent` by default).
 
@@ -65,34 +68,7 @@ PORT=3090 ./pi-webui
 
 If something is already listening on the port, the executable just opens the page instead of starting a second bridge.
 
-To build the executable yourself, see [Building → Single-file executable](#single-file-executable).
-
-### From source, native
-
-```sh
-npm install
-npm run build
-./start-webui.sh          # Linux / macOS
-start-webui.bat           # Windows
-```
-
-The launcher asks once whether pi runs natively or in a container, remembers the answer in `bridge/agent-source.txt`, and serves the UI on <http://localhost:3080>. To run the bridge directly:
-
-```sh
-cd bridge
-npm install
-npm start                 # PORT=3080 by default
-```
-
-To attach to pi running in an existing container:
-
-```sh
-PI_COMMAND="docker exec -i <container> pi --mode rpc" \
-PI_SESSION_DIR="docker:<container>:/root/.pi/agent/sessions" \
-npm start
-```
-
-`start-app-window.bat` opens the same UI in a dedicated Edge/Chrome app window, without a toolchain or Electron.
+To build the executable yourself, see [docs/building.md → Single-file executable](docs/building.md#single-file-executable).
 
 ### Docker
 
@@ -112,18 +88,6 @@ docker compose up -d --build
 - The whisper cache lives at `/app/bridge/whisper`. Add `- ./whisper:/app/bridge/whisper` to the volumes if you use local speech recognition and want the download to survive a rebuild.
 
 To run a container without Compose, use the image built by `docker compose build` and map the port yourself.
-
-### Desktop app
-
-`pi-electron/` is the same UI in an Electron window with the real Instagram, TikTok and YouTube feeds beside the chat.
-
-```sh
-npm --prefix pi-electron ci
-npm --prefix pi-electron start       # development
-npm --prefix pi-electron run dist    # Linux AppImage/.deb, Windows portable .exe
-```
-
-The packaged app starts its own bridge on Electron's Node. pi must still be installed, or `PI_COMMAND` must point at a `docker exec` command.
 
 ### UI without an agent
 
@@ -161,6 +125,9 @@ PI_COMMAND="node mock_agent.js" npm start
 | `PI_WEBUI_DEBUG_RPC` | unset | `1` logs every RPC and session change to the console. |
 | `PI_TELEMETRY` | `0` | Passed to pi. Set `1` to opt back into pi's install/update telemetry. |
 | `PI_SKIP_VERSION_CHECK` | `1` | Passed to pi, so it does not query `pi.dev` for a newer release. |
+| `PI_GIT_BASH_DIR` | `bridge/git-bash` | Windows: managed MinGit/Git Bash install directory. |
+| `PI_GIT_BASH_URL` | pinned Git for Windows release | Windows: override the MinGit ZIP download URL. |
+| `PI_GIT_BASH_NO_DOWNLOAD` | unset | Windows: `1` disables the automatic Git Bash download. |
 | `WHISPER_PORT` | `8081` | Local whisper.cpp server port. |
 | `WHISPER_MODEL` | `ggml-base.en.bin` | Default whisper model. |
 | `AUTO_WHISPER` | unset | `1` starts the local whisper server with the bridge. |
@@ -176,6 +143,7 @@ PI_COMMAND="node mock_agent.js" npm start
 | Last-session record | `<runtime>/webui-last-session.json` | `PI_AGENT_DIR/webui-last-session-<source>.json` |
 | Uploads | `<runtime>/uploads` | `WORKSPACE_DIR/uploads` (`/workspace/uploads` in Docker) |
 | Whisper.cpp and models | `<runtime>/bridge/whisper` | `bridge/whisper` (`/app/bridge/whisper` in Docker) |
+| Git Bash (Windows, if missing) | `<runtime>/bridge/git-bash` | `bridge/git-bash` |
 | Sessions | `PI_SESSION_DIR` | `PI_SESSION_DIR` (default `~/.pi/agent/sessions`) |
 | pi config, auth, models | `PI_AGENT_DIR` | `PI_AGENT_DIR` (default `~/.pi/agent`; `/root/.pi` in Docker) |
 | Pet sprites | `PI_AGENT_DIR/pets` | `PI_AGENT_DIR/pets` |
@@ -247,17 +215,10 @@ Under 760 px the sidebar becomes a drawer, the top bar wraps instead of squeezin
 
 ## Building
 
-`npm run build` produces the web bundle and the bridge. The manual build — the
-single-file executable, the Node SEA archives and the Electron desktop app — is
-documented separately:
-
-**→ [docs/building.md](docs/building.md)**
-
-```sh
-npm install
-npm run build            # web bundle + bridge
-npm run typecheck        # strict typecheck for web and bridge
-```
+Manual build instructions — from-source checkout, the single-file executable,
+Node SEA archives, Electron desktop and verification tooling — live in
+[docs/building.md](docs/building.md). The single-file executable and Docker quick
+starts above are the normal way to run the WebUI.
 
 ## Verification
 
@@ -289,7 +250,7 @@ verify-matrix.sh        full verification suite
 ## Troubleshooting
 
 - **Port already in use** — set `PORT` (or `PI_WEBUI_PORT` for Docker Compose) to another port.
-- **`pi` not found / agent exits immediately** — install pi or set `PI_COMMAND`. The bridge prints the agent command and its exit reason.
+- **`pi` not found / agent exits immediately** — install pi or set `PI_COMMAND`. The bridge logs the agent's exit reason.
 - **Agent crashed** — the banner offers **Restart agent**. The same session is resumed if its file is still valid.
 - **No microphone on a LAN address** — browsers only allow microphone access on secure contexts; use `localhost` or HTTPS.
 - **Fonts look wrong** — the interface font is a setting; code and counters intentionally use the monospace stack. A custom font must be installed under the family name the picker shows.

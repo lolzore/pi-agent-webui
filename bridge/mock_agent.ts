@@ -58,15 +58,27 @@ async function streamAssistant(text?: any, usage?: any) : Promise<any> {
   send({ type: 'agent_start' });
   send({ type: 'turn_start' });
   send({ type: 'message_start' });
+  /* Tests for instance isolation can ask for a visible thinking block. Keeping
+   * it opt-in leaves every existing prompt's output untouched. */
+  const wantThinking = String(text || '').includes('<<THINK>>');
+  const thinkText = wantThinking ? ('THINKING_ONLY_SECRET ' + 't'.repeat(90)) : '';
+  if (wantThinking) {
+    send({ type: 'message_update', assistantMessageEvent: { type: 'thinking_start', contentIndex: 0 } });
+    for (const c of thinkText.match(/[\s\S]{1,24}/g) || []) {
+      send({ type: 'message_update', assistantMessageEvent: { type: 'thinking_delta', delta: c, contentIndex: 0 } });
+      await new Promise((r?: any) => setTimeout(r, 25));
+    }
+    send({ type: 'message_update', assistantMessageEvent: { type: 'thinking_end', contentIndex: 0 } });
+  }
   const chunks = text.match(/[\s\S]{1,24}/g) || [];
   for (const c of chunks) {
-    send({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: c, contentIndex: 0 } });
+    send({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: c, contentIndex: wantThinking ? 1 : 0 } });
     await new Promise((r?: any) => setTimeout(r, 45));
   }
-  send({ type: 'message_update', assistantMessageEvent: { type: 'text_end', contentIndex: 0 } });
+  send({ type: 'message_update', assistantMessageEvent: { type: 'text_end', contentIndex: wantThinking ? 1 : 0 } });
   const msg: Record<string, any> = {
     role: 'assistant',
-    content: [{ type: 'text', text }],
+    content: wantThinking ? [{ type: 'thinking', thinking: thinkText }, { type: 'text', text }] : [{ type: 'text', text }],
     provider: 'mock', model: state.model.id,
     usage: usage || { input: 120, output: 60, cacheRead: 0, cacheWrite: 0, totalTokens: 180, cost: { total: 0.0012 } },
     stopReason: 'stop',
@@ -175,14 +187,31 @@ function handle(msg?: any) {
     case 'get_commands':
       respond(id, msg.type, true, { commands });
       return;
-    case 'get_available_models':
-      respond(id, msg.type, true, {
-        models: [
-          state.model,
-          { id: 'mock-small', name: 'Mock Small', provider: 'mock', reasoning: false, input: ['text'], contextWindow: 32000 },
-        ],
-      });
+    case 'get_available_models': {
+      const models: any[] = [
+        state.model,
+        { id: 'mock-small', name: 'Mock Small', provider: 'mock', reasoning: false, input: ['text'], contextWindow: 32000 },
+      ];
+      /* Dedicated provider-selection tests ask the mock to expose custom
+       * providers from models.json the way pi does, so the picker can be
+       * checked after a save + reload without a real pi install. */
+      if (process.env.PI_MOCK_READ_PROVIDERS === '1') {
+        try {
+          const dir = process.env.PI_CODING_AGENT_DIR || process.env.PI_AGENT_DIR || path.join(os.homedir(), '.pi', 'agent');
+          const file = JSON.parse(fs.readFileSync(path.join(dir, 'models.json'), 'utf8')) || {};
+          for (const [provider, p] of Object.entries(file.providers || {}) as [string, any][]) {
+            if (p && p.apiKey) {
+              for (const m of p.models || []) {
+                const id = typeof m === 'string' ? m : m && m.id;
+                if (id) models.push({ id, name: (m && m.name) || id, provider, reasoning: !!(m && m.reasoning), input: (m && m.input) || ['text'] });
+              }
+            }
+          }
+        } catch { /* no models.json yet */ }
+      }
+      respond(id, msg.type, true, { models });
       return;
+    }
     case 'set_model':
       state.model = { ...state.model, id: msg.modelId, provider: msg.provider };
       respond(id, msg.type, true);

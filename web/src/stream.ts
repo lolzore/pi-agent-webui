@@ -21,7 +21,7 @@ import { autoCloseShortsIfOurs, autoOpenShortsIfEnabled } from '@/shorts';
 import { SUBAGENT_TOOLS, backFromSubagent, ensureTick, isLiveRun, noteSubagent } from '@/subagents';
 import { noteTerminalEnd, noteTerminalStart } from '@/terminals';
 import { setConn, toast } from '@/toasts';
-import { estWriteTokens, fillToolBody, fillToolResultBody, makeDots, makeThinking, makeToolCard, markHollowMessage, markSessionPath, noteToolTimeout, refreshMessages, rememberTiming, removeCompactionLive, renderAssistantMessage, renderCompactionBlock, renderCompactionLive, renderCompactionNoop, saveCompactionFact, setCardRunning, toolResultText } from '@/transcript';
+import { attachPendingReferences, clearPendingReferences, estWriteTokens, fillToolBody, fillToolResultBody, makeDots, makeThinking, makeToolCard, markHollowMessage, markHollowMessages, markSessionPath, notePendingReferenceResult, noteToolTimeout, refreshMessages, rememberTiming, removeCompactionLive, refreshAssistantEditButtons, renderAssistantMessage, renderCompactionBlock, renderCompactionLive, renderCompactionNoop, saveCompactionFact, setCardRunning, toolResultText } from '@/transcript';
 import { syncToolBodyOpen } from '@/tool-card-body';
 import { $, el, timeStr } from '@/util';
 import { speak } from '@/voice';
@@ -84,6 +84,7 @@ export function handleEvent(msg?: any) {
     }
     case 'agent_start':
       if (typeof petSetState === 'function') petSetState('loading');
+      clearPendingReferences();
       S.ctxTurnPeak = 0;
       S.isStreaming = true;
       S.turnEnded = false;
@@ -121,7 +122,10 @@ export function handleEvent(msg?: any) {
         // Only a turn that was actually running gets the chime - agent_settled
         // also arrives for bookkeeping with nothing to report.
         if (S.isStreaming) notifyTurnDone();
+        attachPendingReferences();
         S.isStreaming = false;
+        markHollowMessages();
+        refreshAssistantEditButtons();
         if (typeof petSetState === 'function') petSetState('done');
         autoCloseShortsIfOurs();
         // The turn total is stamped after the transcript has been finalised
@@ -208,6 +212,17 @@ export function handleEvent(msg?: any) {
        * had just drawn was wiped and nothing put it back: the message you sent
        * disappeared until the page was reloaded, which read the file. Reproduced
        * every time (issue #1). */
+      if (msg.message && msg.message.role === 'toolResult' && String(msg.message.toolName || '') === 'reference_file') {
+        const refCard = S.toolCards.get(msg.message.toolCallId);
+        if (refCard) { S.toolCards.delete(msg.message.toolCallId); try { refCard.card.remove(); } catch { /* gone */ } }
+        notePendingReferenceResult({
+          toolName: 'reference_file',
+          toolCallId: msg.message.toolCallId,
+          content: msg.message.content,
+          timestamp: msg.message.timestamp || Date.now(),
+        });
+        break;
+      }
       if (msg.message && msg.message.role && msg.message.role !== 'assistant') break;
       finalizeLive(msg.message);
       break;
@@ -278,6 +293,12 @@ export function handleEvent(msg?: any) {
     }
     case 'tool_execution_end': {
       if (typeof petSetState === 'function') petSetState('inferring');
+      if (String(msg.toolName || '') === 'reference_file') {
+        const refCard = S.toolCards.get(msg.toolCallId);
+        if (refCard) { S.toolCards.delete(msg.toolCallId); try { refCard.card.remove(); } catch { /* gone */ } }
+        notePendingReferenceResult({ toolName: 'reference_file', toolCallId: msg.toolCallId, content: msg.result, timestamp: msg.timestamp || Date.now() });
+        break;
+      }
       if (String(msg.toolName || '') === 'bash') noteTerminalEnd(msg.toolCallId);
       if (SUBAGENT_TOOLS.has(String(msg.toolName || ''))) {
         const det = (msg.result && msg.result.details) || msg.details || {};
@@ -514,7 +535,9 @@ export function applyDelta(ev?: any) {
     // deltas/end (assistantMessageEvent.partial is stripped by the RPC layer).
     // Track the card by contentIndex so it can appear and grow while the model
     // is still writing the call, instead of popping in fully formed.
-    if (L.toolByIndex.has(ev.contentIndex)) {
+    if (String(ev.toolName || '') === 'reference_file') {
+      // reference_file results render as media embeds, not a tool card
+    } else if (L.toolByIndex.has(ev.contentIndex)) {
       // duplicate start for the same block — keep the card we already have
     } else {
       const card = makeToolCard(ev.toolName || 'tool', { toolCallId: ev.id || `stream-${ev.contentIndex}` });
@@ -554,6 +577,15 @@ export function applyDelta(ev?: any) {
     S.outputSeq++;
     const byIndex = ev.contentIndex != null ? L.toolByIndex.get(ev.contentIndex) : null;
     const existing = byIndex || S.toolCards.get(ev.toolCall.id);
+    if (String(ev.toolCall.name || '') === 'reference_file') {
+      if (existing) {
+        if (existing._contentIndex != null) L.toolByIndex.delete(existing._contentIndex);
+        S.toolCards.delete(ev.toolCall.id);
+        try { existing.card.remove(); } catch { /* gone */ }
+      }
+      renderLive();
+      return;
+    }
     if (existing) {
       // Reuse the card created by toolcall_start (it already has the live
       // preview and the elapsed timer) instead of appending a duplicate.
@@ -945,6 +977,10 @@ export function finalizeLiveInPlace(finalMsg?: any, elapsedSec?: any, prefillSec
   pinSoon();
 }
 
+function hasToolCalls(m?: any) {
+  return !!(m && Array.isArray(m.content) && m.content.some((b?: any) => b && b.type === 'toolCall'));
+}
+
 export function finalizeLive(finalMsg?: any) {
   if (S.live) {
     S.outputSeq++;   // one assistant message finished producing something
@@ -970,6 +1006,7 @@ export function finalizeLive(finalMsg?: any) {
      * order and error chrome are not in the live shell. */
     if (!S.liveDetached && canFinalizeLiveInPlace(L, finalMsg)) {
       finalizeLiveInPlace(finalMsg, elapsedSec, prefillSec);
+      if (!hasToolCalls(finalMsg)) attachPendingReferences(L.root);
       updateStreamUi();
       return;
     }
@@ -1001,6 +1038,8 @@ export function finalizeLive(finalMsg?: any) {
       if (!usage) timing.est = estWriteTokens(L);
       rememberTiming(timed, timing);
       renderAssistantMessage(timed, timing);
+      const drawnRow = chat.lastElementChild;
+      if (!hasToolCalls(timed) && drawnRow) attachPendingReferences(drawnRow);
       // The history renderer no longer celebrates (a session switch used to
       // replay every old party emoji, issue #296); a turn that actually just
       // finished still does, including when it had tool calls.
@@ -1039,6 +1078,7 @@ export function finalizeLive(finalMsg?: any) {
 }
 
 export function startToolCard(msg?: any) {
+  if (String((msg && msg.toolName) || '') === 'reference_file') return null;
   const existing = msg.toolCallId && S.toolCards.get(msg.toolCallId);
   if (existing) {
     // already created by a streaming toolcall_start — just fill in the name

@@ -15,12 +15,17 @@ const UPLOAD_MIME: Record<string, any> = {
   '.ogv': 'video/ogg', '.mkv': 'video/x-matroska',
   '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4', '.flac': 'audio/flac',
   '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8',
+  '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.avif': 'image/avif',
+  '.bmp': 'image/bmp', '.ico': 'image/x-icon', '.tif': 'image/tiff', '.tiff': 'image/tiff',
+  '.heic': 'image/heic', '.heif': 'image/heif',
+  '.txt': 'text/plain; charset=utf-8', '.md': 'text/markdown; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.csv': 'text/csv; charset=utf-8',
 };
 
 export default function uploadRoutes(deps?: any) {
   const {
     UPLOAD_DIRS,
+    WORKSPACE_DIR,
     crypto,
     fs,
     path,
@@ -130,7 +135,8 @@ export default function uploadRoutes(deps?: any) {
 
   function match(req?: any) {
     return req.url === '/api/upload' || req.url.startsWith('/api/upload?')
-      || req.url.startsWith('/api/upload-raw') || req.url.startsWith('/api/upload-file');
+      || req.url.startsWith('/api/upload-raw') || req.url.startsWith('/api/upload-file')
+      || req.url.startsWith('/api/reference-file');
   }
 
   function handle(req?: any, res?: any) {
@@ -304,6 +310,54 @@ export default function uploadRoutes(deps?: any) {
         res.writeHead(416, { 'Content-Range': `bytes */${st.size}` });
         res.end();
         return;
+      }
+      partial = true;
+    }
+    if (partial) res.writeHead(206, { 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Content-Length': end - start + 1 });
+    else res.writeHead(200, { 'Content-Length': st.size });
+    if (req.method === 'HEAD') { res.end(); return; }
+    fs.createReadStream(real, { start, end }).pipe(res);
+    return;
+  }
+
+  /* Serve a workspace reference (issue #11): the agent's reference_file tool can
+   * name any path inside the workspace, and the transcript embeds images, video
+   * and audio from that path. Containment is checked on realpaths against the
+   * workspace and upload roots; nothing outside is served. */
+  if (req.url.startsWith('/api/reference-file')) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405).end(); return; }
+    const q = new URL(req.url, 'http://x').searchParams;
+    const wanted = String(q.get('path') || '');
+    const roots = [path.resolve(WORKSPACE_DIR), ...(UPLOAD_DIRS || []).map((d?: any) => path.resolve(d))];
+    const inside = (root?: any, p2?: any) => {
+      const rel = path.relative(root, p2);
+      return !!rel && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
+    };
+    let real: any = null;
+    if (wanted) {
+      const candidate = path.resolve(wanted);
+      for (const root of roots) {
+        let realRoot = root;
+        try { realRoot = fs.realpathSync(root); } catch { /* missing root */ }
+        try {
+          const realCand = fs.realpathSync(candidate);
+          if (inside(realRoot, realCand)) { real = realCand; break; }
+        } catch { /* not on disk */ }
+      }
+    }
+    if (!real) { res.writeHead(403, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'not a served file' })); return; }
+    let st: any = null;
+    try { st = fs.statSync(real); } catch { /* gone */ }
+    if (!st || !st.isFile()) { res.writeHead(404, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'no such file' })); return; }
+    res.setHeader('Content-Type', UPLOAD_MIME[path.extname(real).toLowerCase()] || 'application/octet-stream');
+    res.setHeader('Accept-Ranges', 'bytes');
+    const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || '').trim());
+    let start = 0, end = st.size - 1, partial = false;
+    if (m && (m[1] || m[2])) {
+      start = m[1] ? Number(m[1]) : Math.max(0, st.size - Number(m[2]));
+      end = m[1] && m[2] ? Math.min(Number(m[2]), st.size - 1) : st.size - 1;
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start >= st.size || end < start) {
+        res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); res.end(); return;
       }
       partial = true;
     }

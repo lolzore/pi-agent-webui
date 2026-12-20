@@ -1,9 +1,10 @@
 /*
  * Issue #198: pre-installed SearXNG failed because pi-searxng has no bundled
- * server. It reads ~/.pi/searxng.json and defaults to localhost:8080. This
+ * server. It reads ~/.pi/searxng.json and defaults to localhost:8091 (not 8080,
+ * which is commonly a local LLM server). This
  * stands up a fake SearXNG, points the bridge at it, and checks the config file,
- * the test endpoint and the settings row. Camoufox is intentionally not part of
- * this: pi-searxng only searches; camoufox is for browsing other extensions.
+ * the test endpoint and the settings row. Camoucat is intentionally not part of
+ * this: pi-searxng only searches; camoucat is for browsing other extensions.
  *
  * Usage: node test-searxng.js <browserPath>
  */
@@ -76,7 +77,7 @@ const post = (body) => new Promise((res, rej) => {
   if (!up) fail('the bridge never came up\n' + err.slice(-500));
 
   const before = await json(PORT, '/api/searxng-config');
-  if (!before.body.ok || before.body.url !== 'http://localhost:8080') fail('the default URL is wrong: ' + JSON.stringify(before.body));
+  if (!before.body.ok || before.body.url !== 'http://localhost:8091') fail('the default URL is wrong: ' + JSON.stringify(before.body));
   const saved = await post({ searxngUrl: `http://127.0.0.1:${SEARX_PORT}/`, test: true });
   if (saved.status !== 200 || !saved.body.ok || !saved.body.test || !saved.body.test.ok) fail('the test request failed: ' + JSON.stringify(saved.body));
   if (saved.body.test.results !== 2) fail('the test did not report both results: ' + JSON.stringify(saved.body.test));
@@ -109,14 +110,15 @@ const post = (body) => new Promise((res, rej) => {
     $('set-searxng-url').value = ${JSON.stringify(`http://127.0.0.1:${SEARX_PORT}`)};
     $('btn-searxng-test').click();
     await new Promise((r) => setTimeout(r, 900));
-    return { loaded, note: $('set-searxng-note').textContent, disabled: $('set-searxng-url').disabled };
+    return { loaded, placeholder: $('set-searxng-url').placeholder, note: $('set-searxng-note').textContent, disabled: $('set-searxng-url').disabled };
   })()))()`));
   if (ui.loaded !== `http://127.0.0.1:${SEARX_PORT}`) fail('the settings row did not load the saved URL: ' + JSON.stringify(ui));
   if (!/answered/i.test(ui.note)) fail('the test note does not report a working endpoint: ' + JSON.stringify(ui.note));
   if (ui.disabled) fail('the URL field stayed disabled');
+  if (!/8091/.test(ui.placeholder || '')) fail('the websearch placeholder still shows the old 8080 default: ' + JSON.stringify(ui.placeholder));
   if (problems.length) fail('the page reported errors:\n' + problems.join('\n'));
 
   console.log(`  settings row loaded and tested: ${JSON.stringify(ui.note)}`);
-  console.log('  PASS #198 SearXNG config is saved, tested and surfaced in settings; Camoufox is not required for search');
+  console.log('  PASS #198 SearXNG config is saved, tested and surfaced in settings; Camoucat is not required for search');
   ws.close(); cleanupBrowser(); cleanup(); process.exit(0);
 })().catch((e) => { cleanup(); fail(e && e.stack ? e.stack : String(e)); });

@@ -103,6 +103,7 @@ const getJson = (p) => new Promise((res, rej) => {
     out.markerNotProse = text.indexOf('[Attached audio:') < 0 && text.indexOf('[Attached video:') < 0;
     out.surroundingProseKept = /Here is the recording/.test(text) && /Let me know how that looks/.test(text);
     out.revealButtons = bubble.querySelectorAll('.msg-reveal').length;
+    out.revealData = bubble.querySelectorAll('.msg-attach[data-reveal-path]').length;
     out.audioHasControls = bubble.querySelector('audio.msg-audio') ? bubble.querySelector('audio.msg-audio').controls : null;
     out.videoHasControls = bubble.querySelector('video.msg-video') ? bubble.querySelector('video.msg-video').controls : null;
 
@@ -114,17 +115,21 @@ const getJson = (p) => new Promise((res, rej) => {
         audio: !!node.querySelector('audio'),
         video: !!node.querySelector('video'),
         link: !!node.querySelector('a.msg-attach-file'),
-        reveal: !!node.querySelector('.msg-reveal'),
+        reveal: !!(node.dataset && node.dataset.revealPath),
       };
     }
     out.kinds = kinds;
 
-    /* 3. the button is wired to the endpoint, not to something in the page */
-    const ref = attachmentRefNode({ kind: 'file', name: 'notes.md', path: '/srv/project/notes.md' });
-    const btn = ref.querySelector('.msg-reveal');
-    out.buttonIsEnabled = btn ? !btn.disabled : null;
-    out.buttonHasHandler = btn ? typeof btn.onclick === 'function' : null;
-    out.buttonLabel = btn ? btn.textContent : null;
+    /* 3. "show in folder" belongs in the reference's right-click menu */
+    host.replaceChildren();
+    renderAssistantMessage({ timestamp: Date.now(), content: [{ type: 'text', text: MARKER_FILE }] });
+    const mrow = [...host.querySelectorAll('.msg.assistant')].pop();
+    const mref = mrow ? mrow.querySelector('.msg-attach') : null;
+    if (mref) mref.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+    const cmenu = [...document.querySelectorAll('.model-menu')].pop();
+    out.contextMenuReveal = !!cmenu && /show in folder/i.test(cmenu.textContent || '');
+    out.contextMenuNoButton = !mrow || !mrow.querySelector('.msg-reveal');
+    if (typeof closeAllMenus === 'function') closeAllMenus();
 
     /* 4. a reference player is paused when the tab is hidden, like every other
      *    player here. visibilityState is not something a test can arrange from
@@ -164,11 +169,8 @@ const getJson = (p) => new Promise((res, rej) => {
       }
     }
 
-    /* The path the tool actually uses. reference_file answers with a TOOL RESULT,
-     * which goes renderToolResult -> fillToolResultBody, never through
-     * renderAssistantMessage. Every check above drives the assistant path, so all
-     * of them passed while the one path the tool takes wrote the marker out as
-     * literal text. (issue #11) */
+    /* reference_file results are grouped under the final assistant response of
+     * the turn, never a free-standing tool-result row of their own. */
     host.replaceChildren();
     renderToolResult({
       toolCallId: 'verify-ref-tool-result',
@@ -176,25 +178,43 @@ const getJson = (p) => new Promise((res, rej) => {
       timestamp: Date.now(),
       content: [{ type: 'text', text: MARKER_AUDIO }],
     });
-    const trRow = host.querySelector('.msg');
+    out.toolResultAloneIsNotARow = host.children.length === 0;
+
+    renderAssistantMessage({
+      role: 'assistant', timestamp: Date.now(),
+      content: [{ type: 'text', text: 'Here is the take.' }],
+    }, null, {
+      refResults: [{ toolName: 'reference_file', toolCallId: 'verify-ref-tool-result', timestamp: Date.now(), content: [{ type: 'text', text: MARKER_AUDIO }] }],
+    });
+    const trRow = host.querySelector('.msg.assistant');
     out.toolResultRendered = !!trRow;
     out.toolResultText = trRow ? trRow.textContent.replace(/\s+/g, ' ').trim() : '';
     out.toolResultAudio = trRow ? trRow.querySelectorAll('audio').length : 0;
     out.toolResultAttach = trRow ? trRow.querySelectorAll('.msg-attach').length : 0;
-    out.toolResultReveal = trRow ? trRow.querySelectorAll('.msg-reveal').length : 0;
+    out.toolResultReveal = trRow ? trRow.querySelectorAll('.msg-attach[data-reveal-path]').length : 0;
     out.toolResultMarkerGone = trRow ? trRow.textContent.indexOf('[Attached audio') < 0 : false;
+    out.toolResultNotToolCard = !!(trRow && !trRow.querySelector('.tool-card'));
+    out.toolResultUnderFinal = !!(trRow && trRow.querySelector('.msg-turn-refs'));
 
-    // ...and a plain file reference on the same path, which is a link not a player
     host.replaceChildren();
-    renderToolResult({
-      toolCallId: 'verify-ref-tool-result-2',
-      toolName: 'reference_file',
-      timestamp: Date.now(),
-      content: [{ type: 'text', text: MARKER_FILE }],
+    renderAssistantMessage({
+      role: 'assistant', timestamp: Date.now(),
+      content: [{ type: 'text', text: 'Notes are attached.' }],
+    }, null, {
+      refResults: [{ toolName: 'reference_file', toolCallId: 'verify-ref-tool-result-2', timestamp: Date.now(), content: [{ type: 'text', text: MARKER_FILE }] }],
     });
-    const trRow2 = host.querySelector('.msg');
+    const trRow2 = host.querySelector('.msg.assistant');
     out.toolResultLink = trRow2 ? trRow2.querySelectorAll('.msg-attach-file').length : 0;
     out.toolResultMarkerGone2 = trRow2 ? trRow2.textContent.indexOf('[Attached file') < 0 : false;
+
+    const histMsgs = [
+      { role: 'user', timestamp: 1, content: [{ type: 'text', text: 'show it' }] },
+      { role: 'assistant', timestamp: 2, content: [{ type: 'toolCall', id: 'h1', name: 'reference_file', arguments: {} }] },
+      { role: 'toolResult', toolName: 'reference_file', toolCallId: 'h1', timestamp: 3, content: [{ type: 'text', text: MARKER_FILE }] },
+      { role: 'assistant', timestamp: 4, content: [{ type: 'text', text: 'final answer' }] },
+    ];
+    const grouped = typeof collectTurnReferenceResults === 'function' ? collectTurnReferenceResults(histMsgs) : { map: new Map() };
+    out.historyGroupsUnderFinal = !!(grouped.map.get(histMsgs[3]) && grouped.map.get(histMsgs[3]).length === 1 && !grouped.map.get(histMsgs[1]));
 
     /* A normal tool result with no reference markers is pre-wrap data: its
      * indentation and blank lines must survive verbatim (not pass through the
@@ -206,6 +226,10 @@ const getJson = (p) => new Promise((res, rej) => {
     out.toolResultWhitespaceExact = plainBox.textContent === plainRaw;
     out.toolResultWhitespaceText = plainBox.textContent;
 
+    const imgNode = attachmentRefNode({ kind: 'image', name: 'pic.png', path: '/srv/project/pic.png' });
+    out.imageEmbed = !!imgNode.querySelector('img.msg-ref-img');
+    out.imageSrc = imgNode.querySelector('img.msg-ref-img') ? imgNode.querySelector('img.msg-ref-img').getAttribute('src') : '';
+    out.imageClickable = !!(imgNode.querySelector('img.msg-ref-img') && typeof imgNode.querySelector('img.msg-ref-img').onclick === 'function');
     host.replaceChildren();
     return out;
   })()`);
@@ -213,40 +237,158 @@ const getJson = (p) => new Promise((res, rej) => {
   if (!res) fail('the page returned nothing');
   if (res.error) fail(res.error);
 
+  const extra = JSON.parse(await evalJs(`(async () => {
+    const out = {};
+    const v = attachmentRefNode({ kind: 'video', name: 'v.mp4', path: '/tmp/v.mp4' });
+    const a = attachmentRefNode({ kind: 'audio', name: 'a.mp3', path: '/tmp/a.mp3' });
+    out.videoRoute = /\/api\/reference-file\?path=/.test(String((v.querySelector('video') || {}).getAttribute && v.querySelector('video').getAttribute('src') || ''));
+    out.audioRoute = /\/api\/reference-file\?path=/.test(String((a.querySelector('audio') || {}).getAttribute && a.querySelector('audio').getAttribute('src') || ''));
+    SET.streamerMode = true; SET.streamerTerms = 'jane.doe'; SET.streamerReplace = '';
+    const ri = attachmentRefNode({ kind: 'image', name: 'jane.doe.png', path: '/home/jane.doe/pic.png' });
+    out.redactedImage = (ri.textContent || '').indexOf('jane.doe') < 0;
+    const rimg = ri.querySelector('img.msg-ref-img');
+    document.body.appendChild(ri);
+    if (rimg) rimg.click();
+    out.zoomOpened = !!document.querySelector('.img-zoom');
+    document.querySelectorAll('.img-zoom').forEach((n) => n.remove());
+    ri.remove();
+    SET.streamerMode = false;
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=';
+    const up = await fetch(api('/api/upload'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'ref-probe.png', data: png, mimeType: 'image/png' }) }).then((r) => r.json());
+    const good = await fetch(api('/api/reference-file?path=' + encodeURIComponent(up.path)));
+    out.routeInside = good.status;
+    out.routeContentType = good.headers.get('content-type') || '';
+    const bad = await fetch(api('/api/reference-file?path=' + encodeURIComponent('/etc/passwd')));
+    out.routeOutside = bad.status;
+    // the embed must actually decode through the route, not just carry the URL
+    const chatEl = document.getElementById('chat');
+    const imgWrap = attachmentRefNode({ kind: 'image', name: 'ref-probe.png', path: up.path });
+    chatEl.appendChild(imgWrap);
+    const imgEl = imgWrap.querySelector('img');
+    if (imgEl) await new Promise((r) => { if (imgEl.complete) r(); else { imgEl.onload = r; imgEl.onerror = r; } });
+    out.imageDecoded = !!(imgEl && imgEl.naturalWidth > 0);
+    imgWrap.remove();
+    // live event path: the ref result waits and is attached under the final assistant reply
+    chatEl.replaceChildren();
+    handleRpcMessage({ type: 'agent_start' });
+    handleRpcMessage({ type: 'message_start', message: { role: 'assistant' } });
+    handleRpcMessage({ type: 'message_update', assistantMessageEvent: { type: 'toolcall_start', contentIndex: 0 } });
+    const refCallMsg = { role: 'assistant', content: [{ type: 'toolCall', id: 'live-ref-1', name: 'reference_file', arguments: { path: 'notes.md' } }], timestamp: Date.now(), stopReason: 'toolUse' };
+    handleRpcMessage({ type: 'message_end', message: refCallMsg });
+    const liveMsg = { role: 'toolResult', toolName: 'reference_file', toolCallId: 'live-ref-1', timestamp: Date.now(), content: [{ type: 'text', text: '[Attached file: notes.md → /srv/project/notes.md]' }] };
+    handleRpcMessage({ type: 'message_end', message: liveMsg });
+    handleRpcMessage({ type: 'tool_execution_end', toolCallId: 'live-ref-1', toolName: 'reference_file', result: { content: liveMsg.content } });
+    handleRpcMessage({ type: 'message_start', message: { role: 'assistant' } });
+    handleRpcMessage({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'The final reply.', contentIndex: 0 } });
+    handleRpcMessage({ type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text: 'The final reply.' }], timestamp: Date.now(), stopReason: 'stop' } });
+    handleRpcMessage({ type: 'agent_settled' });
+    out.liveRefGroups = chatEl.querySelectorAll('.msg.assistant .msg-turn-refs').length;
+    out.liveRefStandalone = chatEl.querySelectorAll('.msg[data-ref-tool]').length;
+    out.liveRefRows = chatEl.querySelectorAll('.msg.assistant .msg-turn-refs .msg-attach').length;
+    out.liveRefCards = chatEl.querySelectorAll('.tool-card').length;
+    out.liveAssistantRows = chatEl.querySelectorAll('.msg.assistant').length;
+    chatEl.replaceChildren();
+    return JSON.stringify(out);
+  })()`));
+  if (!extra.videoRoute || !extra.audioRoute) fail('video/audio references do not use /api/reference-file: ' + JSON.stringify(extra));
+  if (!extra.redactedImage) fail('image reference embed leaked the streamer name');
+  if (!extra.zoomOpened) fail('clicking an image reference did not open the image viewer');
+  if (extra.routeInside !== 200 || extra.routeOutside !== 403) fail('reference-file containment failed: ' + JSON.stringify(extra));
+
+  const hist = JSON.parse(await evalJs(`(async () => {
+    const out = {};
+    const chatEl = document.getElementById('chat');
+    const realFetch = window.fetch;
+    const oldView = S.viewSession;
+    const oldState = S.state;
+    const oldStream = S.isStreaming;
+    const oldGen = S.historyGen;
+    document.querySelectorAll('dialog[open]').forEach((d) => { try { d.close(); } catch {} });
+    const msgs = [
+      { role: 'user', timestamp: 1001, content: [{ type: 'text', text: 'show files' }] },
+      { role: 'assistant', timestamp: 1002, content: [{ type: 'toolCall', id: 'hc1', name: 'reference_file', arguments: { path: 'one.mp3' } }] },
+      { role: 'toolResult', toolName: 'reference_file', toolCallId: 'hc1', timestamp: 1003, content: [{ type: 'text', text: '[Attached audio: one.mp3 → /srv/project/one.mp3]' }] },
+      { role: 'assistant', timestamp: 1004, content: [{ type: 'text', text: 'middle note' }, { type: 'toolCall', id: 'hc2', name: 'reference_file', arguments: { path: 'two.png' } }] },
+      { role: 'toolResult', toolName: 'reference_file', toolCallId: 'hc2', timestamp: 1005, content: [{ type: 'text', text: '[Attached image: two.png → /srv/project/two.png]' }] },
+      { role: 'assistant', timestamp: 1006, content: [{ type: 'text', text: 'final answer' }] },
+    ];
+    S.isStreaming = false;
+    S.viewSession = '/tmp/history-grouping-check.jsonl';
+    window.fetch = async (url, opts) => {
+      const u = String(url || '');
+      if (u.includes('/api/session-messages')) return { ok: true, json: async () => ({ messages: msgs, compactions: [] }) };
+      return realFetch(url, opts);
+    };
+    try {
+      await refreshMessages();
+      const rows = [...chatEl.querySelectorAll('.msg.assistant')];
+      const finalRow = rows[rows.length - 1] || null;
+      out.assistantRows = rows.length;
+      out.finalText = finalRow ? finalRow.querySelector('.bubble').textContent : '';
+      out.refBoxes = chatEl.querySelectorAll('.msg-turn-refs').length;
+      out.refAttaches = finalRow ? finalRow.querySelectorAll('.msg-turn-refs .msg-attach').length : 0;
+      out.middleRefAttaches = rows.slice(0, -1).reduce((n, r) => n + r.querySelectorAll('.msg-turn-refs .msg-attach').length, 0);
+      out.standalone = chatEl.querySelectorAll('.msg[data-ref-tool]').length;
+      out.toolCards = chatEl.querySelectorAll('.tool-card').length;
+    } finally {
+      window.fetch = realFetch;
+      S.viewSession = oldView;
+      S.state = oldState;
+      S.isStreaming = oldStream;
+      S.historyGen = oldGen;
+    }
+    return JSON.stringify(out);
+  })()`));
+  if (hist.assistantRows < 2 || !/final answer/.test(hist.finalText || '')) fail('history rebuild did not draw the final assistant reply: ' + JSON.stringify(hist));
+  if (hist.refBoxes !== 1 || hist.refAttaches !== 2 || hist.middleRefAttaches !== 0) fail('history rebuild did not group both references under only the final assistant message: ' + JSON.stringify(hist));
+  if (hist.standalone !== 0 || hist.toolCards !== 0) fail('history rebuild left standalone reference/tool-card rows: ' + JSON.stringify(hist));
+
   const checks = [];
   const want = (label, ok, detail) => checks.push({ label, ok: ok === true, detail: detail === undefined ? '' : JSON.stringify(detail) });
 
   want('an agent message carrying a marker is converted at all', res.audioIsAPlayer || res.videoIsAPlayer, 'neither rendered');
+  want('video and audio references use the contained reference-file route', extra.videoRoute && extra.audioRoute);
+  want('an image reference is redacted in streamer mode', extra.redactedImage === true);
+  want('clicking an image reference opens the image viewer', extra.zoomOpened === true);
+  want('reference-file serves an uploaded file and refuses /etc/passwd', extra.routeInside === 200 && extra.routeOutside === 403, extra);
+  want('a real refreshMessages rebuild groups multiple turn references under only the final assistant row', hist.refBoxes === 1 && hist.refAttaches === 2 && hist.middleRefAttaches === 0 && hist.standalone === 0, hist);
+  want('the image embed actually decodes through the served route', extra.imageDecoded === true, extra.imageDecoded);
+  want('live reference result attaches under the final assistant reply, not between turns', extra.liveRefGroups === 1 && extra.liveRefRows === 1 && extra.liveRefStandalone === 0 && extra.liveRefCards === 0 && extra.liveAssistantRows === 1, extra);
   want('audio renders as a player, not a link', res.audioIsAPlayer, res.audioIsAPlayer);
   want('video renders as a player', res.videoIsAPlayer, res.videoIsAPlayer);
   want('the audio player has controls', res.audioHasControls === true, res.audioHasControls);
   want('the video player has controls', res.videoHasControls === true, res.videoHasControls);
   want('the marker does not survive as prose', res.markerNotProse, res.markerNotProse);
   want('the prose around it is kept', res.surroundingProseKept, res.surroundingProseKept);
-  want('every reference offers "show in folder"', res.revealButtons >= 2, res.revealButtons);
+  want('references no longer carry a permanent show-in-folder button', res.revealButtons === 0 && res.revealData >= 2, { buttons: res.revealButtons, data: res.revealData });
+  want('right-clicking a reference opens a menu with show in folder', res.contextMenuReveal === true && res.contextMenuNoButton === true, { menu: res.contextMenuReveal, noButton: res.contextMenuNoButton });
 
   const k = res.kinds || {};
   want('audio is a player on its own', k.audio && k.audio.audio === true, k.audio);
   want('video is a player on its own', k.video && k.video.video === true, k.video);
   want('a plain file is still a link', k.file && k.file.link === true && !k.file.audio, k.file);
   want('a pdf is still a link', k.pdf && k.pdf.link === true && !k.pdf.audio, k.pdf);
-  want('every kind gets the button', ['audio', 'video', 'file', 'pdf'].every((x) => k[x] && k[x].reveal === true), k);
+  want('every kind exposes its path for the right-click menu', ['audio', 'video', 'file', 'pdf'].every((x) => k[x] && k[x].reveal === true), k);
 
-  want('the button is enabled and wired', res.buttonIsEnabled === true && res.buttonHasHandler === true, { enabled: res.buttonIsEnabled, handler: res.buttonHasHandler });
-  want('and says what it does', /folder/i.test(String(res.buttonLabel || '')), res.buttonLabel);
   want('a reference player can be tested for the pause rule', res.pauseTestable === true, res.pauseTestable);
   want('an audio reference is paused when the tab is hidden', res.referencePausedWhenHidden === true, res.referencePausedWhenHidden);
   want('...and so is a video reference', res.referenceVideoPausedWhenHidden === true, res.referenceVideoPausedWhenHidden);
 
   // The path the tool actually takes: a tool result, not an assistant message.
-  want('a reference_file result renders as a row', res.toolResultRendered === true, res.toolResultRendered);
+  want('a reference_file result is not rendered as its own row', res.toolResultAloneIsNotARow === true, res.toolResultAloneIsNotARow);
+  want('...it renders under the final assistant response', res.toolResultRendered === true && res.toolResultUnderFinal === true, { rendered: res.toolResultRendered, grouped: res.toolResultUnderFinal });
+  want('...and history grouping attaches it to the final assistant message only', res.historyGroupsUnderFinal === true, res.historyGroupsUnderFinal);
   want('...with a player, not the marker as prose', res.toolResultAudio === 1, { audio: res.toolResultAudio, text: res.toolResultText });
+  want('...as a real embed, not a tool card', res.toolResultNotToolCard === true, res.toolResultNotToolCard);
   want('...wrapped as a reference', res.toolResultAttach === 1, res.toolResultAttach);
-  want('...and still offering the folder', res.toolResultReveal === 1, res.toolResultReveal);
+  want('...and still exposes the reveal path for the context menu', res.toolResultReveal === 1, res.toolResultReveal);
   want('...with the marker gone from the text', res.toolResultMarkerGone === true, res.toolResultText);
   want('a file reference on the same path is a link', res.toolResultLink === 1, res.toolResultLink);
   want('...and its marker is gone too', res.toolResultMarkerGone2 === true, res.toolResultText);
   want('a tool result with no markers keeps its indentation and blank lines', res.toolResultWhitespaceExact === true, res.toolResultWhitespaceText);
+  want('an image reference is a real inline image embed', res.imageEmbed === true, res.imageSrc);
+  want('...served through the reference-file route', /\/api\/reference-file\?path=/.test(String(res.imageSrc || '')), res.imageSrc);
+  want('...and clicking the image invokes the viewer', res.imageClickable === true, res.imageClickable);
 
   let bad = 0;
   for (const c of checks) {

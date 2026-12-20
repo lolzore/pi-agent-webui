@@ -10,6 +10,7 @@ import { goalBelongsToSession, goalState, refreshGoals } from '@/goals';
 import { sameSessionPath, switchToSession } from '@/sessions';
 import { setBarContent } from '@/stream';
 import { noteSubagentInspect, setSubagentSnapshot } from '@/subagents';
+import { redactText } from '@/redact';
 import { toast } from '@/toasts';
 import { $, el } from '@/util';
 
@@ -24,9 +25,17 @@ export function handleExtensionUi(req?: any) {
     .map(([, v]: any) => v)
     .join(sep);
   switch (req.method) {
-    case 'notify':
-      toast(stripAnsi(req.message), req.notifyType === 'error' ? 'error' : req.notifyType === 'warning' ? 'warning' : 'info');
+    case 'notify': {
+      const text = redactText(stripAnsi(req.message));
+      /* pi-llama-cpp reports every configured-but-down server with a generic
+       * "[pi-llama-cpp] Server at '…' is unreachable." warning on startup.
+       * That is expected for a saved server that is simply off, and the model
+       * picker already says when a llama server is unreachable - do not toast
+       * it every time the agent starts or reloads. */
+      if (/^\[pi-llama-cpp\]\s*Server at ['"`][^'"`\n]+['"`] is unreachable\.?$/i.test(text.trim())) break;
+      toast(text, req.notifyType === 'error' ? 'error' : req.notifyType === 'warning' ? 'warning' : 'info');
       break;
+    }
     case 'setStatus': {
       /* goal-x uses the status line only for its unfocused hint ("goal:
        * unfocused [3 open] - /goal-focus"). The native goal bar already shows
@@ -38,7 +47,7 @@ export function handleExtensionUi(req?: any) {
       // A key cleared with an empty text removes that line; the bar stays up
       // while anything is left (and for a moment after the last line goes).
       const key = req.statusKey || 'status';
-      const text = stripAnsi(req.statusText || '').trim();
+      const text = String(redactText(stripAnsi(req.statusText || ''))).trim();
       // Drop a bare digit/pipe per key, not only when it is the whole bar. With
       // another status present (MCP) the old whole-string check let a stray "1"
       // through as "1 · MCP: …".
@@ -55,7 +64,7 @@ export function handleExtensionUi(req?: any) {
       // single line is `PI_SUBAGENT_ASYNC_JSON:{…}`. It is data for the panel
       // below, not text for the widget bar (it used to be printed there as a
       // wall of JSON).
-      const raw = (req.widgetLines || []).map(stripAnsi);
+      const raw = (req.widgetLines || []).map((l?: any) => String(redactText(stripAnsi(l))));
       for (const line of raw) {
         const i = line.indexOf('PI_SUBAGENT_ASYNC_JSON:');
         if (i >= 0) {
@@ -75,7 +84,7 @@ export function handleExtensionUi(req?: any) {
       break;
     }
     case 'setTitle':
-      document.title = `${stripAnsi(req.title) || 'Pi Agent'}`;
+      document.title = `${redactText(stripAnsi(req.title)) || 'Pi Agent'}`;
       break;
     case 'set_editor_text':
       input.value = req.text || '';

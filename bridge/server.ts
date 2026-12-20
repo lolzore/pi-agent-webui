@@ -1302,7 +1302,7 @@ const llamaSupport = llamaSupportFactory({
   readJsonSafe: readJsonSafe,
 });
 const {
-  ALLOWED_APIS, BUILTIN_PROVIDER_IDS, MODEL_FIELDS, PROVIDER_ID_RE, authEntryKind, fetchLlamaModels,
+  ALLOWED_APIS, BUILTIN_PROVIDER_IDS, MODEL_FIELDS, PROVIDER_ID_RE, authEntryKind, fetchLlamaModels, probeProviderModels,
   isLocalLlamaAddress, llamaConfiguredUrls, llamaLan, llamaLanUrls, llamaModelsCache,
   llamaServerCandidates, llamaServerIdentity, maskKey, normalizeProviderBaseUrl, readLlamaServerUrl,
   readModelsFile,
@@ -1319,6 +1319,7 @@ const piRoutes = piRoutesFactory({
   PROVIDER_ID_RE: PROVIDER_ID_RE,
   SESSION_DIR: SESSION_DIR,
   WORKSPACE_DIR: WORKSPACE_DIR,
+  WEBUI_DIR: __dirname,
   // A resumed session can belong to a different project than the bridge's
   // WORKSPACE_DIR; goal-x follows the session cwd, so the goal endpoints do too.
   currentSessionPath: () => agentStatus.sessionFile || loadLastSession(),
@@ -1337,6 +1338,7 @@ const piRoutes = piRoutesFactory({
 });
 const uploadRoutes = uploadRoutesFactory({
   UPLOAD_DIRS: UPLOAD_DIRS,
+  WORKSPACE_DIR: WORKSPACE_DIR,
   crypto: crypto,
   fs: fs,
   http: http,
@@ -1549,6 +1551,7 @@ const sourceRoutes = sourceRoutesFactory({
 const systemRoutes = systemRoutesFactory({
   execFile: execFile,
   fs: fs,
+  os: os,
   path: path,
 });
 const petRoutes = petRoutesFactory({
@@ -1997,7 +2000,11 @@ async function handleRequest(req?: any, res?: any) : Promise<any> {
           `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="speech.wav"\r\n` +
           `Content-Type: audio/wav\r\n\r\n`);
         const tail = Buffer.from(`\r\n--${boundary}--\r\n`);
-        const resp: any = await fetch(`${whisperUrl}/inference`, {
+        // startWhisper returns the full /inference endpoint (the URL the UI
+        // saves as sttEndpoint); appending /inference again hit /inference/inference
+        // and returned 404 for every audio attachment.
+        const inferenceUrl = /\/inference\/?$/i.test(String(whisperUrl)) ? String(whisperUrl) : `${whisperUrl}/inference`;
+        const resp: any = await fetch(inferenceUrl, {
           method: 'POST',
           headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` },
           body: Buffer.concat([head, wav, tail]),
@@ -2023,26 +2030,26 @@ async function handleRequest(req?: any, res?: any) : Promise<any> {
     req.on('data', (c?: any) => { body += c; if (body.length > 64 * 1024) req.destroy(); });
     req.on('end', async () => {
       try {
-        const { baseUrl, apiKey, modelId } = JSON.parse(body || '{}');
+        const { baseUrl, apiKey, modelId, api } = JSON.parse(body || '{}');
         if (typeof baseUrl !== 'string' || !/^https?:\/\//i.test(baseUrl.trim())) {
           throw new Error('baseUrl must be an http(s) URL');
         }
         // Accept the endpoint people copy from a provider's docs as well as
         // the base URL pi needs (see normalizeProviderBaseUrl).
-        const base = normalizeProviderBaseUrl(baseUrl.trim());
+        const inputBase = normalizeProviderBaseUrl(baseUrl.trim());
         const key = apiKey || '';
         const headers: Record<string, any> = { 'Content-Type': 'application/json' };
         if (key) headers['Authorization'] = `Bearer ${key}`;
         const timeout = (ms?: any) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms); return { signal: c.signal, done: () => clearTimeout(t) }; };
-        // 1) model list (OpenAI-style)
+        // 1) model list, using the same discovery/API-base resolution as the
+        // providers form so a host-root URL becomes .../v1 for OpenAI-style APIs.
         let models: any[] = [];
+        let base = inputBase;
         try {
-          const t = timeout(8000);
-          const r: any = await fetch(`${base}/models`, { headers, signal: t.signal });
-          t.done();
-          if (r.ok) {
-            const d: any = await r.json();
-            models = (d.data || d.models || []).map((m?: any) => m.id).filter(Boolean);
+          const probed: any = await probeProviderModels(inputBase, 8000, headers, { api });
+          if (probed) {
+            base = probed.url || inputBase;
+            models = (probed.models || []).map((m?: any) => m && m.id).filter(Boolean);
           }
         } catch { /* model list optional */ }
         // 2) minimal completion. No max_tokens: reasoning models (e.g.
@@ -2092,16 +2099,18 @@ async function handleRequest(req?: any, res?: any) : Promise<any> {
     req.on('data', (c?: any) => { body += c; if (body.length > 64 * 1024) req.destroy(); });
     req.on('end', async () => {
       try {
-        const { url, apiKey } = JSON.parse(body || '{}');
+        const { url, apiKey, timeoutMs, api } = JSON.parse(body || '{}');
         if (typeof url !== 'string' || !/^https?:\/\//i.test(url.trim())) {
           throw new Error('url must be an http(s) base URL');
         }
         const clean = normalizeProviderBaseUrl(url.trim());
         const headers = apiKey ? { Authorization: `Bearer ${String(apiKey).trim()}` } : undefined;
-        const models: any = await fetchLlamaModels(clean, 8000, headers);
-        if (!models) throw new Error(`no models found at ${clean} (tried /v1/models and /models)`);
+        const wait = Number(timeoutMs);
+        const timeout = Number.isFinite(wait) && wait > 0 ? Math.max(150, Math.min(8000, wait)) : 8000;
+        const probed: any = await probeProviderModels(clean, timeout, headers, { api });
+        if (!probed) throw new Error(`no models found at ${clean} (tried /v1/models and /models)`);
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ url: clean, models }));
+        res.end(JSON.stringify({ url: probed.url || clean, models: probed.models || [] }));
       } catch (e: any) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: e.message }));
@@ -2261,6 +2270,7 @@ const agentSupervisor = agentSupervisorFactory({
   HOST,
   PI_AGENT_DIR,
   PI_COMMAND,
+  PI_SETTINGS_FILE,
   PORT,
   SESSION_DIR,
   SETTINGS_FILE,
