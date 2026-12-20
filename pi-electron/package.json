@@ -49,6 +49,7 @@
           "*.js",
           "!mock_agent.js",
           "routes/*.js",
+          "win-runtime/*.dll",
           "package.json",
           "package-lock.json"
         ]

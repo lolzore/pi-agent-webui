@@ -130,6 +130,11 @@ for (const target of TARGETS) {
       await fs.copyFile(path.join(ROOT, 'bridge', ext), path.join(folder, 'bridge', ext));
     } catch { /* not built: the extension is optional */ }
   }
+  /* Windows whisper-server needs the VC++ runtime DLLs placed beside it; the
+   * bridge looks for them in bridge/win-runtime next to the executable. */
+  try {
+    await fs.cp(path.join(ROOT, 'bridge', 'win-runtime'), path.join(folder, 'bridge', 'win-runtime'), { recursive: true });
+  } catch { /* no runtime bundle in this checkout */ }
   const exe = path.join(folder, target.bin);
   await fs.copyFile(await nodeBinary(target), exe);
   await fs.chmod(exe, 0o755);
