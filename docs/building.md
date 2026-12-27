@@ -85,7 +85,7 @@ PI_COMMAND="node mock_agent.js" npm start
 npm run build:webui-launcher
 ```
 
-Builds `bin/pi-webui` (Linux) and `bin/pi-webui.exe` (Windows), about **1.9 MB**
+Builds `bin/pi-webui-linux` (Linux) and `bin/pi-webui-windows.exe` (Windows), about **1.9 MB**
 each. The bridge is bundled into one `server.cjs` (including `ws`), and the
 bridge, the compaction extension and every `web/dist` file are embedded as C
 arrays.
@@ -106,7 +106,7 @@ npm run build:webui-bin
 
 Output: `dist-webui/pi-webui-<version>-linux-x64.tar.gz` (~41 MB) and
 `pi-webui-<version>-win-x64.zip` (~32 MB). Each archive contains the Node Single
-Executable Application plus `web/dist` next to it. pi is still required.
+Executable Application (`pi-webui-linux` or `pi-webui-windows.exe`) plus `web/dist` next to it. pi is still required.
 
 ## Desktop
 

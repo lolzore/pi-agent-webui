@@ -7,7 +7,7 @@
  * there and serves the page. No bridge/, web/ or node_modules may exist next to
  * it.
  *
- * Skips (exit 77) when bin/pi-webui was not built, so the matrix can run without
+ * Skips (exit 77) when bin/pi-webui-linux was not built, so the matrix can run without
  * the cross toolchain.
  *
  * Usage: node test-embedded-launcher.js
@@ -20,7 +20,7 @@ const os = require('os');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const exeName = process.platform === 'win32' ? 'pi-webui.exe' : 'pi-webui';
+const exeName = process.platform === 'win32' ? 'pi-webui-windows.exe' : 'pi-webui-linux';
 const built = process.env.PI_WEBUI_EMBED_BIN || path.join(ROOT, 'bin', exeName);
 if (!fs.existsSync(built)) {
   console.log('  SKIP (bin/' + exeName + ' not built; run npm run build:webui-launcher)');

@@ -37,11 +37,11 @@ On Windows, pi's `bash` tool needs Git Bash. If it is missing, the bridge automa
 
 ### Single-file executable
 
-The release `pi-webui` (Linux) and `pi-webui.exe` (Windows) are one-file WebUI builds, about **1.9 MB** each. They contain the bridge, its dependencies, the built-in extensions and the complete `web/dist` UI. Node and pi must still be installed; there is no checkout and no `npm install`.
+The release `pi-webui-linux` (Linux) and `pi-webui-windows.exe` (Windows) are one-file WebUI builds, about **2 MB** each. They contain the bridge, its dependencies, the built-in extensions and the complete `web/dist` UI. Node and pi must still be installed; there is no checkout and no `npm install`.
 
 ```sh
-chmod +x pi-webui
-./pi-webui
+chmod +x pi-webui-linux
+./pi-webui-linux
 ```
 
 On the first run it extracts the embedded files to a stable runtime directory and starts the bridge on <http://localhost:3080>. Later runs reuse that directory. WebUI settings, the last-session record and uploads are kept there as well:
@@ -61,9 +61,9 @@ Pi's own configuration, authentication and session files are not part of the run
 Useful options for the single-file executable:
 
 ```sh
-PI_WEBUI_NO_BROWSER=1 ./pi-webui     # start without opening a browser
-PI_WEBUI_NODE=/path/to/node ./pi-webui
-PORT=3090 ./pi-webui
+PI_WEBUI_NO_BROWSER=1 ./pi-webui-linux     # start without opening a browser
+PI_WEBUI_NODE=/path/to/node ./pi-webui-linux
+PORT=3090 ./pi-webui-linux
 ```
 
 If something is already listening on the port, the executable just opens the page instead of starting a second bridge.

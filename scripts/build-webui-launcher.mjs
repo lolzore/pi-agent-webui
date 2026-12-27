@@ -151,13 +151,15 @@ const SIZE_FLAGS = [
 ];
 const LINUX_FLAGS = ['-fno-asynchronous-unwind-tables', '-fno-unwind-tables', '-Wl,--build-id=none'];
 const WINDOWS_FLAGS = ['-fno-ident', '-Wno-missing-declarations'];
+const LINUX_BIN = 'pi-webui-linux';
+const WINDOWS_BIN = 'pi-webui-windows.exe';
 const built = [];
 
 console.log('Linux executable:');
 if (has('gcc', ['--version'])) {
   console.log('  gcc');
-  run('gcc', [...SIZE_FLAGS, ...LINUX_FLAGS, '-o', path.join(OUT, 'pi-webui'), SRC, payloadC]);
-  built.push('pi-webui');
+  run('gcc', [...SIZE_FLAGS, ...LINUX_FLAGS, '-o', path.join(OUT, LINUX_BIN), SRC, payloadC]);
+  built.push(LINUX_BIN);
 } else {
   const zigCmd = has('zig', ['version'])
     ? { cmd: 'zig', args: [] }
@@ -165,8 +167,8 @@ if (has('gcc', ['--version'])) {
   try {
     console.log(`  ${zigCmd.cmd} cc x86_64-linux-gnu`);
     run(zigCmd.cmd, [...zigCmd.args, 'cc', '-target', 'x86_64-linux-gnu', ...SIZE_FLAGS, ...LINUX_FLAGS,
-      '-o', path.join(OUT, 'pi-webui'), SRC, payloadC]);
-    built.push('pi-webui');
+      '-o', path.join(OUT, LINUX_BIN), SRC, payloadC]);
+    built.push(LINUX_BIN);
   } catch {
     console.log('  SKIP: no gcc and no zig');
   }
@@ -179,8 +181,8 @@ try {
     : { cmd: 'npx', args: ['--yes', '--package=@ziglang/cli', 'zig'] };
   console.log(`  ${zigCmd.cmd} cc x86_64-windows-gnu`);
   run(zigCmd.cmd, [...zigCmd.args, 'cc', '-target', 'x86_64-windows-gnu', ...SIZE_FLAGS, ...WINDOWS_FLAGS,
-    '-o', path.join(OUT, 'pi-webui.exe'), SRC, payloadC, '-lkernel32', '-luser32', '-lshell32', '-lws2_32']);
-  built.push('pi-webui.exe');
+    '-o', path.join(OUT, WINDOWS_BIN), SRC, payloadC, '-lkernel32', '-luser32', '-lshell32', '-lws2_32']);
+  built.push(WINDOWS_BIN);
 } catch (e) {
   console.log('  SKIP: ' + (e && e.message ? e.message : 'no zig available'));
 }

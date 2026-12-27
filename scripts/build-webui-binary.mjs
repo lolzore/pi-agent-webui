@@ -3,8 +3,8 @@
  *
  * Each archive contains a real native binary plus the built `web/dist` folder:
  *
- *   pi-webui-<version>-linux-x64/pi-webui
- *   pi-webui-<version>-win-x64/pi-webui.exe
+ *   pi-webui-<version>-linux-x64/pi-webui-linux
+ *   pi-webui-<version>-win-x64/pi-webui-windows.exe
  *
  * The binary embeds the bridge and its dependencies. The page assets stay as
  * files next to it so the existing bridge can keep serving them with ETag,
@@ -33,14 +33,14 @@ const TARGETS = [
     name: `pi-webui-${VERSION}-linux-x64`,
     node: `node-v${NODE_VERSION}-linux-x64`,
     archive: `node-v${NODE_VERSION}-linux-x64.tar.xz`,
-    bin: 'pi-webui',
+    bin: 'pi-webui-linux',
     exe: false,
   },
   {
     name: `pi-webui-${VERSION}-win-x64`,
     node: `node-v${NODE_VERSION}-win-x64`,
     archive: `node-v${NODE_VERSION}-win-x64.zip`,
-    bin: 'pi-webui.exe',
+    bin: 'pi-webui-windows.exe',
     exe: true,
   },
 ];
