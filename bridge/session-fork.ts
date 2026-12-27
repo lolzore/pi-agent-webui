@@ -161,10 +161,28 @@ export function editMessageInPlace(sourceFile: string, targetEntryId: string, ed
     throw new Error('only an assistant response can be edited');
   }
   const content = Array.isArray(target.message.content) ? target.message.content : [];
-  const firstText = content.findIndex((b?: any) => b && b.type === 'text');
-  const rest = content.filter((b?: any) => !(b && b.type === 'text'));
-  const next = [...rest];
-  next.splice(firstText >= 0 ? Math.min(firstText, next.length) : next.length, 0, { type: 'text', text: String(editedText == null ? '' : editedText) });
+  const thinkingEdits = Array.isArray(opts.thinking) ? opts.thinking : null;
+  const hadText = content.some((b?: any) => b && b.type === 'text');
+  let thinkingIndex = 0;
+  const next: any[] = [];
+  for (const block of content) {
+    if (!block || block.type === 'text') continue;
+    if (thinkingEdits && block.type === 'thinking' && thinkingIndex < thinkingEdits.length) {
+      const editedThinking = thinkingEdits[thinkingIndex++];
+      if (typeof editedThinking === 'string') { next.push({ ...block, thinking: editedThinking }); continue; }
+    }
+    next.push(block);
+  }
+  const textValue = String(editedText == null ? '' : editedText);
+  if (textValue || hadText) {
+    const firstText = content.findIndex((b?: any) => b && b.type === 'text');
+    let insertAt = next.length;
+    if (firstText >= 0) {
+      insertAt = 0;
+      for (let i = 0; i < firstText; i++) if (content[i] && content[i].type !== 'text') insertAt++;
+    }
+    next.splice(Math.min(insertAt, next.length), 0, { type: 'text', text: textValue });
+  }
   const edited = { ...target, message: { ...target.message, content: next } };
   const recordIndex = records.findIndex((r?: any) => r === target);
   if (recordIndex < 0) throw new Error('could not locate the entry in the session file');

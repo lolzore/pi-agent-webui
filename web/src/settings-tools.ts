@@ -125,6 +125,19 @@ export async function reloadPi(why?: any) : Promise<any> {
       refreshLevels().catch(() => {}),
       refreshStats().catch(() => {}),
     ]);
+    /* Providers and extensions can finish registering their models a moment
+     * after the fresh agent answers its first RPC. A single immediate read
+     * therefore looked stale until the page itself was reloaded later, when
+     * pi had long finished starting. Read again a couple of times after the
+     * startup settles; the newest answer wins and an open picker repaints. */
+    const refreshSeq = (S.reloadRefreshSeq = (S.reloadRefreshSeq || 0) + 1);
+    for (const ms of [600, 1800, 3200]) {
+      setTimeout(() => {
+        if (S.reloadRefreshSeq !== refreshSeq) return;
+        refreshModels().catch(() => {});
+        refreshLevels().catch(() => {});
+      }, ms);
+    }
     toast(why || 'pi reloaded — extensions, skills, prompts, keybindings and themes were re-read');
   } catch (err: any) {
     toast(`Reload failed: ${err.message}`, 'error');

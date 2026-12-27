@@ -9,13 +9,10 @@
  *
  * Two things make this more than a one-liner.
  *
- * **The path is not trusted.** It arrives from a page, and a page can be driven by a
- * model (see bridge/gui-enhancements.ts, where the same rule applies to the tool
- * that produces these references). So the path is resolved and then required to sit
- * inside a root this bridge already serves - the workspace, or the upload dirs an
- * attachment came from. Anything else is refused, and the refusal does not echo the
- * path back: repeating an arbitrary string into a response is how an injection gets
- * a foothold.
+ * **The path is arbitrary user data.** reference_file now accepts files anywhere
+ * on this machine (#49), so reveal can open the folder for any of them. The route
+ * still resolves it carefully, never echoes unresolved input on error, and never
+ * passes it through a shell: the file manager receives one argv entry.
  *
  * **Nothing goes through a shell.** The command is run with an argument array, so a
  * path containing `; rm -rf /` or a backtick is a path, not a command. That is the
@@ -44,38 +41,50 @@ const MANAGER: Record<string, { bin: string; args: (target: string, isFile: bool
   },
 };
 
+/* Linux file managers all implement the freedesktop FileManager1 interface;
+ * ShowItems opens the containing folder AND selects the file, while xdg-open
+ * can only open the folder. Use the standard D-Bus method first (gdbus, then
+ * dbus-send), and fall back to xdg-open when no session bus/file manager is
+ * available. The URI is built and percent-encoded here, and passed as one
+ * argument; no shell ever parses the path. */
+function fileUri(target: string): string {
+  return 'file://' + target.split('/').map((seg: string) =>
+    encodeURIComponent(seg).replace(/'/g, '%27')).join('/');
+}
+
+function linuxSelectionAttempts(target: string) {
+  const uri = fileUri(target);
+  return [
+    {
+      bin: 'gdbus',
+      args: ['call', '--session', '--dest', 'org.freedesktop.FileManager1',
+        '--object-path', '/org/freedesktop/FileManager1',
+        '--method', 'org.freedesktop.FileManager1.ShowItems',
+        `['${uri}']`, ''],
+      note: 'selected in the file manager',
+    },
+    {
+      bin: 'dbus-send',
+      args: ['--session', '--print-reply', '--dest=org.freedesktop.FileManager1',
+        '/org/freedesktop/FileManager1',
+        'org.freedesktop.FileManager1.ShowItems',
+        `array:string:${uri}`, 'string:'],
+      note: 'selected in the file manager',
+    },
+  ];
+}
+
 export default function revealRoutes(deps?: any) {
-  const { WORKSPACE_DIR, UPLOAD_DIRS, fs, path, execFile, jsonOut, os, log } = deps;
+  const { WORKSPACE_DIR, fs, path, execFile, jsonOut, os, log } = deps;
 
-  /* The roots a path may name: the workspace, plus wherever uploads are served
-   * from, so a reference to an attachment can be revealed too. Resolved once, so
-   * the comparison is against real paths rather than strings that happen to match. */
-  const roots: string[] = [path.resolve(WORKSPACE_DIR), ...(UPLOAD_DIRS || []).map((d: any) => path.resolve(d))];
-
-  /* Is `p` inside `root`? The empty string is the root itself, which is not a file
-   * reference; ".." and anything starting with it or with a separator escaped. */
-  function inside(root: string, p: string): boolean {
-    const rel = path.relative(root, p);
-    return !!rel && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
-  }
-
-  function insideRoot(root: string, candidate: string): string | null {
-    const resolved = path.resolve(root, candidate);
-    if (!inside(root, resolved)) return null;
-    let realRoot = path.resolve(root);
-    try { realRoot = fs.realpathSync(root); } catch { /* the root itself is missing */ }
-    try {
-      if (!inside(realRoot, fs.realpathSync(resolved))) return null;
-    } catch {
-      /* Not on disk, or a link that points nowhere - and realpath cannot say where
-       * the second one aims. Read it instead: without this a symlink out of the
-       * workspace passes simply because its target is not there yet, which is the
-       * one case a guard like this is least able to recover from later. */
-      let aimed = '';
-      try { aimed = fs.readlinkSync(resolved); } catch { aimed = ''; }
-      if (aimed && !inside(realRoot, path.resolve(path.dirname(resolved), aimed))) return null;
+  function resolveTarget(candidate: string): string {
+    let raw = String(candidate || '').trim();
+    if (/^~($|[\\/])/.test(raw)) {
+      let home = '';
+      try { home = os.homedir(); } catch { /* no home */ }
+      if (home) raw = path.join(home, raw.slice(1).replace(/^[\\/]+/, ''));
     }
-    return resolved;
+    return path.resolve(WORKSPACE_DIR, raw);
   }
 
   /* Is there a file manager to open? A headless bridge has none, and saying so is
@@ -123,13 +132,9 @@ export default function revealRoutes(deps?: any) {
     if (!wanted) { jsonOut(res, 400, { ok: false, error: 'no path given' }); return; }
 
     let target: string | null = null;
-    for (const root of roots) {
-      target = insideRoot(root, wanted);
-      if (target) break;
-    }
+    try { target = fs.realpathSync(resolveTarget(wanted)); } catch { /* missing */ }
     if (!target) {
-      // Deliberately does not name the path back.
-      jsonOut(res, 403, { ok: false, error: 'that path is outside the folders this bridge serves, so it cannot be opened' });
+      jsonOut(res, 404, { ok: false, error: 'that file is not on this machine' });
       return;
     }
 
@@ -162,28 +167,71 @@ export default function revealRoutes(deps?: any) {
     const plat = os.platform();
     const spec = MANAGER[plat] || { bin: 'xdg-open', note: 'opened in the file manager', args: (t: string, f: boolean) => [f ? path.dirname(t) : t] };
 
-    execFile(spec.bin, spec.args(target, isFile), { timeout: 15000 }, (err: any, _stdout: string, stderr: string) => {
-      const msg = String((err && err.message) || '');
-      // A failure to start the process at all is a failure everywhere.
-      const couldNotStart = /ENOENT|EACCES|EPERM|spawn/i.test(msg);
-      /* explorer exits non-zero even when it succeeds, so on Windows a non-zero exit
-       * is not read as a failure. Everywhere else it is. */
-      const refused = !!err && !couldNotStart && plat !== 'win32';
-      if (couldNotStart || refused) {
-        const why = String(stderr || msg).trim().slice(0, 200);
-        jsonOut(res, 500, { ok: false, error: `the file manager refused (${why || 'no detail'})`, path: shown });
-        return;
+    const run = (bin: string, args: string[], timeout: number): Promise<{ err: any; stderr: string }> => new Promise((resolve) => {
+      let done = false;
+      const finish = (r: { err: any; stderr: string }) => { if (!done) { done = true; resolve(r); } };
+      try {
+        const child = execFile(bin, args, { timeout }, (err: any, _stdout: any, stderr: any) => {
+          finish({ err, stderr: String(stderr || '') });
+        });
+        if (child && typeof child.on === 'function') child.on('error', (e: any) => finish({ err: e, stderr: '' }));
+      } catch (e: any) {
+        finish({ err: e, stderr: '' });
       }
-      if (log) log(`reveal: ${spec.note} - ${shown}`);
-      jsonOut(res, 200, {
-        ok: true,
-        // What was opened, and on which host. The page is the only thing that knows
-        // whether that host is the reader's own machine.
-        opened: target,
-        path: shown,
-        note: spec.note,
-        host: os.hostname(),
-      });
+    });
+
+    /* On Linux a plain file can be selected in its folder through FileManager1.
+     * Try that first; only if no file manager answers open the folder via
+     * xdg-open (the old behaviour) so a headless/DBus-less bridge still works
+     * wherever xdg-open can. Folders always open directly. */
+    if (plat !== 'win32' && plat !== 'darwin' && isFile) {
+      for (const attempt of linuxSelectionAttempts(target)) {
+        const r = await run(attempt.bin, attempt.args, 6000);
+        if (!r.err) {
+          if (log) log(`reveal: ${attempt.note} - ${shown}`);
+          jsonOut(res, 200, {
+            ok: true,
+            opened: target,
+            path: shown,
+            note: attempt.note,
+            host: os.hostname(),
+            selected: true,
+          });
+          return;
+        }
+      }
+    }
+
+    const r = await run(spec.bin, spec.args(target, isFile), 15000);
+    const err = r.err;
+    const msg = String((err && err.message) || '');
+    // A failure to start the process at all is a failure everywhere.
+    const couldNotStart = /ENOENT|EACCES|EPERM|spawn/i.test(msg);
+    /* explorer exits non-zero even when it succeeds, so on Windows a non-zero exit
+     * is not read as a failure. Everywhere else it is. */
+    const refused = !!err && !couldNotStart && plat !== 'win32';
+    if (couldNotStart || refused) {
+      const why = String(r.stderr || msg).trim().slice(0, 200);
+      jsonOut(res, 500, { ok: false, error: `the file manager refused (${why || 'no detail'})`, path: shown });
+      return;
+    }
+    // Windows Explorer / macOS Finder select the file; on Linux we only get
+    // here after the FileManager1 selection attempts failed, so xdg-open just
+    // opens the containing folder.
+    const selected = isFile && (plat === 'win32' || plat === 'darwin');
+    const note = selected
+      ? (plat === 'win32' ? 'selected in Explorer' : 'selected in Finder')
+      : spec.note;
+    if (log) log(`reveal: ${note} - ${shown}`);
+    jsonOut(res, 200, {
+      ok: true,
+      // What was opened, and on which host. The page is the only thing that knows
+      // whether that host is the reader's own machine.
+      opened: target,
+      path: shown,
+      note,
+      host: os.hostname(),
+      selected,
     });
   }
 

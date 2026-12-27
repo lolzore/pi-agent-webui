@@ -124,6 +124,36 @@ const postJson = (port, p, body) => new Promise((res, rej) => {
   if (imgFile.images.blockImages !== true) fail('a refused image setting changed the file: ' + JSON.stringify(imgFile));
   console.log('  /api/pi-config writes and validates images.blockImages');
 
+  /* Issue #56: scoped models. Exclusions live in webui.hiddenModels so a model
+   * discovered later is visible by default; pi's enabledModels allowlist is kept
+   * in sync with the current catalogue minus those exclusions. */
+  const scoped0 = await getJson(PORT, '/api/pi-config');
+  if (!scoped0.scopedModels || !Array.isArray(scoped0.scopedModels.hidden) || scoped0.scopedModels.hidden.length !== 0) {
+    fail('pi-config did not default scopedModels.hidden to []: ' + JSON.stringify(scoped0.scopedModels));
+  }
+  const scopedSet = await postJson(PORT, '/api/pi-config', {
+    scopedModels: { hidden: ['mock||mock-small'], models: ['mock||mock-large', 'mock||mock-small'] },
+  });
+  if (!scopedSet.ok || !scopedSet.scopedModels || scopedSet.scopedModels.hidden[0] !== 'mock||mock-small') {
+    fail('POST /api/pi-config did not save scoped models: ' + JSON.stringify(scopedSet));
+  }
+  let scopeFile = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+  if (!scopeFile.webui || JSON.stringify(scopeFile.webui.hiddenModels) !== JSON.stringify(['mock||mock-small'])) {
+    fail('hiddenModels was not written to settings.json: ' + JSON.stringify(scopeFile.webui));
+  }
+  if (JSON.stringify(scopeFile.enabledModels) !== JSON.stringify(['mock/mock-large'])) {
+    fail('enabledModels was not synced to the visible models: ' + JSON.stringify(scopeFile.enabledModels));
+  }
+  const scopedClear = await postJson(PORT, '/api/pi-config', {
+    scopedModels: { hidden: [], models: ['mock||mock-large', 'mock||mock-small'] },
+  });
+  if (!scopedClear.ok) fail('clearing scoped models failed: ' + JSON.stringify(scopedClear));
+  scopeFile = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+  if ((scopeFile.webui && scopeFile.webui.hiddenModels && scopeFile.webui.hiddenModels.length) || scopeFile.enabledModels !== undefined) {
+    fail('clearing the scoped models scope left hiddenModels/enabledModels behind: ' + JSON.stringify({ webui: scopeFile.webui, enabledModels: scopeFile.enabledModels }));
+  }
+  console.log('  /api/pi-config saves hiddenModels + enabledModels and clears them when all models are enabled');
+
   /* ── the checkbox: read-back, RPC, and the file pi would write ────────── */
   const userDir = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-piconfig-browser-'));
   const child = spawn(browser, [
@@ -352,6 +382,137 @@ const postJson = (port, p, body) => new Promise((res, rej) => {
   if (!stale.disabled) fail('an old bridge (no /api/pi-config) leaves the checkbox enabled');
   if (!stale.imgDisabled) fail("an old bridge leaves pi's image checkbox enabled");
   if (!/restart/i.test(stale.note)) fail('the row does not say what to do: ' + JSON.stringify(stale));
+
+  /* Issue #56 in the page: the Pi tab checklist hides a model and a newly
+   * discovered model is visible by default. */
+  const scopedUi = JSON.parse(await evalJs(`(async () => JSON.stringify(await (async () => {
+    openSettings();
+    { const _pt = document.querySelector('#settings-tabs .tab[data-tab="pi"]'); if (_pt) _pt.click(); }
+    const t0 = Date.now();
+    while (Date.now() - t0 < 5000 && !/all 2 models visible/.test(($('scoped-models-summary') || {}).textContent || '')) await new Promise((r) => setTimeout(r, 100));
+    const rowButtons = {
+      choose: ($('btn-scoped-models') || {}).textContent || '',
+      enableAll: !!$('btn-scoped-enable-all'),
+      disableAll: !!$('btn-scoped-disable-all'),
+      summary: ($('scoped-models-summary') || {}).textContent || '',
+    };
+    // Open the chooser: both models start enabled.
+    $('btn-scoped-models').click();
+    await new Promise((r) => setTimeout(r, 150));
+    const dlg = $('scoped-models-dialog');
+    const listBoxes = () => [...document.querySelectorAll('#scoped-models-list input[data-model-key]')];
+    const initial = listBoxes().map((c) => ({ key: c.dataset.modelKey, checked: c.checked }));
+    // Disable all in the dialog + save => nothing in the picker.
+    $('scoped-dialog-disable-all').click();
+    const afterDialogDisable = listBoxes().map((c) => c.checked);
+    $('scoped-models-save').click();
+    await new Promise((r) => setTimeout(r, 1200));
+    const afterDisableAll = {
+      options: [...document.getElementById('model-select').options].map((o) => o.value),
+      summary: ($('scoped-models-summary') || {}).textContent || '',
+    };
+    // Enable all from the row button => everything is back.
+    $('btn-scoped-enable-all').click();
+    await new Promise((r) => setTimeout(r, 1200));
+    const afterEnableAll = [...document.getElementById('model-select').options].map((o) => o.value);
+    // Open the chooser, hide only mock-small, and save.
+    $('btn-scoped-models').click();
+    await new Promise((r) => setTimeout(r, 150));
+    const small = listBoxes().find((c) => c.dataset.modelKey === 'mock||mock-small');
+    if (small) { small.checked = false; small.dispatchEvent(new Event('change', { bubbles: true })); }
+    $('scoped-models-save').click();
+    await new Promise((r) => setTimeout(r, 1200));
+    const afterHide = [...document.getElementById('model-select').options].map((o) => o.value);
+    // A newly discovered model is visible and checked by default.
+    const realRpc = window.rpc;
+    const baseModels = S.models.map((m) => ({ ...m }));
+    window.rpc = (m) => m && m.type === 'get_available_models'
+      ? Promise.resolve({ models: [...baseModels, { id: 'mock-new', name: 'Mock New', provider: 'mock', reasoning: false, input: ['text'], contextWindow: 32000 }] })
+      : realRpc(m);
+    await refreshModels();
+    window.rpc = realRpc;
+    await new Promise((r) => setTimeout(r, 600));
+    const afterNew = [...document.getElementById('model-select').options].map((o) => o.value);
+    await loadPiConfig();
+    $('btn-scoped-models').click();
+    await new Promise((r) => setTimeout(r, 150));
+    const newBox = document.querySelector('#scoped-models-list input[data-model-key="mock||mock-new"]');
+    const newState = newBox ? newBox.checked : null;
+    $('scoped-models-cancel').click();
+    await new Promise((r) => setTimeout(r, 80));
+    // Re-enable everything from the row button.
+    $('btn-scoped-enable-all').click();
+    await new Promise((r) => setTimeout(r, 1200));
+    const afterRestore = [...document.getElementById('model-select').options].map((o) => o.value);
+    $('settings-dialog').close();
+    return {
+      rowButtons, initial, afterDialogDisable, afterDisableAll, afterEnableAll,
+      afterHide, afterNew, newState, afterRestore, dialogClosed: !dlg.open,
+    };
+  })()))()`));
+  if (!scopedUi.rowButtons.choose || !scopedUi.rowButtons.enableAll || !scopedUi.rowButtons.disableAll) {
+    fail('Scoped models row is missing its choose / enable all / disable all buttons: ' + JSON.stringify(scopedUi.rowButtons));
+  }
+  if (!scopedUi.initial.every((c) => c.checked) || scopedUi.initial.length !== 2) fail('scoped models did not start with every model checked: ' + JSON.stringify(scopedUi.initial));
+  if (!scopedUi.afterDialogDisable.every((x) => x === false)) fail('disable all did not uncheck every model in the dialog: ' + JSON.stringify(scopedUi.afterDialogDisable));
+  if (scopedUi.afterDisableAll.options.length !== 0 || !/0 of 2 models visible/.test(scopedUi.afterDisableAll.summary)) {
+    fail('disable all did not hide every model from the picker: ' + JSON.stringify(scopedUi.afterDisableAll));
+  }
+  if (!scopedUi.afterEnableAll.includes('mock||mock-small') || !scopedUi.afterEnableAll.includes('mock||mock-large')) {
+    fail('enable all did not restore every model: ' + JSON.stringify(scopedUi.afterEnableAll));
+  }
+  if (scopedUi.afterHide.includes('mock||mock-small') || !scopedUi.afterHide.includes('mock||mock-large')) {
+    fail('unchecking a scoped model did not hide it from the picker: ' + JSON.stringify(scopedUi.afterHide));
+  }
+  if (!scopedUi.afterNew.includes('mock||mock-new') || scopedUi.newState !== true) {
+    fail('a newly discovered model was not visible/checked by default: ' + JSON.stringify(scopedUi));
+  }
+  if (!scopedUi.afterRestore.includes('mock||mock-small') || !scopedUi.afterRestore.includes('mock||mock-large')) {
+    fail('re-enabling a scoped model did not restore it: ' + JSON.stringify(scopedUi.afterRestore));
+  }
+  const afterScopeFile = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+  if ((afterScopeFile.webui && afterScopeFile.webui.hiddenModels && afterScopeFile.webui.hiddenModels.length) || afterScopeFile.enabledModels !== undefined) {
+    fail('re-enabling every model did not clear the persisted scope: ' + JSON.stringify({ webui: afterScopeFile.webui, enabledModels: afterScopeFile.enabledModels }));
+  }
+  console.log('  Pi tab scoped models: dialog checkboxes, disable/enable all, new models default on, persisted scope');
+
+  /* Scoped models must also hide a found llama.cpp server's synthetic entries:
+   * pi lists those models under `llama.cpp` (hidden from the picker), while the
+   * group adds them as `llama-server=<url>||id`. */
+  const llamaScope = JSON.parse(await evalJs(`(async () => JSON.stringify(await (async () => {
+    const oldHidden = S.scopedHiddenModels;
+    const realFetch = window.fetch;
+    const serverUrl = 'http://127.0.0.1:8080';
+    window.fetch = async (u, o) => {
+      const s = String(u);
+      if (s.includes('/api/llama-models')) return new Response(JSON.stringify({ servers: [{ url: serverUrl, providerId: 'llama-server=' + serverUrl, models: [{ id: 'server-a', name: 'Server A' }, { id: 'server-b', name: 'Server B' }] }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (s.includes('/api/llama-config')) return new Response(JSON.stringify({ url: serverUrl, urls: [serverUrl], envOverride: null }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      return realFetch(u, o);
+    };
+    try {
+      S.scopedHiddenModels = ['llama.cpp||server-a'];
+      await refreshLlamaGroup();
+      const group = document.querySelector('#model-select optgroup[data-llama]');
+      const oneHidden = group ? [...group.querySelectorAll('option')].map((o) => o.value) : [];
+      const label = group ? group.label : '';
+      S.scopedHiddenModels = ['llama.cpp||server-a', 'llama-server=' + serverUrl + '||server-b'];
+      await refreshLlamaGroup();
+      const group2 = document.querySelector('#model-select optgroup[data-llama]');
+      const bothHidden = group2 ? [...group2.querySelectorAll('option')].map((o) => o.value) : [];
+      hideLlamaMismatch();
+      return { oneHidden, bothHidden, label };
+    } finally {
+      S.scopedHiddenModels = oldHidden;
+      window.fetch = realFetch;
+      hideLlamaMismatch();
+    }
+  })()))()`));
+  if (llamaScope.label !== 'llama.cpp (found on this machine or the LAN)') fail('found llama.cpp optgroup lost its label: ' + JSON.stringify(llamaScope.label));
+  if (!llamaScope.oneHidden.includes('llama-server=http://127.0.0.1:8080||server-b') || llamaScope.oneHidden.some((v) => v.endsWith('||server-a'))) {
+    fail('scoped models did not hide a found llama.cpp server model: ' + JSON.stringify(llamaScope.oneHidden));
+  }
+  if (llamaScope.bothHidden.length !== 0) fail('scoped models did not hide all found llama.cpp server models: ' + JSON.stringify(llamaScope.bothHidden));
+  console.log('  scoped models hide found llama.cpp server models too');
 
   if (problems.length) fail('the page reported errors:\n' + problems.join('\n'));
 

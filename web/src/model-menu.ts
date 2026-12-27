@@ -636,8 +636,33 @@ export function splitGluedModel(provider?: any, modelId?: any) {
 
 export async function refreshModels() : Promise<any> {
   try {
-    const d: any = await rpc({ type: 'get_available_models' });
+    const [d, hiddenList]: any = await Promise.all([
+      rpc({ type: 'get_available_models' }),
+      fetch(api('/api/pi-config'), { cache: 'no-store' })
+        .then((r?: any) => r.ok ? r.json() : null)
+        .then((cfg?: any) => Array.isArray(cfg && cfg.scopedModels && cfg.scopedModels.hidden)
+          ? cfg.scopedModels.hidden.filter((x?: any) => typeof x === 'string')
+          : (Array.isArray(S.scopedHiddenModels) ? S.scopedHiddenModels : []))
+        .catch(() => (Array.isArray(S.scopedHiddenModels) ? S.scopedHiddenModels : [])),
+    ]);
+    S.scopedHiddenModels = hiddenList;
+    const hidden = new Set(hiddenList);
     S.models = asArray(d, 'models');
+    /* pi's scoped-models setting is an allowlist, so hiding a model there would
+     * also hide every model added later. Keep the exclusions locally and keep
+     * pi's enabledModels synced to the current catalogue minus those exclusions,
+     * so a newly discovered model is visible by default (issue #56). */
+    const allKeys = S.models.map((m?: any) => `${m.provider}||${m.id}`);
+    const visibleKeys = allKeys.filter((k?: any) => !hidden.has(k));
+    const sig = `${hiddenList.join('\n')}|${visibleKeys.join('\n')}`;
+    if (hiddenList.length && S.scopedSyncSig !== sig) {
+      S.scopedSyncSig = sig;
+      fetch(api('/api/pi-config'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scopedModels: { hidden: hiddenList, models: allKeys } }),
+      }).catch(() => {});
+    }
     const sel = $('model-select');
     sel.innerHTML = '';
     /* pi 1.9.0 labels its models and ranks them. Both are carried through here,
@@ -653,14 +678,20 @@ export async function refreshModels() : Promise<any> {
     for (const m of ordered) {
       // The menu rows are built from these options' text, so a label set here is
       // what the picker shows too.
+      const key = `${m.provider}||${m.id}`;
+      if (hidden.has(key)) continue;
       const o = el('option', null, `${m.label || m.name || m.id}`);
       // "||" separator: provider ids can contain colons (llama-server=http://host:8080)
-      o.value = `${m.provider}||${m.id}`;
+      o.value = key;
       sel.appendChild(o);
     }
     ensureLlamaGroup(); // retried in the background until the server answers
     if (S.state.model) syncSelect(sel, `${S.state.model.provider}||${S.state.model.id}`);
     updateModelBtn();
+    // A picker that is already open must show the refreshed catalogue too,
+    // not just the next time it is opened.
+    const open = $('model-menu');
+    if (open && !open.classList.contains('hidden')) renderModelMenu($('model-search') ? $('model-search').value : '');
   } catch { /* agent may not implement it */ }
 }
 
@@ -693,7 +724,12 @@ export async function refreshLlamaGroup() : Promise<any> {
       return;
     }
     const known: Set<any> = new Set(S.models.map((m?: any) => `${m.provider}||${m.id}`));
-    const group = el('optgroup', null, 'llama.cpp (found on this machine or the LAN)');
+    const scopeHidden: Set<any> = new Set(Array.isArray(S.scopedHiddenModels) ? S.scopedHiddenModels : []);
+    // An <optgroup>'s label is the `label` attribute; setting textContent left
+    // `group.label` empty, so the picker treated these rows as ungrouped and
+    // printed the synthetic provider id on the right.
+    const group = el('optgroup');
+    group.label = 'llama.cpp (found on this machine or the LAN)';
     // A sweep that finishes after the menu was built left it stale - which is why
     // the models from the LAN only showed up on the second open.
     const before = ($('model-select').querySelector('optgroup[data-llama]') || {}).innerHTML || '';
@@ -714,6 +750,11 @@ export async function refreshLlamaGroup() : Promise<any> {
         const perModel = llamaProviderFor(srv, m.id);
         const key = `${perModel || pid}||${m.id}`;
         if (known.has(key)) continue;
+        // Respect the Pi tab's scoped-models setting for found servers too.
+        // pi lists these models under `llama.cpp`, which is hidden by default
+        // in the picker (issue #174), so a scoped-models dialog uncheck is
+        // recorded against `llama.cpp||id`; match both that and the exact key.
+        if (scopeHidden.has(key) || scopeHidden.has(`llama.cpp||${m.id}`)) continue;
         const o = el('option', null, llamaLiveServers.length > 1 ? `${m.name || m.id} · ${short}` : (m.name || m.id));
         o.value = key;
         group.appendChild(o);

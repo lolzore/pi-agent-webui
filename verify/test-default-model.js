@@ -112,6 +112,26 @@ process.on('exit', cleanup);
   if (!out.rpcs.includes('set_model')) fail('a new chat did not switch to the default model: ' + JSON.stringify(out.rpcs));
   if (out.rpcsOff.includes('set_model')) fail('"same as last used" still forced a model: ' + JSON.stringify(out.rpcsOff));
   if (problems.length) fail('the page reported errors:\n' + problems.join('\n'));
+  // #58: the default-model picker rows must not expose the internal
+  // "provider||modelId" value as their right-hand hint.
+  const hintCheck = JSON.parse(await evalJs(`(async () => JSON.stringify(await (async () => {
+    openSettings();
+    await new Promise((r) => setTimeout(r, 250));
+    const d = document.getElementById('set-default-model');
+    const btn = d && d.parentElement ? d.parentElement.querySelector('.pretty-select') : null;
+    if (btn) btn.click();
+    await new Promise((r) => setTimeout(r, 100));
+    const menu = document.querySelector('.model-menu:not(.hidden)');
+    const rows = menu ? [...menu.querySelectorAll('.model-item')].map((r) => ({ text: r.textContent, hint: (r.querySelector('.model-provider') || {}).textContent || '' })) : [];
+    document.querySelectorAll('.model-menu').forEach((m) => m.classList.add('hidden'));
+    document.getElementById('settings-dialog').close();
+    return { opened: !!menu, rows };
+  })()))()`));
+  if (!hintCheck.opened) fail('default model picker did not open for the hint check: ' + JSON.stringify(hintCheck));
+  if (!hintCheck.rows.length) fail('default model picker has no rows: ' + JSON.stringify(hintCheck));
+  if (hintCheck.rows.some((r) => r.hint.includes('||') || r.text.includes('||'))) {
+    fail('default model picker still shows the raw provider||model key: ' + JSON.stringify(hintCheck.rows));
+  }
   console.log(`  choices: ${out.labels.join(' | ')}`);
   console.log(`  new chat rpcs with a default: ${out.rpcs.join(', ')}; without: ${out.rpcsOff.join(', ')}`);
   console.log('  PASS #176 a new chat starts on the default model, and nothing changes when unset');

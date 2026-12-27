@@ -309,25 +309,43 @@ export async function loadExtensionsTab() : Promise<any> {
     for (const p of d.packages) {
       const row = el('div', 'prov-row');
       const info = el('div', 'prov-info');
-      info.appendChild(el('div', 'prov-id', p.source));
+      const name = el('div', 'prov-id', p.source);
+      if (p.enabled === false) name.classList.add('ext-off');
+      info.appendChild(name);
+      if (p.enabled === false) info.appendChild(el('div', 'prov-meta', 'disabled — pi skips its resources'));
+      const toggle = el('button', 'btn small' + (p.enabled === false ? ' primary' : ''), p.enabled === false ? 'enable' : 'disable');
+      toggle.title = p.enabled === false
+        ? 'Remove autoload:false from this package entry so pi loads it again'
+        : 'Disable this package without uninstalling it (writes autoload:false in settings.json)';
+      toggle.onclick = async () => {
+        toggle.disabled = true;
+        try {
+          const action = p.enabled === false ? 'enable' : 'disable';
+          await postExt('/api/pi-extensions/package', { action, source: p.source });
+          toast(`${p.source} ${action === 'disable' ? 'disabled' : 'enabled'} — reload the agent to apply it`);
+          await reload();
+        } catch (e: any) { toast(e.message, 'error'); } finally { toggle.disabled = false; }
+      };
       const del = el('button', 'btn small', 'remove');
-      del.title = 'Take this entry out of settings.json. The files it installed under ~/.pi stay where they are.';
+      del.title = 'Remove this package and delete the copy pi installed under the agent dir';
       del.onclick = async () => {
         const yes: any = await askDialog({
-          title: `Remove ${p.source} from settings.json?`,
-          body: 'This only edits the list. Anything it installed under ~/.pi/agent stays on disk.',
+          title: `Remove ${p.source}?`,
+          body: 'This deletes it from settings.json and removes its installed package files under the agent dir. Local path sources are left where they are.',
           okLabel: 'remove',
           danger: true,
         });
         if (!yes) return;
         del.disabled = true;
         try {
-          await postExt('/api/pi-extensions/package', { action: 'remove', source: p.source });
-          toast(`Removed ${p.source} from the package list — reload the agent to apply it`);
+          const out: any = await postExt('/api/pi-extensions/package', { action: 'remove', source: p.source });
+          toast(out && out.removedFiles
+            ? `Removed ${p.source} and deleted its installed files — reload the agent to apply it`
+            : `Removed ${p.source} — reload the agent to apply it`);
           await reload();
         } catch (e: any) { toast(e.message, 'error'); } finally { del.disabled = false; }
       };
-      row.append(info, del);
+      row.append(info, toggle, del);
       pkgBox.appendChild(row);
     }
   }

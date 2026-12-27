@@ -55,6 +55,11 @@
         ]
       },
       {
+        "from": "../bridge/node_modules/ws",
+        "to": "app-bridge/bridge/node_modules/ws",
+        "filter": ["**/*"]
+      },
+      {
         "from": "../web/dist",
         "to": "app-bridge/web/dist"
       }

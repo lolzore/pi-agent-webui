@@ -94,13 +94,35 @@ PORT="${PORT:-3080}"
 
 # ── dependencies ───────────────────────────────────────────────────────────
 command -v node >/dev/null 2>&1 || die "node is not installed (Node 18+ is needed to run the bridge)."
-if [ ! -d "$ROOT/node_modules" ]; then
+# A checkout/update that already has node_modules can still be missing a newly
+# added package (e.g. markdown-it after a pull). Checking only the directory's
+# existence skipped npm install and the build failed with "Could not resolve".
+deps_missing() {
+  local dir="$1" name
+  [ -f "$dir/package.json" ] || return 0
+  [ -d "$dir/node_modules" ] || return 0
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    [ -f "$dir/node_modules/$name/package.json" ] || return 0
+  done < <(awk '
+    /^[[:space:]]*"(dependencies|devDependencies)"[[:space:]]*:[[:space:]]*\{/ { inblock = 1; next }
+    inblock && /^[[:space:]]*\}/ { inblock = 0; next }
+    inblock && /^[[:space:]]*"/ {
+      line = $0
+      sub(/^[[:space:]]*"/, "", line)
+      sub(/".*/, "", line)
+      if (line != "") print line
+    }
+  ' "$dir/package.json")
+  return 1
+}
+if deps_missing "$ROOT"; then
   say "Installing build dependencies…"
   (cd "$ROOT" && npm install --no-fund --no-audit) || die "could not install the build dependencies"
 fi
-if [ ! -d "$BRIDGE_DIR/node_modules" ]; then
+if deps_missing "$BRIDGE_DIR"; then
   say "Installing bridge dependencies…"
-  (cd "$BRIDGE_DIR" && npm install --no-fund --no-audit)
+  (cd "$BRIDGE_DIR" && npm install --no-fund --no-audit) || die "could not install the bridge dependencies"
 fi
 if [ "${PI_WEBUI_SKIP_BUILD:-}" != "1" ]; then
   say "Building the WebUI…"

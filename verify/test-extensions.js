@@ -162,10 +162,36 @@ const post = (p, body, headers) => apiCall('POST', p, body, headers);
   const add = await post('/api/pi-extensions/package', { action: 'add', source: 'npm:some-new-package' });
   if (add.status !== 200) fail('adding a package failed: ' + add.text.slice(0, 120));
   if (!settings().packages.includes('npm:some-new-package')) fail('the package was not written to settings.json');
+  /* #59: removing a package also deletes the copy pi installed under the agent dir. */
+  const installedPkg = path.join(agentDir, 'npm', 'node_modules', 'some-new-package');
+  fs.mkdirSync(path.join(installedPkg, 'dist'), { recursive: true });
+  fs.writeFileSync(path.join(installedPkg, 'package.json'), '{"name":"some-new-package"}\n');
+  fs.writeFileSync(path.join(installedPkg, 'dist', 'index.js'), 'export default {}\n');
   const rem = await post('/api/pi-extensions/package', { action: 'remove', source: 'npm:some-new-package' });
   if (rem.status !== 200) fail('removing a package failed');
+  if (fs.existsSync(installedPkg)) fail('removing a package left its installed files behind: ' + installedPkg);
+  if (!rem.json || !rem.json.removedFiles) fail('remove did not report deleting the installed package');
   if (settings().packages.length !== 2) fail('the package list is wrong after add+remove: ' + JSON.stringify(settings().packages));
-  ok('#46 packages can be listed, added and removed, and a flag-shaped source is refused');
+
+  /* #59: a package can be disabled without uninstalling it; enabling restores
+   * the original object filters and leaves the installed files in place. */
+  const dis = await post('/api/pi-extensions/package', { action: 'disable', source: 'npm:pi-web-access' });
+  if (dis.status !== 200 || !dis.json.ok) fail('disabling a package failed: ' + dis.text.slice(0, 120));
+  let pkgList = (await get('/api/pi-extensions')).json.packages;
+  let disabledRow = pkgList.find((p) => p.source === 'npm:pi-web-access');
+  if (!disabledRow || disabledRow.enabled !== false) fail('disabled package is not reported as disabled: ' + JSON.stringify(disabledRow));
+  let entry = settings().packages.find((p) => (typeof p === 'string' ? p : p.source) === 'npm:pi-web-access');
+  if (!entry || typeof entry !== 'object' || entry.autoload !== false) fail('disable did not write pi\'s autoload:false form: ' + JSON.stringify(entry));
+  const en = await post('/api/pi-extensions/package', { action: 'enable', source: 'npm:pi-web-access' });
+  if (en.status !== 200 || !en.json.ok) fail('enabling a package failed: ' + en.text.slice(0, 120));
+  pkgList = (await get('/api/pi-extensions')).json.packages;
+  const enabledRow = pkgList.find((p) => p.source === 'npm:pi-web-access');
+  if (!enabledRow || enabledRow.enabled !== true) fail('enabled package is not reported as enabled: ' + JSON.stringify(enabledRow));
+  entry = settings().packages.find((p) => (typeof p === 'string' ? p : p.source) === 'npm:pi-web-access');
+  if (!entry || typeof entry !== 'object' || entry.autoload !== undefined || JSON.stringify(entry.extensions) !== JSON.stringify(['-index.ts'])) {
+    fail('enable did not restore the original object filters: ' + JSON.stringify(entry));
+  }
+  ok('#46 packages can be listed, added and removed (deleting installed files), and disabled/enabled in pi\'s format');
 
   // ── AGENTS.md ──────────────────────────────────────────────────────────
   const a0 = await get('/api/pi-agents');

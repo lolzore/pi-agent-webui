@@ -1,9 +1,16 @@
 /*
- * Compact markdown renderer: fenced code, headings, lists, quotes, bold/italic/inline-code/links.
+ * Markdown rendering via markdown-it (CommonMark + GFM tables/strikethrough).
  *
- * Split out of app.js (issue #54). Loaded before app.js; the names stay
- * global, so nothing else changed. Behaviour is unchanged.
+ * The WebUI used a hand-written line parser for headings, lists, quotes and
+ * code fences; it kept growing special cases (tables, line breaks, nested
+ * inline syntax) that a real parser already gets right. markdown-it renders
+ * raw HTML disabled by default (`html: false`), so message text can never
+ * inject real elements while links, emphasis, lists, quotes, tables and code
+ * fences work like the rest of the markdown ecosystem. The custom render rules
+ * below keep the WebUI's code-preview chrome, inline-code class and codebox
+ * DOM shape.
  */
+import MarkdownIt from 'markdown-it';
 import { escapeHtml } from '@/util';
 import { redactText } from '@/redact';
 
@@ -14,130 +21,62 @@ export const CODE_COPY_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" ar
 
 export const CODE_EYE_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 3.2c3.1 0 5.4 2.6 6.2 4.1.2.4.2.9 0 1.3-.8 1.5-3.1 4.1-6.2 4.1S2.6 10.1 1.8 8.6a1.6 1.6 0 0 1 0-1.3C2.6 5.8 4.9 3.2 8 3.2Z" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="8" r="1.9" fill="currentColor"/></svg>';
 
-export function renderMarkdown(src?: any) {
-  const parts: any[] = [];
-  /* Streamer mode (issue #8). Redacted before parsing rather than on the output,
-   * so a name cannot end up inside markup, an attribute or a href by accident -
-   * and so a code fence that happens to contain the name is cleaned too. */
-  const segments = String(redactText(src ?? '')).split(/```/);
-  segments.forEach((seg?: any, i?: any) => {
-    if (i % 2 === 1) { // fenced code block (first line may be a language tag)
-      const nl = seg.indexOf('\n');
-      const lang = (nl >= 0 ? seg.slice(0, nl) : '').trim().toLowerCase();
-      const body = nl >= 0 ? seg.slice(nl + 1) : seg;
-      /* Issue #175: an html or svg block can be *looked at*. The eye opens a
-       * preview of what the code renders (a page, or the picture itself), and
-       * while the agent is still writing it the preview follows along.
-       *
-       * The language tag is not enough: the same picture arrives fenced as svg,
-       * as xml, or with no tag at all, and an html document may come as xml.
-       * What the body *starts with* decides, so the eye is there whenever the
-       * code really is a page or an svg. */
-      const body0 = body.replace(/\n$/, '');
-      const isSvg = lang === 'svg' || /^\s*(<\?xml[^>]*\?>\s*)?<svg[\s>]/i.test(body0);
-      const isHtml = lang === 'html' || lang === 'htm' || lang === 'xml'
-        || /^\s*(<!doctype html|<html[\s>])/i.test(body0);
-      const viewable = isSvg || isHtml;
-      const kind = isSvg ? 'svg' : 'html';
-      const eye = viewable
-        ? `<button class="code-eye" type="button" title="Preview ${isSvg ? 'this SVG' : 'this page'}" aria-label="Preview">${CODE_EYE_SVG}</button>`
-        : '';
-      // every block can be copied, viewable or not (next to the eye when there is one)
-      const copy = `<button class="code-copy" type="button" title="Copy this code" aria-label="Copy">${CODE_COPY_SVG}</button>`;
-      parts.push(`<div class="codebox${viewable ? ' viewable' : ''}"${viewable ? ` data-lang="${kind}"` : ''}>${copy}${eye}<button class="code-toggle" title="Collapse/expand code">&minus;</button><pre>${escapeHtml(body0)}</pre></div>`);
-      return;
-    }
-    const lines = seg.split('\n');
-    let html = '', para: any[] = [], list: any = null, quote: any[] = [];
-    /* Each line is rendered inline on its own, and the <br> is inserted
-     * afterwards. Joining the raw lines with '<br>' and passing the result to
-     * inlineMd() escaped the tag, so a two-line paragraph showed a literal
-     * "<br>" in the transcript instead of a line break. */
-    const inlineLines = (lines?: any) => lines.map((line?: any) => inlineMd(line)).join('<br>');
-    const flushPara = () => {
-      if (para.length) { html += `<p>${inlineLines(para)}</p>`; para = []; }
-    };
-    const flushList = () => { if (list) { html += `<${list.tag}>${list.items.map((li?: any) => `<li>${inlineLines(String(li).split('\n'))}</li>`).join('')}</${list.tag}>`; list = null; } };
-    const flushQuote = () => { if (quote.length) { html += `<blockquote>${inlineLines(quote)}</blockquote>`; quote = []; } };
-    const flushAll = () => { flushPara(); flushList(); flushQuote(); };
-    /* Tables (issue #60).
-     *
-     * A GitHub-style table is a row of cells, then a delimiter row of dashes with
-     * optional colons for alignment, then the body rows. None of that was handled, so
-     * the pipes arrived in the transcript as literal text - a whole table as one <p>
-     * per line, which is what the screenshot on that issue shows. The delimiter row is
-     * required, which is what tells a table apart from a line of text that happens to
-     * contain a pipe.
-     *
-     * The loop needed an index for this: a table's header is the line BEFORE the one
-     * being read, and its body is the lines after, so it cannot be decided from one
-     * line at a time. */
-    const splitRow = (s?: any) => s.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c?: any) => c.trim());
-    const isDelimRow = (s?: any) => s.includes('|') && /^[\s|:-]+$/.test(s) && /-/.test(s);
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
-      const t = line.trimEnd();
-      let m: any;
-      if (t.includes('|') && i + 1 < lines.length && isDelimRow(lines[i + 1]) && splitRow(t).length === splitRow(lines[i + 1]).length) {
-        flushAll();
-        const head = splitRow(t);
-        const align = splitRow(lines[i + 1]).map((c?: any) => (c.startsWith(':') && c.endsWith(':') ? 'center' : c.endsWith(':') ? 'right' : c.startsWith(':') ? 'left' : ''));
-        const cell = (v?: any, a?: any, tag?: any) => `<${tag}${a ? ` style="text-align:${a}"` : ''}>${inlineMd(v)}</${tag}>`;
-        html += '<div class="md-table-wrap"><table class="md-table"><thead><tr>' +
-          head.map((v?: any, k?: any) => cell(v, align[k], 'th')).join('') + '</tr></thead><tbody>';
-        let j = i + 2;
-        for (; j < lines.length; j++) {
-          const r = lines[j].trimEnd();
-          if (!r.trim() || !r.includes('|')) break;
-          const cells = splitRow(r);
-          // pad or trim so a short row cannot break the table's shape
-          html += '<tr>' + head.map((_?: any, k?: any) => cell(cells[k] == null ? '' : cells[k], align[k], 'td')).join('') + '</tr>';
-        }
-        html += '</tbody></table></div>';
-        i = j - 1;                       // the loop's own ++ moves past the last row
-      }
-      else if ((m = t.match(/^(#{1,3})\s+(.*)/))) { flushAll(); html += `<h${m[1].length}>${inlineMd(m[2])}</h${m[1].length}>`; }
-      else if ((m = t.match(/^[-*]\s+(.*)/))) { flushPara(); flushQuote(); if (!list || list.tag !== 'ul') { flushList(); list = { tag: 'ul', items: [] }; } list.items.push(m[1]); }
-      else if ((m = t.match(/^\d+[.)]\s+(.*)/))) { flushPara(); flushQuote(); if (!list || list.tag !== 'ol') { flushList(); list = { tag: 'ol', items: [] }; } list.items.push(m[1]); }
-      else if ((m = t.match(/^>\s?(.*)/))) { flushPara(); flushList(); quote.push(m[1]); }
-      else if (t === '') { flushAll(); }
-      // not escaped here: inlineMd() escapes, and escaping twice shows &amp;lt;
-      else if (list && list.items.length) {
-        /* Lazy continuation.
-         *
-         * A plain line that follows a list item with no blank line between it
-         * belongs to that item. That is what a wrapped item looks like in most
-         * agent output, because the wrap arrives as a newline in the text rather
-         * than as an indent. Flushing here instead broke the list at every
-         * wrapped item: each fragment became a one-item <ol> of its own, so the
-         * numbering restarted at 1 for every item in the list, and every stray
-         * paragraph brought its own margin with it, so the space under a list
-         * changed with however much formatting the text happened to have. */
-        list.items[list.items.length - 1] += '\n' + t;
-      }
-      else { flushQuote(); para.push(t); }
-    }
-    flushAll();
-    parts.push(html);
-  });
-  return parts.join('');
+/* One fenced/indented code block in the WebUI's codebox shape. The language
+ * tag and content decide whether it is viewable HTML/SVG (issue #175); HTML is
+ * escaped so message text never renders as real markup. */
+function codeBoxHtml(info?: any, content?: any) {
+  const lang = String(info || '').trim().toLowerCase();
+  const body0 = String(content == null ? '' : content).replace(/\n$/, '');
+  const isSvg = lang === 'svg' || /^\s*(<\?xml[^>]*\?>\s*)?<svg[\s>]/i.test(body0);
+  const isHtml = lang === 'html' || lang === 'htm' || lang === 'xml'
+    || /^\s*(<!doctype html|<html[\s>])/i.test(body0);
+  const viewable = isSvg || isHtml;
+  const kind = isSvg ? 'svg' : 'html';
+  const eye = viewable
+    ? `<button class="code-eye" type="button" title="Preview ${isSvg ? 'this SVG' : 'this page'}" aria-label="Preview">${CODE_EYE_SVG}</button>`
+    : '';
+  // every block can be copied, viewable or not (next to the eye when there is one)
+  const copy = `<button class="code-copy" type="button" title="Copy this code" aria-label="Copy">${CODE_COPY_SVG}</button>`;
+  return `<div class="codebox${viewable ? ' viewable' : ''}"${viewable ? ` data-lang="${kind}"` : ''}>${copy}${eye}<button class="code-toggle" title="Collapse/expand code">&minus;</button><pre>${escapeHtml(body0)}</pre></div>`;
+}
 
-  function inlineMd(s?: any) {
-    /* Everything inline goes through here, and it escapes first.
-     *
-     * Only the paragraph path escaped its text before calling this, so a list
-     * item, a heading, a quote or a table cell went in raw - and a message
-     * containing real HTML (a <base>, an <iframe>, an <img onerror>) put that
-     * element straight into the page. One message in this session carried
-     * `<base href="about:srcdoc">` in a bullet: it became a real <base>, every
-     * relative URL on the page stopped resolving, and the liveness heartbeat
-     * closed the socket and re-rendered the whole chat every 25 seconds. */
-    return escapeHtml(s)
-      .replace(/`([^`]+)`/g, (_?: any, c?: any) => `<code class="inline">${c}</code>`)
-      .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
-      .replace(/(^|\W)\*([^*\s][^*]*)\*/g, '$1<i>$2</i>')
-      .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
-      .replace(/(?<!["'=])(\bhttps?:\/\/[^\s<]+)(?!["'])/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+const md = new MarkdownIt({
+  html: false,       // message HTML is text, never markup (security)
+  breaks: true,      // a single newline in a message stays a line break
+  linkify: true,     // bare URLs become links
+  typographer: false,
+});
+
+/* Preserve the element vocabulary the stylesheet and tests expect while the
+ * parsing itself is markdown-it's. */
+md.renderer.rules.fence = (tokens: any[], idx: number) => codeBoxHtml(tokens[idx].info, tokens[idx].content);
+md.renderer.rules.code_block = (tokens: any[], idx: number) => codeBoxHtml('', tokens[idx].content);
+md.renderer.rules.code_inline = (tokens: any[], idx: number) => `<code class="inline">${escapeHtml(tokens[idx].content)}</code>`;
+md.renderer.rules.strong_open = () => '<b>';
+md.renderer.rules.strong_close = () => '</b>';
+md.renderer.rules.em_open = () => '<i>';
+md.renderer.rules.em_close = () => '</i>';
+md.renderer.rules.table_open = () => '<div class="md-table-wrap"><table class="md-table">';
+md.renderer.rules.table_close = () => '</table></div>';
+const defaultLinkOpen = md.renderer.rules.link_open
+  || ((tokens: any[], idx: number, options: any, _env: any, self: any) => self.renderToken(tokens, idx, options));
+md.renderer.rules.link_open = (tokens: any[], idx: number, options: any, env: any, self: any) => {
+  const token = tokens[idx];
+  token.attrSet('target', '_blank');
+  token.attrSet('rel', 'noopener');
+  return defaultLinkOpen(tokens, idx, options, env, self);
+};
+
+export function renderMarkdown(src?: any) {
+  /* Streamer mode (issue #8): redact before parsing, so a name cannot end up
+   * inside markup, an attribute or an href by accident - and a code fence that
+   * happens to contain the name is cleaned too. */
+  const source = String(redactText(src ?? ''));
+  try {
+    return md.render(source).replace(/\n+$/, '');
+  } catch {
+    // Markdown parsing must never break a transcript row.
+    return `<p>${escapeHtml(source)}</p>`;
   }
 }
 

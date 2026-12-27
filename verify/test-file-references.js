@@ -28,6 +28,13 @@ if (!browser || !fs.existsSync(browser)) { console.error('no browser at ' + brow
 
 const PORT = 9900 + (process.pid % 90);
 const userDir = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-refs-'));
+const PROBE_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=';
+const textProbe = path.join(os.tmpdir(), `verify-ref-text-${process.pid}`);
+const imgProbe1 = path.join(os.tmpdir(), `verify-ref-img1-${process.pid}.png`);
+const imgProbe2 = path.join(os.tmpdir(), `verify-ref-img2-${process.pid}.png`);
+fs.writeFileSync(textProbe, 'alpha line from a referenced text file\nbeta line\n');
+fs.writeFileSync(imgProbe1, Buffer.from(PROBE_PNG, 'base64'));
+fs.writeFileSync(imgProbe2, Buffer.from(PROBE_PNG, 'base64'));
 const child = spawn(browser, [
   '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
   '--disable-extensions', '--remote-debugging-port=' + PORT, '--user-data-dir=' + userDir,
@@ -38,6 +45,7 @@ child.stderr.on('data', (c) => { stderr += c; });
 const cleanup = () => {
   try { child.kill(); } catch { /* gone */ }
   try { fs.rmSync(userDir, { recursive: true, force: true }); } catch { /* gone */ }
+  for (const f of [textProbe, imgProbe1, imgProbe2]) { try { fs.rmSync(f, { force: true }); } catch { /* gone */ } }
 };
 process.on('exit', cleanup);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -268,6 +276,44 @@ const getJson = (p) => new Promise((res, rej) => {
     if (imgEl) await new Promise((r) => { if (imgEl.complete) r(); else { imgEl.onload = r; imgEl.onerror = r; } });
     out.imageDecoded = !!(imgEl && imgEl.naturalWidth > 0);
     imgWrap.remove();
+    // a referenced text file (even without a known extension) embeds its contents
+    const textWrap = attachmentRefNode({ kind: 'file', name: 'probe-notes', path: ${JSON.stringify(textProbe)} });
+    chatEl.appendChild(textWrap);
+    const textDeadline = Date.now() + 5000;
+    let textPre = null;
+    while (Date.now() < textDeadline && !(textPre = textWrap.querySelector('.msg-ref-text'))) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    out.textEmbedded = !!textPre;
+    out.textEmbedText = textPre ? textPre.textContent : '';
+    out.textEmbedHasLink = !!textWrap.querySelector('a.msg-attach-file');
+    textWrap.remove();
+    // multiple image references are one side-by-side gallery with arrow navigation
+    chatEl.replaceChildren();
+    const SEP = String.fromCharCode(10);
+    const gMsg = 'two pictures' + SEP
+      + '[Attached image: first.png → ' + ${JSON.stringify(imgProbe1)} + ']' + SEP
+      + '[Attached image: second.png → ' + ${JSON.stringify(imgProbe2)} + ']';
+    renderAssistantMessage({ timestamp: Date.now(), content: [{ type: 'text', text: gMsg }] });
+    const gRow = [...chatEl.querySelectorAll('.msg.assistant')].pop();
+    const gWrap = gRow ? gRow.querySelector('.msg-ref-gallery') : null;
+    out.galleryPresent = !!gWrap;
+    out.galleryImages = gWrap ? gWrap.querySelectorAll('img.msg-ref-img').length : 0;
+    out.galleryDisplay = gWrap ? getComputedStyle(gWrap).display : '';
+    const gImgs = gWrap ? [...gWrap.querySelectorAll('img.msg-ref-img')] : [];
+    if (gImgs[0]) gImgs[0].click();
+    const gZoom = document.querySelector('.img-zoom');
+    out.galleryArrows = !!(gZoom && gZoom.querySelector('.img-zoom-prev') && gZoom.querySelector('.img-zoom-next'));
+    const gBig = gZoom ? gZoom.querySelector('img') : null;
+    out.galleryFirstSrc = gBig ? gBig.getAttribute('src') : '';
+    out.galleryFirstCount = gZoom && gZoom.querySelector('.img-zoom-count') ? gZoom.querySelector('.img-zoom-count').textContent : '';
+    if (gZoom && gZoom.querySelector('.img-zoom-next')) gZoom.querySelector('.img-zoom-next').click();
+    out.galleryNextSrc = gBig ? gBig.getAttribute('src') : '';
+    out.galleryNextCount = gZoom && gZoom.querySelector('.img-zoom-count') ? gZoom.querySelector('.img-zoom-count').textContent : '';
+    if (gZoom && gZoom.querySelector('.img-zoom-prev')) gZoom.querySelector('.img-zoom-prev').click();
+    out.galleryBackSrc = gBig ? gBig.getAttribute('src') : '';
+    document.querySelectorAll('.img-zoom').forEach((n) => n.remove());
+    if (gRow) gRow.remove();
     // live event path: the ref result waits and is attached under the final assistant reply
     chatEl.replaceChildren();
     handleRpcMessage({ type: 'agent_start' });
@@ -293,7 +339,19 @@ const getJson = (p) => new Promise((res, rej) => {
   if (!extra.videoRoute || !extra.audioRoute) fail('video/audio references do not use /api/reference-file: ' + JSON.stringify(extra));
   if (!extra.redactedImage) fail('image reference embed leaked the streamer name');
   if (!extra.zoomOpened) fail('clicking an image reference did not open the image viewer');
-  if (extra.routeInside !== 200 || extra.routeOutside !== 403) fail('reference-file containment failed: ' + JSON.stringify(extra));
+  if (extra.routeInside !== 200 || extra.routeOutside !== 200) fail('reference-file did not serve an arbitrary local file: ' + JSON.stringify(extra));
+  if (!extra.textEmbedded || !/alpha line from a referenced text file/.test(extra.textEmbedText || '') || !extra.textEmbedHasLink) {
+    fail('a referenced text file did not embed its contents under the link: ' + JSON.stringify({ embedded: extra.textEmbedded, text: extra.textEmbedText, hasLink: extra.textEmbedHasLink }));
+  }
+  if (!extra.galleryPresent || extra.galleryImages !== 2 || extra.galleryDisplay !== 'flex') {
+    fail('multiple image references are not one side-by-side gallery: ' + JSON.stringify({ present: extra.galleryPresent, images: extra.galleryImages, display: extra.galleryDisplay }));
+  }
+  if (!extra.galleryArrows || !/^1 \/ 2/.test(extra.galleryFirstCount || '') || !/^2 \/ 2/.test(extra.galleryNextCount || '')) {
+    fail('image gallery does not offer arrows/count: ' + JSON.stringify({ arrows: extra.galleryArrows, first: extra.galleryFirstCount, next: extra.galleryNextCount }));
+  }
+  if (!extra.galleryFirstSrc || extra.galleryNextSrc === extra.galleryFirstSrc || extra.galleryBackSrc !== extra.galleryFirstSrc) {
+    fail('gallery arrows did not move between images: ' + JSON.stringify({ first: extra.galleryFirstSrc, next: extra.galleryNextSrc, back: extra.galleryBackSrc }));
+  }
 
   const hist = JSON.parse(await evalJs(`(async () => {
     const out = {};
@@ -347,10 +405,10 @@ const getJson = (p) => new Promise((res, rej) => {
   const want = (label, ok, detail) => checks.push({ label, ok: ok === true, detail: detail === undefined ? '' : JSON.stringify(detail) });
 
   want('an agent message carrying a marker is converted at all', res.audioIsAPlayer || res.videoIsAPlayer, 'neither rendered');
-  want('video and audio references use the contained reference-file route', extra.videoRoute && extra.audioRoute);
+  want('video and audio references use the reference-file route', extra.videoRoute && extra.audioRoute);
   want('an image reference is redacted in streamer mode', extra.redactedImage === true);
   want('clicking an image reference opens the image viewer', extra.zoomOpened === true);
-  want('reference-file serves an uploaded file and refuses /etc/passwd', extra.routeInside === 200 && extra.routeOutside === 403, extra);
+  want('reference-file serves uploaded and arbitrary local files', extra.routeInside === 200 && extra.routeOutside === 200, extra);
   want('a real refreshMessages rebuild groups multiple turn references under only the final assistant row', hist.refBoxes === 1 && hist.refAttaches === 2 && hist.middleRefAttaches === 0 && hist.standalone === 0, hist);
   want('the image embed actually decodes through the served route', extra.imageDecoded === true, extra.imageDecoded);
   want('live reference result attaches under the final assistant reply, not between turns', extra.liveRefGroups === 1 && extra.liveRefRows === 1 && extra.liveRefStandalone === 0 && extra.liveRefCards === 0 && extra.liveAssistantRows === 1, extra);
@@ -389,6 +447,9 @@ const getJson = (p) => new Promise((res, rej) => {
   want('an image reference is a real inline image embed', res.imageEmbed === true, res.imageSrc);
   want('...served through the reference-file route', /\/api\/reference-file\?path=/.test(String(res.imageSrc || '')), res.imageSrc);
   want('...and clicking the image invokes the viewer', res.imageClickable === true, res.imageClickable);
+  want('a referenced text file embeds an inline preview', extra.textEmbedded === true, extra.textEmbedText);
+  want('multiple image references share a side-by-side gallery', extra.galleryPresent === true && extra.galleryImages === 2 && extra.galleryDisplay === 'flex', extra.images);
+  want('clicking a gallery image opens arrows that move to the next/previous', extra.galleryArrows === true && /^1 \/ 2/.test(extra.galleryFirstCount || '') && /^2 \/ 2/.test(extra.galleryNextCount || '') && extra.galleryNextSrc !== extra.galleryFirstSrc && extra.galleryBackSrc === extra.galleryFirstSrc, { first: extra.galleryFirstCount, next: extra.galleryNextCount });
 
   let bad = 0;
   for (const c of checks) {

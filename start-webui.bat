@@ -21,12 +21,14 @@ cd /d "%~dp0bridge"
 rem The agent's working directory is the repo root (not bridge\), since that is
 rem the project the WebUI is meant to work on. %%~fI drops the trailing slash.
 for %%I in ("%~dp0.") do set "ROOT=%%~fI"
-if not exist node_modules (
+node -e "const fs=require('fs'),path=require('path');const p=JSON.parse(fs.readFileSync('package.json','utf8'));const deps=Object.assign({},p.dependencies,p.devDependencies);for(const n of Object.keys(deps)){if(!fs.existsSync(path.join('node_modules',...n.split('/'),'package.json')))process.exit(1)}" >nul 2>nul
+if errorlevel 1 (
   echo Installing bridge dependencies...
   call npm install --no-fund --no-audit
 )
 pushd "%~dp0"
-if not exist node_modules (
+node -e "const fs=require('fs'),path=require('path');const p=JSON.parse(fs.readFileSync('package.json','utf8'));const deps=Object.assign({},p.dependencies,p.devDependencies);for(const n of Object.keys(deps)){if(!fs.existsSync(path.join('node_modules',...n.split('/'),'package.json')))process.exit(1)}" >nul 2>nul
+if errorlevel 1 (
   echo Installing build dependencies...
   call npm install --no-fund --no-audit
 )

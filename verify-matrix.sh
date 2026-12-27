@@ -146,7 +146,7 @@ if [ "$CHANGED_ONLY" = 1 ]; then
       bridge/routes/instances.ts|bridge/routes/instances.js) add_targets "test-start-instance.js test-instance-fixes.js" ;;
       bridge/routes/*.ts|bridge/routes/*.js) add_targets "test-endpoints.js test-endpoints-container.js test-bridge-hardening.js test-reveal.js" ;;
       bridge/sessions.ts|bridge/sessions.js) add_targets "test-session-lines.js test-sidebar-anchor.js test-pending-row-session.js test-statistics.js test-scan-error.js test-scan-missing.js test-session-scan-cache.js test-gui-enhancements.js test-session-rename.js" ;;
-      bridge/llama.ts|bridge/llama.js) add_targets "test-providers-tab.js test-provider-add.js test-provider-discovery.js test-llama-probe.js" ;;
+      bridge/llama.ts|bridge/llama.js) add_targets "test-providers-tab.js test-provider-add.js test-provider-discovery.js test-llama-probe.js test-llama-ports.js" ;;
       bridge/whisper_boot.ts|bridge/whisper_boot.js|bridge/win-runtime/*) add_targets "test-whisper.js" ;;
       bridge/*.ts|bridge/*.js) add_targets "test-endpoints.js test-endpoints-container.js" ;;
       web/src/extension-ui.ts) add_targets "test-goals.js test-ui-issues.js test-extension-errors.js test-ext-dialog-page.js" ;;
@@ -971,6 +971,8 @@ if [ -n "$SPATH" ]; then
     # cannot run here - that is a skip, not a failure.
     skip_ok "llama probe: one probe on open, an empty answer cached, retries only on the providers tab" \
         node "$V/test-llama-probe.js" "$BROWSER"
+    run "llama.cpp: probing includes the new default port 9931" \
+        node "$V/test-llama-ports.js"
     # Issue #61: a starred model is pinned to the top of the picker and the
     # setting survives a reload (the bridge's copy, not just localStorage).
     run "favourites: a starred model is pinned at the top and survives a reload" \

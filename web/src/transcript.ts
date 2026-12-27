@@ -42,7 +42,7 @@ export function takeForkable(text?: any) {
  * is left. Both a person's upload and the agent's own reference_file tool produce
  * them, so both readers use this rather than each keeping its own idea of the
  * format. */
-function splitAttachmentRefs(text?: any) {
+export function splitAttachmentRefs(text?: any) {
   const refs: any[] = [];
   const body = String(text ?? '').replace(/^\[Attached (video|audio|image|pdf|file): (.*?) → (.*?)\]$/gm, (_m?: any, kind?: any, name?: any, p?: any) => {
     refs.push({ kind, name, path: p });
@@ -81,17 +81,10 @@ export async function revealReference(realPath?: any, shownPath?: any) {
   await revealNow(realPath, shownPath);
 }
 
-/* Can the bridge actually serve this path? It serves its uploads directory and
- * nothing outside it, while reference_file accepts any path inside the working
- * directory - so an ordinary project file produced a link or a player whose fetch
- * 403s. Probing before handing the reader a control means nothing on screen fails
- * quietly: a file the bridge cannot serve is named, and the folder is offered
- * instead. (issue #11)
- *
- * This is deliberately not "serve the workspace too". That would be the other way
- * to close this finding, and it is the bridge's call to make, not the page's: it
- * widens what an HTTP endpoint will read off disk from one directory to the whole
- * working tree. The page reports the gap instead of opening it. */
+/* Can the bridge actually serve this path? reference_file accepts files anywhere
+ * on this machine (#49) and the bridge's reference route serves them too; probing
+ * before handing the reader a control still catches a missing/unreadable file so
+ * nothing fails quietly. */
 async function bridgeCanServe(url?: any): Promise<boolean> {
   try {
     const r: any = await fetch(url, { method: 'GET', headers: { Range: 'bytes=0-0' }, cache: 'no-store' });
@@ -105,7 +98,92 @@ async function bridgeCanServe(url?: any): Promise<boolean> {
  * touch adjacent lines, so expect a small conflict; the resolution is both - keep
  * this branch's audio branch and reveal buttons, and #8's shownName/shownPath.
  */
-export function attachmentRefNode(ref?: any) {
+/* A text reference loads a bounded slice of the file through the same route
+ * the link uses and draws it in place. The route reports text MIME (including
+ * sniffed extension-less/source files); binary references skip this entirely.
+ * 256 KiB is enough to read a file in the transcript without pulling a whole
+ * log or archive into the page; the note says when it was cut. */
+const TEXT_PREVIEW_BYTES = 256 * 1024;
+const TEXT_PREVIEW_MIME = /^(?:text\/|application\/(?:json|xml|javascript|x-javascript|x-sh|x-yaml|x-httpd-php|ecmascript))/i;
+
+async function attachTextPreview(wrap?: any, url?: any) {
+  try {
+    const res: any = await fetch(url, {
+      headers: { Range: `bytes=0-${TEXT_PREVIEW_BYTES - 1}` },
+      cache: 'no-store',
+    });
+    if (!res || !res.ok) return;
+    const type = String(res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    const knownText = !type || TEXT_PREVIEW_MIME.test(type);
+    // An older bridge (or an unknown extension served as octet-stream) still
+    // provides the bytes; sniff them so text references embed without waiting
+    // for a bridge restart.
+    if (!knownText && type !== 'application/octet-stream') return;
+    let raw = await res.text();
+    if (!raw || raw.indexOf('\u0000') >= 0) return;
+    if (!knownText) {
+      const sample = raw.slice(0, 4096);
+      let control = 0, replacement = 0;
+      for (let i = 0; i < sample.length; i++) {
+        const c = sample.charCodeAt(i);
+        if (c === 0xFFFD) replacement++;
+        else if (c < 7 || (c > 13 && c < 32)) control++;
+      }
+      if (control > Math.max(2, sample.length * 0.02)
+        || replacement > Math.max(1, sample.length * 0.02)) return;
+    }
+    let truncated = false;
+    if (raw.length > TEXT_PREVIEW_BYTES) { raw = raw.slice(0, TEXT_PREVIEW_BYTES); truncated = true; }
+    const range = String(res.headers.get('content-range') || '');
+    const m = /bytes\s+\d+-\d+\/(\d+)/i.exec(range);
+    if (m && Number(m[1]) > TEXT_PREVIEW_BYTES) truncated = true;
+    const pre = el('pre', 'msg-ref-text');
+    pre.textContent = redactText(raw);
+    pre.title = 'Contents of the referenced text file';
+    wrap.appendChild(pre);
+    if (truncated) {
+      wrap.appendChild(el('div', 'msg-ref-text-note',
+        `Text preview truncated — showing the first ${Math.round(TEXT_PREVIEW_BYTES / 1024)} KB of ${m && m[1] ? m[1] : 'the'} file.`));
+    }
+  } catch { /* no preview for a missing/unreadable file; the link above remains */ }
+}
+
+function makeImageGallery(refs?: any[]) {
+  const items = (refs || []).map((ref?: any) => ({
+    url: api(`/api/reference-file?path=${encodeURIComponent(ref.path)}`),
+    name: redactText(ref.name || ''),
+  }));
+  const wrap = el('div', 'msg-ref-gallery');
+  (refs || []).forEach((ref?: any, index?: any) => {
+    const node = attachmentRefNode(ref, { gallery: items, index });
+    node.classList.add('msg-ref-gallery-item');
+    wrap.appendChild(node);
+  });
+  return wrap;
+}
+
+/* Draw references in order, putting adjacent images into one thumbnail row
+ * (click any image to open the gallery and use its arrows to move between
+ * them) instead of a tall column of full-size embeds. */
+export function appendReferenceNodes(parent?: any, refs?: any[]) {
+  if (!parent) return;
+  let images: any[] = [];
+  const flush = () => {
+    if (!images.length) return;
+    if (images.length === 1) parent.appendChild(attachmentRefNode(images[0]));
+    else parent.appendChild(makeImageGallery(images));
+    images = [];
+  };
+  for (const ref of refs || []) {
+    if (!ref) continue;
+    if (ref.kind === 'image') { images.push(ref); continue; }
+    flush();
+    parent.appendChild(attachmentRefNode(ref));
+  }
+  flush();
+}
+
+export function attachmentRefNode(ref?: any, opts?: any) {
   const wrap = el('div', 'msg-attach');
   wrap.dataset.revealPath = String(ref.path || '');
   wrap.dataset.revealName = String(ref.name || '');
@@ -125,7 +203,13 @@ export function attachmentRefNode(ref?: any) {
     img.loading = 'lazy';
     img.src = url;
     img.title = 'Click to view the image';
-    img.onclick = (e?: any) => { e.stopPropagation(); zoomImage(url); };
+    const gallery = opts && Array.isArray(opts.gallery) && opts.gallery.length > 1 ? opts.gallery : null;
+    const index = opts && Number.isFinite(Number(opts.index)) ? Number(opts.index) : 0;
+    img.onclick = (e?: any) => {
+      e.stopPropagation();
+      if (gallery) zoomImage(url, { images: gallery, index });
+      else zoomImage(url);
+    };
     img.onerror = () => {
       img.remove();
       wrap.appendChild(el('div', 'msg-attach-bad',
@@ -147,7 +231,7 @@ export function attachmentRefNode(ref?: any) {
        * which it is saves the reader chasing a broken player. */
       v.remove();
       wrap.appendChild(el('div', 'msg-attach-bad',
-        `${shownName} — the bridge cannot serve this path (it serves its uploads directory only). ${shownPath}`));
+        `${shownName} — the bridge cannot serve this path. ${shownPath}`));
     };
     wrap.appendChild(v);
     wrap.appendChild(el('div', 'msg-attach-name', shownName));
@@ -164,7 +248,7 @@ export function attachmentRefNode(ref?: any) {
     au.onerror = () => {
       au.remove();
       wrap.appendChild(el('div', 'msg-attach-bad',
-        `${shownName} — the bridge cannot serve this path (it serves its uploads directory only). ${shownPath}`));
+        `${shownName} — the bridge cannot serve this path. ${shownPath}`));
     };
     wrap.appendChild(au);
     wrap.appendChild(el('div', 'msg-attach-name', shownName));
@@ -184,10 +268,11 @@ export function attachmentRefNode(ref?: any) {
       window.open(url, '_blank', 'noreferrer');
       return;
     }
-    toast(`${shownName} is not in the bridge's uploads directory, so it cannot be opened here. Showing the folder instead.`, 'warning');
+    toast(`${shownName} cannot be served by the bridge, so it cannot be opened here. Showing the folder instead.`, 'warning');
     await revealNow(ref.path, ref.path);
   });
   wrap.appendChild(a);
+  if (ref.kind === 'file') void attachTextPreview(wrap, url);
   return wrap;
 }
 
@@ -233,7 +318,7 @@ export function renderUserMessage(msg?: any) {
     refs.push({ kind, name, path: p });
     return '';
   }).replace(/\n{3,}/g, '\n\n').trim();
-  for (const ref of refs) bubble.appendChild(attachmentRefNode(ref));
+  appendReferenceNodes(bubble, refs);
   if (bodyText) {
     const body = el('div', 'md');
     body.innerHTML = renderMarkdown(bodyText).replace(/^<p>/, '').replace(/<\/p>$/, '');
@@ -359,6 +444,8 @@ export function makeErrorBlock(msg?: any) {
 function appendReferenceResultsInto(box?: any, results?: any[]) {
   if (!box || !Array.isArray(results)) return;
   const seen = box._refIds || (box._refIds = new Set());
+  const refsOut: any[] = [];
+  const bodies: string[] = [];
   for (const r of results) {
     if (!r) continue;
     const id = r.toolCallId != null ? String(r.toolCallId) : '';
@@ -367,12 +454,14 @@ function appendReferenceResultsInto(box?: any, results?: any[]) {
     const { refs, body } = splitAttachmentRefs(raw);
     if (!refs.length && !body) continue;
     if (id) seen.add(id);
-    for (const ref of refs) box.appendChild(attachmentRefNode(ref));
-    if (body) {
-      const d = el('div', 'md');
-      d.innerHTML = renderMarkdown(body);
-      box.appendChild(d);
-    }
+    for (const ref of refs) refsOut.push(ref);
+    if (body) bodies.push(body);
+  }
+  appendReferenceNodes(box, refsOut);
+  for (const body of bodies) {
+    const d = el('div', 'md');
+    d.innerHTML = renderMarkdown(body);
+    box.appendChild(d);
   }
 }
 
@@ -518,7 +607,7 @@ export function renderAssistantMessage(msg?: any, timing?: any, opts: any = {}) 
        * reference_file tool (issue #11) emits them from the agent's side, and
        * without this an agent's reference arrived as a path in prose. */
       const { refs, body } = splitAttachmentRefs(block.text);
-      for (const ref of refs) bubble.appendChild(attachmentRefNode(ref));
+      appendReferenceNodes(bubble, refs);
       if (body) {
         const d = el('div', 'md');
         d.innerHTML = renderMarkdown(body);
@@ -800,7 +889,7 @@ export function renderReferenceResult(msg?: any): boolean {
   const ts = msg && msg.timestamp ? msg.timestamp : Date.now();
   const { root, bubble } = makeMsgShell('assistant', timeStr(ts));
   if (id) root.dataset.refTool = id;
-  for (const ref of refs) bubble.appendChild(attachmentRefNode(ref));
+  appendReferenceNodes(bubble, refs);
   if (body) { const d = el('div', 'md'); d.innerHTML = renderMarkdown(body); bubble.appendChild(d); }
   host.appendChild(root);
   scrollBottom();
@@ -955,7 +1044,7 @@ export function fillToolResultBody(box?: any, msg?: any) {
       box.appendChild(document.createTextNode(s.endsWith('\n') ? s.slice(0, -1) : s));
       return;
     }
-    for (const ref of refs) { sep(); box.appendChild(attachmentRefNode(ref)); }
+    if (refs.length) { sep(); appendReferenceNodes(box, refs); wrote = true; }
     if (body) {
       const s = redactText(body);
       sep();
@@ -1975,20 +2064,55 @@ export let adoptedMessages: any = null;
 
 /* Full-size view of an image. The old version reused the drag-and-drop overlay,
  * which is pointer-events: none, so it could never be closed. */
-export function zoomImage(src?: any) {
+export function zoomImage(src?: any, opts?: any) {
+  const source = opts && Array.isArray(opts.images) && opts.images.length ? opts.images : [src];
+  const items = source.map((it?: any) => {
+    if (it && typeof it === 'object') return { url: String(it.url || it.src || ''), name: redactText(it.name || '') };
+    return { url: String(it || ''), name: '' };
+  }).filter((it?: any) => it.url);
+  if (!items.length) return;
+  let index = opts && Number.isFinite(Number(opts.index)) ? Number(opts.index) : 0;
+  index = Math.max(0, Math.min(items.length - 1, index));
   const ov = el('div', 'img-zoom');
   const img = el('img');
-  img.src = src;
   const close = el('button', 'img-zoom-close', '✕');
   close.title = 'Close (Esc)';
-  close.onclick = (e?: any) => { e.stopPropagation(); ov.remove(); };
-  ov.append(img, close);
-  ov.onclick = (e?: any) => { if (e.target !== img) ov.remove(); };
+  let prev: any = null, next: any = null, count: any = null;
+  const show = () => {
+    const it = items[index];
+    img.src = it.url;
+    img.alt = it.name || '';
+    img.title = it.name || '';
+    if (count) count.textContent = `${index + 1} / ${items.length}${it.name ? ` — ${it.name}` : ''}`;
+  };
+  const closeViewer = () => {
+    document.removeEventListener('keydown', onKey);
+    ov.remove();
+  };
+  close.onclick = (e?: any) => { e.stopPropagation(); closeViewer(); };
+  if (items.length > 1) {
+    prev = el('button', 'img-zoom-prev', '←');
+    prev.type = 'button'; prev.title = 'Previous image (Left arrow)'; prev.setAttribute('aria-label', 'Previous image');
+    next = el('button', 'img-zoom-next', '→');
+    next.type = 'button'; next.title = 'Next image (Right arrow)'; next.setAttribute('aria-label', 'Next image');
+    count = el('div', 'img-zoom-count');
+    prev.onclick = (e?: any) => { e.stopPropagation(); index = (index - 1 + items.length) % items.length; show(); };
+    next.onclick = (e?: any) => { e.stopPropagation(); index = (index + 1) % items.length; show(); };
+  }
   const onKey = (e?: any) => {
     if (!document.body.contains(ov)) { document.removeEventListener('keydown', onKey); return; }
-    if (e.key === 'Escape') { ov.remove(); document.removeEventListener('keydown', onKey); }
+    if (e.key === 'Escape') { closeViewer(); return; }
+    if (items.length > 1 && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      index = (index + (e.key === 'ArrowRight' ? 1 : -1) + items.length) % items.length;
+      show();
+    }
   };
+  ov.onclick = (e?: any) => { if (e.target === ov) closeViewer(); };
+  ov.append(img, close);
+  if (items.length > 1) ov.append(prev, next, count);
   document.addEventListener('keydown', onKey);
+  show();
   document.body.appendChild(ov);
 }
 

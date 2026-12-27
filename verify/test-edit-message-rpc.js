@@ -27,6 +27,8 @@ const entries = [
   { type: 'message', id: 'a1', parentId: 'u1', timestamp: '2026-01-01T00:00:02.000Z', message: { role: 'assistant', content: [{ type: 'text', text: 'old answer' }] } },
   { type: 'message', id: 'u2', parentId: 'a1', timestamp: '2026-01-01T00:00:03.000Z', message: { role: 'user', content: [{ type: 'text', text: 'next' }] } },
   { type: 'message', id: 'a2', parentId: 'u2', timestamp: '2026-01-01T00:00:04.000Z', message: { role: 'assistant', content: [{ type: 'text', text: 'second' }] } },
+  { type: 'message', id: 'u3', parentId: 'a2', timestamp: '2026-01-01T00:00:05.000Z', message: { role: 'user', content: [{ type: 'text', text: 'think about it' }] } },
+  { type: 'message', id: 'a3', parentId: 'u3', timestamp: '2026-01-01T00:00:06.000Z', message: { role: 'assistant', content: [{ type: 'thinking', thinking: 'old thoughts' }, { type: 'text', text: 'old reasoning answer' }] } },
 ];
 fs.writeFileSync(source, [JSON.stringify(header), ...entries.map((e) => JSON.stringify(e))].join('\n') + '\n');
 const before = fs.readFileSync(source);
@@ -94,12 +96,12 @@ const getJson = (p) => new Promise((res, rej) => {
   if (!fs.existsSync(out.sessionFile)) { console.error('FAIL: session file missing after edit'); cleanup(); process.exit(1); }
   const lines = fs.readFileSync(out.sessionFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   const ids = lines.slice(1).map((e) => e.id);
-  if (JSON.stringify(ids) !== JSON.stringify(['u1', 'a1', 'u2', 'a2'])) { console.error('FAIL: in-place edit changed the session tail: ' + JSON.stringify(ids)); cleanup(); process.exit(1); }
+  if (JSON.stringify(ids) !== JSON.stringify(['u1', 'a1', 'u2', 'a2', 'u3', 'a3'])) { console.error('FAIL: in-place edit changed the session tail: ' + JSON.stringify(ids)); cleanup(); process.exit(1); }
   const edited = lines.find((e) => e.id === 'a1');
   if (!edited || !edited.message || JSON.stringify(edited.message.content) !== JSON.stringify([{ type: 'text', text: 'the edited assistant answer' }])) {
     console.error('FAIL: edited assistant content wrong: ' + JSON.stringify(edited)); cleanup(); process.exit(1);
   }
-  if (lines.slice(1).some((e) => e.message && e.message.role === 'user' && e.id !== 'u1' && e.id !== 'u2')) {
+  if (lines.slice(1).some((e) => e.message && e.message.role === 'user' && e.id !== 'u1' && e.id !== 'u2' && e.id !== 'u3')) {
     console.error('FAIL: edit_message_at added a user message'); cleanup(); process.exit(1);
   }
   if (!lines.find((e) => e.id === 'a2') || lines.find((e) => e.id === 'a2').message.content[0].text !== 'second') {
@@ -115,6 +117,19 @@ const getJson = (p) => new Promise((res, rej) => {
   }
   const bad = await req({ type: 'edit_message_at', entryId: 'u1', text: 'not allowed' });
   if (bad.success) { console.error('FAIL: editing a user entry was accepted'); cleanup(); process.exit(1); }
+
+  /* Editing an assistant response's thinking block alongside its text (#51). */
+  const thinkingEdit = await req({ type: 'edit_message_at', entryId: 'a3', text: 'new reasoning answer', thinking: ['new thoughts'] });
+  if (!thinkingEdit.success) { console.error('FAIL: thinking edit RPC failed: ' + JSON.stringify(thinkingEdit)); cleanup(); process.exit(1); }
+  const afterThink = fs.readFileSync(source, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const a3 = afterThink.find((e) => e.id === 'a3');
+  const blocks = (a3 && a3.message && a3.message.content) || [];
+  if (blocks.length !== 2 || blocks[0].type !== 'thinking' || blocks[0].thinking !== 'new thoughts' || blocks[1].type !== 'text' || blocks[1].text !== 'new reasoning answer') {
+    console.error('FAIL: thinking/text edit produced wrong content: ' + JSON.stringify(blocks)); cleanup(); process.exit(1);
+  }
+  if (!afterThink.find((e) => e.id === 'a2') || afterThink.find((e) => e.id === 'u3').message.content[0].text !== 'think about it') {
+    console.error('FAIL: thinking edit changed earlier tail'); cleanup(); process.exit(1);
+  }
   ws.close();
   cleanup();
   console.log('PASS edit message RPC: assistant entry rewritten in place, tail preserved, backup kept, no user prompt added');

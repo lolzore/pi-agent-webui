@@ -1342,6 +1342,7 @@ const uploadRoutes = uploadRoutesFactory({
   crypto: crypto,
   fs: fs,
   http: http,
+  os: os,
   path: path,
 });
 const websearchRoutes = websearchRoutesFactory({

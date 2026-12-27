@@ -868,7 +868,13 @@ export function paintLive() {
     if (cut > L.paintedUpTo) {
       if (!L.stableEl) {
         L.stableEl = el('div', 'md-stable');
-        L.md.appendChild(L.stableEl);
+        /* The tail element is created on the first paint (which may have had no
+         * blank line yet, so no stable element existed then). Appending stable
+         * after it put the *newer* tail paragraph above the committed text until
+         * the final full render fixed the order (issue #55). Stable always
+         * belongs before the unfinished tail. */
+        if (L.tailEl) L.md.insertBefore(L.stableEl, L.tailEl);
+        else L.md.appendChild(L.stableEl);
       }
       // beforeend: parses the new segment only, leaves what is already there alone
       L.stableEl.insertAdjacentHTML('beforeend', renderMarkdown(L.text.slice(L.paintedUpTo, cut)));

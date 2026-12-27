@@ -105,7 +105,12 @@ const getJson = (p) => new Promise((res, rej) => {
       return Promise.resolve({});
     };
     const realSend = sendPrompt;
-    sendPrompt = (text) => { sent.push(String(text == null ? '' : text)); return Promise.resolve(); };
+    const sentArgs = [];
+    sendPrompt = (text, images) => {
+      sent.push(String(text == null ? '' : text));
+      sentArgs.push({ text: String(text == null ? '' : text), images: (images || []).map((a) => ({ type: a.type, kind: a.kind, name: a.name, path: a.path, hasData: !!a.data })) });
+      return Promise.resolve();
+    };
     const realFetch = window.fetch;
     window.fetch = async (url, opts) => {
       const u = String(url || '');
@@ -210,6 +215,55 @@ const getJson = (p) => new Promise((res, rej) => {
       for (let i = 0; i < 30 && !responses.length; i++) await wait(20);
       await wait(40);
       out.reEditCalls = calls.filter((m) => m.type === 'edit_message_at').map((m) => ({ entryId: m.entryId, text: m.text }));
+
+      // 8. editing an assistant response includes its thinking block(s).
+      host.replaceChildren();
+      calls.length = 0; sent.length = 0; responses.length = 0; sentArgs.length = 0;
+      const thinkingMsg = { role: 'assistant', timestamp: Date.now(), entryId: 'a2', content: [{ type: 'thinking', thinking: 'old thought' }, { type: 'text', text: 'the visible reply' }] };
+      renderAssistantMessage(thinkingMsg);
+      const thinkingRow = host.querySelector('.msg.assistant');
+      await startAssistantEdit(thinkingMsg, thinkingRow);
+      const thinkArea = thinkingRow.querySelector('.inline-edit-thinking');
+      const thinkText = thinkingRow.querySelector('.inline-edit-text');
+      out.thinkingEditor = !!(thinkArea && thinkText) && thinkArea.value === 'old thought' && thinkText.value === 'the visible reply';
+      if (thinkArea) thinkArea.value = 'new thought';
+      if (thinkText) thinkText.value = 'the edited reply';
+      const thinkSave = thinkingRow.querySelector('.inline-edit-save');
+      if (thinkSave) thinkSave.click();
+      for (let i = 0; i < 30 && !responses.length; i++) await wait(20);
+      await wait(40);
+      out.thinkingSaveCalls = responses.map((m) => ({ entryId: m.entryId, text: m.text, thinking: m.thinking }));
+
+      // 9. startEdit restores images and file reference attachments from the message.
+      S.isStreaming = false;
+      host.replaceChildren();
+      const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=';
+      const userContent = [
+        { type: 'image', data: png, mimeType: 'image/png' },
+        { type: 'text', text: 'look at this\\n\\n[Attached file: notes.md → /tmp/notes.md]' },
+      ];
+      const userMsg = { role: 'user', timestamp: Date.now(), content: userContent };
+      renderUserMessage(userMsg);
+      S.forkEntries = [{ entryId: 'u-att', text: 'look at this\\n\\n[Attached file: notes.md → /tmp/notes.md]' }];
+      S.forkable = [];
+      composer.value = 'prior draft';
+      S.attachments = [{ type: 'file', kind: 'file', name: 'prior.txt', path: '/tmp/prior.txt' }];
+      calls.length = 0; sent.length = 0; sentArgs.length = 0; responses.length = 0;
+      await startEdit(userMsg, 0);
+      const restored = S.attachments.map((a) => ({ type: a.type, kind: a.kind, name: a.name, path: a.path, hasData: !!a.data }));
+      out.editRestoredText = composer.value;
+      out.editRestoredAttachments = restored;
+      out.editAttachmentChips = document.querySelectorAll('#attachments .attachment').length;
+      // cancel restores the prior draft and its attachment
+      const cancelEditBtn = document.getElementById('btn-cancel-edit');
+      if (cancelEditBtn) cancelEditBtn.click();
+      out.cancelDraftText = composer.value;
+      out.cancelDraftAttachments = S.attachments.map((a) => a.name);
+      // edit again and send: the edited prompt carries the restored image + file
+      await startEdit(userMsg, 0);
+      composer.value = 'edited with attachments';
+      await finishEdit('edited with attachments');
+      out.editSendArgs = sentArgs.slice();
     } finally {
       rpc = realRpc;
       sendPrompt = realSend;
@@ -243,6 +297,30 @@ const getJson = (p) => new Promise((res, rej) => {
     res.reEditOpen === true && res.reEditCalls && res.reEditCalls.length === 1 &&
     res.reEditCalls[0].entryId === 'a1' && res.reEditCalls[0].text === 'the second edit',
     { open: res.reEditOpen, calls: res.reEditCalls });
+  want('the inline editor exposes the agent thinking block for editing',
+    res.thinkingEditor === true, res.thinkingEditor);
+  want('saving sends edited thinking and text together',
+    res.thinkingSaveCalls && res.thinkingSaveCalls.length === 1 &&
+    res.thinkingSaveCalls[0].text === 'the edited reply' &&
+    res.thinkingSaveCalls[0].thinking && res.thinkingSaveCalls[0].thinking.join('|') === 'new thought',
+    res.thinkingSaveCalls);
+  want('editing a sent user message restores its images and file attachments',
+    res.editRestoredText === 'look at this' &&
+    res.editRestoredAttachments && res.editRestoredAttachments.length === 2 &&
+    res.editRestoredAttachments.some((a) => a.type === 'image' && a.hasData === true) &&
+    res.editRestoredAttachments.some((a) => a.type === 'file' && a.path === '/tmp/notes.md'),
+    res.editRestoredAttachments);
+  want('...shows them as composer chips', res.editAttachmentChips === 2, res.editAttachmentChips);
+  want('cancelling restores the draft and its previous attachments',
+    res.cancelDraftText === 'prior draft' && res.cancelDraftAttachments && res.cancelDraftAttachments.join(',') === 'prior.txt',
+    { text: res.cancelDraftText, attachments: res.cancelDraftAttachments });
+  want('sending the edited message includes the restored image and file attachments',
+    res.editSendArgs && res.editSendArgs.length === 1 &&
+    res.editSendArgs[0].text === 'edited with attachments' &&
+    res.editSendArgs[0].images && res.editSendArgs[0].images.length === 2 &&
+    res.editSendArgs[0].images.some((a) => a.type === 'image' && a.hasData === true) &&
+    res.editSendArgs[0].images.some((a) => a.type === 'file' && a.path === '/tmp/notes.md'),
+    res.editSendArgs);
 
   let bad = 0;
   for (const c of checks) {

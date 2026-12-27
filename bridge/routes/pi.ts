@@ -206,6 +206,27 @@ function piImagesConfig(settings?: any) {
   return { blockImages: i.blockImages === true };
 }
 
+/* Scoped models: the WebUI hides the models the reader unchecked. pi's own
+ * `enabledModels` is an allowlist, which cannot express "all current models
+ * except these" and would hide new models added later; so the exclusions live
+ * in `webui.hiddenModels` and `enabledModels` is kept in sync with the models
+ * that are currently available (issue #56). Keys in hiddenModels use the
+ * WebUI's `provider||modelId` form; enabledModels uses pi's `provider/modelId`. */
+function hasControlChars(value?: any) {
+  const text = String(value == null ? '' : value);
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c < 32 || c === 127) return true;
+  }
+  return false;
+}
+function piScopedModelsConfig(settings?: any) {
+  const w = (settings && typeof settings.webui === 'object' && settings.webui) || {};
+  const hidden = Array.isArray(w.hiddenModels) ? w.hiddenModels.filter((x?: any) => typeof x === 'string') : [];
+  const enabled = Array.isArray(settings && settings.enabledModels) ? settings.enabledModels.filter((x?: any) => typeof x === 'string') : null;
+  return { hidden, enabledModels: enabled };
+}
+
 /* pi's override resolution, reduced to what a single row needs: is this resource
  * enabled? `rel` is the path relative to the agent dir, posix-separated. */
 function resourceEnabled(patterns?: any, rel?: any, name?: any) {
@@ -234,6 +255,97 @@ function setResourceOverride(list?: any, rel?: any, enabled?: any) {
   if (enabled === null) return keep;
   keep.push(`${enabled ? '+' : '-'}${rel}`);
   return keep;
+}
+
+/* ── package entries (#59): enable/disable and real removal ─────────────
+ * A package can be disabled without uninstalling it by switching its
+ * settings.json entry to the object form pi already supports with
+ * `autoload: false` (no resource patterns => pi loads nothing from it).
+ * Removing deletes the installed copy under the agent dir for npm/git sources;
+ * a local-path package's source directory is never deleted. */
+function packageSourceOf(p?: any) {
+  return typeof p === 'string' ? p : (p && typeof p === 'object' && typeof p.source === 'string' ? p.source : '');
+}
+function packageDisabled(p?: any) {
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return false;
+  if (p.autoload !== false) return false;
+  for (const key of ['extensions', 'skills', 'prompts', 'themes']) {
+    const list = p[key];
+    if (Array.isArray(list) && list.some((x?: any) => typeof x === 'string' && x && !x.startsWith('-') && !x.startsWith('!'))) return false;
+  }
+  return true;
+}
+function packageRows(settings?: any) {
+  return (Array.isArray(settings && settings.packages) ? settings.packages : []).map((p?: any, i?: any) => ({
+    index: i,
+    source: packageSourceOf(p),
+    form: typeof p === 'string' ? 'string' : 'object',
+    enabled: !packageDisabled(p),
+    filters: (p && typeof p === 'object')
+      ? Object.fromEntries(Object.entries(p).filter(([k]: any) => k !== 'source'))
+      : null,
+  }));
+}
+/* Where pi installs a package, and whether removing it is safe. npm packages
+ * live under <agentDir>/npm/node_modules/<name>; git packages under
+ * <agentDir>/git/<host>/<path>. Both are checked to stay inside their roots. */
+function packageInstallDir(source?: any) {
+  const src = String(source || '');
+  if (src.startsWith('npm:')) {
+    const spec = src.slice(4).trim();
+    const m = /^(@?[^@]+(?:\/[^@]+)?)(?:@(.+))?$/.exec(spec);
+    if (!m) return null;
+    const name = m[1];
+    if (!/^(?:@[A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]+$/.test(name)) return null;
+    const root = path.resolve(PI_AGENT_DIR, 'npm', 'node_modules');
+    const full = path.resolve(root, ...name.split('/'));
+    if (!full.startsWith(root + path.sep)) return null;
+    return { type: 'npm', name, root, path: full };
+  }
+  if (src.startsWith('git:')) {
+    let rest = src.slice(4);
+    const at = rest.lastIndexOf('@');
+    if (at > rest.indexOf('/')) rest = rest.slice(0, at);
+    const parts = rest.split('/').filter(Boolean);
+    if (parts.length < 3) return null;
+    const host = parts[0];
+    const rel = parts.slice(1).join('/');
+    if (host.includes('..') || rel.split('/').some((q?: any) => q === '..' || q === '.')) return null;
+    const root = path.resolve(PI_AGENT_DIR, 'git');
+    const full = path.resolve(root, host, ...rel.split('/'));
+    if (!full.startsWith(root + path.sep)) return null;
+    return { type: 'git', host, root, path: full };
+  }
+  return null;
+}
+function removePackageInstall(source?: any) {
+  const info = packageInstallDir(source);
+  if (!info) return null;
+  if (!fs.existsSync(info.path)) return null;
+  fs.rmSync(info.path, { recursive: true, force: true });
+  if (info.type === 'npm') {
+    // Drop the dependency from the managed npm project so a later install does
+    // not keep a stale package around in package.json.
+    try {
+      const pj = path.join(PI_AGENT_DIR, 'npm', 'package.json');
+      const j = JSON.parse(fs.readFileSync(pj, 'utf8'));
+      if (j && j.dependencies && typeof j.dependencies === 'object' && info.name && j.dependencies[info.name] !== undefined) {
+        delete j.dependencies[info.name];
+        writeJsonAtomic(pj, j);
+      }
+    } catch { /* no package.json or unreadable; files are already gone */ }
+  } else if (info.type === 'git') {
+    // Prune empty parent dirs left behind, stopping at the git root.
+    let dir = path.dirname(info.path);
+    while (dir.startsWith(info.root + path.sep) && dir !== info.root) {
+      try {
+        if (fs.readdirSync(dir).length) break;
+        fs.rmdirSync(dir);
+      } catch { break; }
+      dir = path.dirname(dir);
+    }
+  }
+  return info.path;
 }
 
 /* Loose resources: a .ts/.js file (or a directory holding one) under extensions/,
@@ -490,8 +602,9 @@ if (req.url.startsWith('/api/pi-config')) {
       const hasCompaction = j && typeof j.compaction === 'object' && j.compaction !== null;
       const hasImages = j && typeof j.images === 'object' && j.images !== null;
       const hasHttp = j && j.httpIdleTimeoutMs !== undefined;
-      if (!hasCompaction && !hasImages && !hasHttp) {
-        jsonOut(res, 400, { ok: false, error: 'expected compaction, images and/or httpIdleTimeoutMs' });
+      const hasScoped = j && typeof j.scopedModels === 'object' && j.scopedModels !== null;
+      if (!hasCompaction && !hasImages && !hasHttp && !hasScoped) {
+        jsonOut(res, 400, { ok: false, error: 'expected compaction, images, scopedModels and/or httpIdleTimeoutMs' });
         return;
       }
       const settings = readPiSettings();
@@ -515,6 +628,49 @@ if (req.url.startsWith('/api/pi-config')) {
         if (!settings.images || typeof settings.images !== 'object') settings.images = {};
         settings.images.blockImages = j.images.blockImages;
       }
+      if (hasScoped) {
+        const sc = j.scopedModels;
+        const hiddenRaw = sc.hidden !== undefined ? sc.hidden : sc.hiddenModels;
+        if (!Array.isArray(hiddenRaw)) {
+          jsonOut(res, 400, { ok: false, error: 'scopedModels.hidden must be an array of model keys' });
+          return;
+        }
+        const hidden: string[] = [];
+        for (const raw of hiddenRaw.slice(0, 5000)) {
+          if (typeof raw !== 'string' || !raw.trim() || raw.length > 500 || hasControlChars(raw)) {
+            jsonOut(res, 400, { ok: false, error: 'invalid model key in scopedModels.hidden' });
+            return;
+          }
+          const key = raw.trim();
+          if (!hidden.includes(key)) hidden.push(key);
+        }
+        if (!settings.webui || typeof settings.webui !== 'object' || Array.isArray(settings.webui)) settings.webui = {};
+        if (hidden.length) settings.webui.hiddenModels = hidden;
+        else delete settings.webui.hiddenModels;
+        if (!Object.keys(settings.webui).length) delete settings.webui;
+        if (Array.isArray(sc.models)) {
+          const allKeys: string[] = [];
+          for (const raw of sc.models.slice(0, 5000)) {
+            if (typeof raw === 'string' && raw.includes('||')) allKeys.push(raw);
+          }
+          const enabled = allKeys
+            .filter((k) => !hidden.includes(k))
+            .map((k) => {
+              const sep = k.indexOf('||');
+              return `${k.slice(0, sep)}/${k.slice(sep + 2)}`;
+            })
+            .filter((k) => !hasControlChars(k) && k.indexOf('/') > 0 && k.indexOf('/') < k.length - 1);
+          if (hidden.length && enabled.length) settings.enabledModels = [...new Set(enabled)];
+          else delete settings.enabledModels;
+        } else if (Array.isArray(sc.enabledModels)) {
+          const enabled = sc.enabledModels
+            .filter((x: any) => typeof x === 'string' && x.trim())
+            .slice(0, 5000)
+            .map((x: string) => x.trim());
+          if (enabled.length) settings.enabledModels = enabled;
+          else delete settings.enabledModels;
+        }
+      }
       if (hasHttp) {
         const n = j.httpIdleTimeoutMs;
         if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0) {
@@ -527,7 +683,12 @@ if (req.url.startsWith('/api/pi-config')) {
         jsonOut(res, 500, { ok: false, error: e.message });
         return;
       }
-      jsonOut(res, 200, { ok: true, file: PI_SETTINGS_FILE, compaction: piCompactionConfig(settings), images: piImagesConfig(settings), httpIdleTimeoutMs: typeof settings.httpIdleTimeoutMs === 'number' ? settings.httpIdleTimeoutMs : 300000 });
+      jsonOut(res, 200, {
+        ok: true, file: PI_SETTINGS_FILE,
+        compaction: piCompactionConfig(settings), images: piImagesConfig(settings),
+        scopedModels: piScopedModelsConfig(settings),
+        httpIdleTimeoutMs: typeof settings.httpIdleTimeoutMs === 'number' ? settings.httpIdleTimeoutMs : 300000,
+      });
     });
     return;
   }
@@ -537,6 +698,7 @@ if (req.url.startsWith('/api/pi-config')) {
     file: PI_SETTINGS_FILE,
     compaction: piCompactionConfig(settings),
     images: piImagesConfig(settings),
+    scopedModels: piScopedModelsConfig(settings),
     httpIdleTimeoutMs: typeof settings.httpIdleTimeoutMs === 'number' ? settings.httpIdleTimeoutMs : 300000,
   });
   return;
@@ -573,14 +735,7 @@ if (req.url.startsWith('/api/pi-extensions')) {
       dir: r.dir, source: r.source, label: r.label, writable: r.writable,
       count: listLooseResourcesIn('skills', r.dir).length,
     }));
-    const packages = (Array.isArray(settings.packages) ? settings.packages : []).map((p?: any, i?: any) => ({
-      index: i,
-      source: typeof p === 'string' ? p : ((p && p.source) || ''),
-      form: typeof p === 'string' ? 'string' : 'object',
-      filters: (p && typeof p === 'object')
-        ? Object.fromEntries(Object.entries(p).filter(([k]: any) => k !== 'source'))
-        : null,
-    }));
+    const packages = packageRows(settings);
     jsonOut(res, 200, {
       agentDir: PI_AGENT_DIR,
       settingsFile: PI_SETTINGS_FILE,
@@ -667,8 +822,8 @@ if (req.url.startsWith('/api/pi-extensions')) {
       let j: any = null; try { j = JSON.parse(body || '{}'); } catch { j = null; }
       const action = j && String(j.action || '');
       const source = j && typeof j.source === 'string' ? j.source.trim() : '';
-      if (!j || (action !== 'add' && action !== 'remove')) {
-        return jsonOut(res, 400, { error: 'need {action: "add"|"remove", source}' });
+      if (!j || !['add', 'remove', 'disable', 'enable'].includes(action)) {
+        return jsonOut(res, 400, { error: 'need {action: "add"|"remove"|"disable"|"enable", source}' });
       }
       if (!source || source.length > 300) return jsonOut(res, 400, { error: 'need a source' });
       /* A source beginning with "-" is read by npm as a flag rather than a package
@@ -678,21 +833,57 @@ if (req.url.startsWith('/api/pi-extensions')) {
       if (/[\u0000-\u001f]/.test(source)) return jsonOut(res, 400, { error: 'a package source cannot contain control characters' });
       const settings = readPiSettings();
       const list = Array.isArray(settings.packages) ? settings.packages.slice() : [];
-      const sourceOf = (p?: any) => (typeof p === 'string' ? p : ((p && p.source) || ''));
+      const idx = list.findIndex((p?: any) => packageSourceOf(p) === source);
+      let removedPath: any = null;
       if (action === 'remove') {
-        const next = list.filter((p?: any) => sourceOf(p) !== source);
-        if (next.length === list.length) return jsonOut(res, 404, { error: 'that package is not in the list' });
-        settings.packages = next;
-      } else {
-        if (list.some((p?: any) => sourceOf(p) === source)) return jsonOut(res, 409, { error: 'that package is already listed' });
+        if (idx < 0) return jsonOut(res, 404, { error: 'that package is not in the list' });
+        try { removedPath = removePackageInstall(source); }
+        catch (e: any) { return jsonOut(res, 500, { error: 'could not delete the installed package: ' + e.message }); }
+        list.splice(idx, 1);
+        if (settings.webui && typeof settings.webui === 'object' && settings.webui.disabledPackageEntries) {
+          delete settings.webui.disabledPackageEntries[source];
+          if (!Object.keys(settings.webui.disabledPackageEntries).length) delete settings.webui.disabledPackageEntries;
+          if (!Object.keys(settings.webui).length) delete settings.webui;
+        }
+        settings.packages = list;
+      } else if (action === 'add') {
+        if (idx >= 0) return jsonOut(res, 409, { error: 'that package is already listed' });
         list.push(source);
+        settings.packages = list;
+      } else {
+        if (idx < 0) return jsonOut(res, 404, { error: 'that package is not in the list' });
+        if (action === 'disable') {
+          if (!packageDisabled(list[idx])) {
+            if (!settings.webui || typeof settings.webui !== 'object' || Array.isArray(settings.webui)) settings.webui = {};
+            if (list[idx] && typeof list[idx] === 'object' && !Array.isArray(list[idx])) {
+              if (!settings.webui.disabledPackageEntries || typeof settings.webui.disabledPackageEntries !== 'object') settings.webui.disabledPackageEntries = {};
+              settings.webui.disabledPackageEntries[source] = list[idx];
+            }
+            list[idx] = { source, autoload: false };
+          }
+        } else {
+          const saved = settings.webui && settings.webui.disabledPackageEntries && settings.webui.disabledPackageEntries[source];
+          if (saved && typeof saved === 'object') {
+            list[idx] = saved;
+            delete settings.webui.disabledPackageEntries[source];
+            if (!Object.keys(settings.webui.disabledPackageEntries).length) delete settings.webui.disabledPackageEntries;
+            if (!Object.keys(settings.webui).length) delete settings.webui;
+          } else if (list[idx] && typeof list[idx] === 'object' && !Array.isArray(list[idx])) {
+            const copy = { ...list[idx] };
+            delete copy.autoload;
+            list[idx] = Object.keys(copy).some((k: any) => k !== 'source') ? copy : source;
+          } else {
+            list[idx] = source;
+          }
+        }
         settings.packages = list;
       }
       if (Array.isArray(settings.packages) && settings.packages.length === 0) delete settings.packages;
       try { writePiSettings(settings); }
       catch (e: any) { return jsonOut(res, 500, { error: 'could not write settings.json: ' + e.message }); }
       jsonOut(res, 200, {
-        ok: true, packages: settings.packages || [],
+        ok: true, packages: packageRows(settings), enabled: action === 'disable' ? false : true,
+        removedFiles: removedPath || null,
         note: action === 'add' ? 'listed in settings.json - pi fetches it the next time it starts, not from here' : undefined,
       });
     });

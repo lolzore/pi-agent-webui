@@ -89,6 +89,67 @@ const getJson = (port, p) => new Promise((res, rej) => {
   if (!gear.svg || gear.text.includes('⚙') || !gear.label) fail('settings button is not a labeled SVG: ' + JSON.stringify(gear));
   ok('settings uses a labeled inline SVG');
 
+  // #55: during streaming, a paragraph after a blank line must not jump above
+  // the already-painted paragraph before the message finishes.
+  const liveOrder = await run(`
+    const host = transcriptHost();
+    host.replaceChildren();
+    startLive();
+    applyDelta({ type: 'text_delta', delta: 'First streamed paragraph' });
+    paintLive();
+    applyDelta({ type: 'text_delta', delta: String.fromCharCode(10, 10) + 'Second streamed paragraph' });
+    paintLive();
+    const md = S.live && S.live.root.querySelector('.md');
+    const stable = md ? md.querySelector('.md-stable') : null;
+    const tail = md ? md.querySelector('.md-tail') : null;
+    const ordered = !!stable && !!tail
+      && (stable.compareDocumentPosition(tail) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+      && md.innerText.indexOf('First streamed paragraph') >= 0
+      && md.innerText.indexOf('Second streamed paragraph') > md.innerText.indexOf('First streamed paragraph');
+    finalizeLive({ role: 'assistant', timestamp: Date.now(), content: [{ type: 'text', text: S.live ? S.live.text : 'First streamed paragraph' + String.fromCharCode(10, 10) + 'Second streamed paragraph' }] });
+    const last = host.lastElementChild; if (last) last.remove();
+    return JSON.stringify({ ordered, stable: !!stable, tail: !!tail });
+  `, 'streaming paragraph order');
+  if (!liveOrder.ordered) fail('streaming markdown rendered the second paragraph above the first: ' + JSON.stringify(liveOrder));
+  ok('streaming markdown keeps paragraph order while the response is in flight');
+
+  // The composer placeholder names whoever the current agent is, follows the
+  // Settings rename (local), and uses the remote instance's own name on switch.
+  const composerPrompt = await run(`
+    const inp = document.getElementById('input');
+    const oldName = SET.agentName;
+    const oldRemote = S.remote;
+    const oldRemoteName = S.remoteName;
+    const oldRemoteLook = S.remoteLook;
+    const probeOrigin = 'http://remote-probe.invalid:3080';
+    const oldCard = S.instanceCards[probeOrigin];
+    const field = document.getElementById('set-agent-name');
+    SET.agentName = 'pi'; applySettings();
+    const initial = inp.placeholder;
+    field.value = 'Nova';
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+    const renamed = inp.placeholder;
+    S.remote = probeOrigin;
+    S.remoteName = 'probe';
+    S.instanceCards[probeOrigin] = { name: 'Desk Agent' };
+    S.remoteLook = null;
+    applySettings();
+    const remote = inp.placeholder;
+    S.remote = oldRemote;
+    S.remoteName = oldRemoteName;
+    S.remoteLook = oldRemoteLook;
+    if (oldCard === undefined) delete S.instanceCards[probeOrigin]; else S.instanceCards[probeOrigin] = oldCard;
+    SET.agentName = oldName;
+    applySettings();
+    const restored = inp.placeholder;
+    return JSON.stringify({ initial, renamed, remote, restored, wantRestored: 'Message ' + ((oldName || '').trim() || 'pi') });
+  `, 'composer placeholder');
+  if (composerPrompt.initial !== 'Message pi') fail('composer placeholder does not name the default agent: ' + JSON.stringify(composerPrompt));
+  if (composerPrompt.renamed !== 'Message Nova') fail('composer placeholder did not follow the Settings rename: ' + JSON.stringify(composerPrompt));
+  if (composerPrompt.remote !== 'Message Desk Agent') fail('composer placeholder did not use the remote instance agent name: ' + JSON.stringify(composerPrompt));
+  if (composerPrompt.restored !== composerPrompt.wantRestored) fail('composer placeholder did not restore with the agent name: ' + JSON.stringify(composerPrompt));
+  ok('composer placeholder says "Message {agent name}" and follows local/remote names');
+
   // local-only rows are gone, extension commands still have a path.
   const slash = await run(`
     const names = LOCAL_COMMANDS.map((c) => c.name);

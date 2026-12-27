@@ -35,6 +35,8 @@ export const S: Record<string, any> = {
   editMode: null,          // {entryId, originalText}
   attachments: [],         // [{data, mimeType, name}]
   models: [],
+  scopedHiddenModels: [],   // provider||id keys hidden by the Pi tab's scoped-models setting (#56)
+  scopedSyncSig: '',        // last enabledModels set posted to pi, avoids a write on every refresh
   levels: [],
   instanceStatus: {},       // instance url -> {ok, busy, name} for the switcher
   instanceCards: {},        // instance url -> {name, avatar} from /api/instance-card

@@ -332,6 +332,27 @@ body.sidebar-hidden #sidebar { display: none; }
 /* The gamer speed row is two cells (label + slider); keeping it in one wrapper
    would leave a gap in the label column. */
 .pretty-select { min-width: 140px; max-width: 100%; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Scoped models in Settings > Pi (issue #56). */
+.scoped-models-row { flex-wrap: wrap; gap: 6px; align-items: center; }
+.scoped-models-summary { flex: 1; min-width: 110px; }
+.scoped-models-row .btn:disabled { opacity: .5; cursor: default; }
+#scoped-models-dialog { width: min(620px, 94vw); }
+.scoped-dialog-tools { display: flex; gap: 6px; align-items: center; margin: 10px 0 8px; }
+.scoped-dialog-tools input[type="search"] { flex: 1; min-width: 0; }
+.scoped-dialog-list {
+  max-height: min(52vh, 420px); overflow: auto;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--bg-elev);
+  padding: 4px 6px;
+}
+.scoped-dialog-row {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+  padding: 6px 6px; border-radius: 6px; font-size: 13px; cursor: pointer;
+}
+.scoped-dialog-row:hover { background: var(--bg-hover); }
+.scoped-dialog-row input { flex: none; }
+.scoped-dialog-row .scoped-model-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scoped-dialog-row .scoped-model-provider { flex: none; color: var(--text-dim); font: 11px var(--mono); }
+.scoped-dialog-list .prov-empty { padding: 12px 8px; }
 .pretty-select::after { content: ' ▾'; color: var(--text-dim); }
 /* a subagent's conversation inside its dialog */
 .subagent-body { max-height: 55vh; overflow: auto; margin: 8px 0; padding: 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
@@ -547,13 +568,15 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 
 .msg.assistant.inline-editing .bubble { width: 100%; }
 .inline-edit { display: flex; flex-direction: column; gap: 8px; }
-.inline-edit-text {
+.inline-edit-text, .inline-edit-thinking {
   width: 100%; min-height: 84px; resize: vertical;
   background: var(--bg-elev); color: var(--text);
   border: 1px solid var(--accent); border-radius: 7px;
   padding: 8px 10px; font: inherit; line-height: 1.45;
 }
-.inline-edit-text:focus { outline: none; box-shadow: 0 0 0 2px var(--accent-dim); }
+.inline-edit-thinking { min-height: 48px; border-color: var(--border); color: var(--text-dim); font-size: 0.92em; }
+.inline-edit-text:focus, .inline-edit-thinking:focus { outline: none; box-shadow: 0 0 0 2px var(--accent-dim); }
+.inline-edit-label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-dim); }
 .inline-edit-actions { display: flex; gap: 6px; justify-content: flex-end; }
 
 /* diff view for file edits */
@@ -1842,6 +1865,27 @@ body { display: flex; }
 /* The same file in the transcript. The bridge serves it back from the uploads
    folder; a path that moved falls back to the reference text. */
 .msg-attach { margin: 6px 0; }
+/* Several images referenced in one turn sit side by side as thumbnails; a
+   click opens the gallery viewer with previous/next arrows. */
+.msg-ref-gallery { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; margin: 6px 0; }
+.msg-ref-gallery .msg-attach { margin: 0; min-width: 0; }
+.msg-ref-gallery .msg-attach img.msg-ref-img {
+  width: 150px; height: 110px; max-width: 150px; max-height: 110px;
+  object-fit: cover; margin: 0; border-radius: 8px;
+}
+.msg-ref-gallery .msg-attach-name {
+  max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* A referenced text/source file is shown in place, bounded so a huge file
+   cannot swallow the transcript (the route serves the first 256 KB slice). */
+.msg-ref-text {
+  margin: 6px 0 0; padding: 8px 10px; max-height: 320px; overflow: auto;
+  white-space: pre; tab-size: 2;
+  font: 12px/1.45 var(--mono); color: var(--text);
+  background: color-mix(in srgb, var(--bg-elev) calc(var(--ui-alpha) * 100%), transparent);
+  border: 1px solid var(--border); border-radius: 8px;
+}
+.msg-ref-text-note { font-size: 11px; color: var(--text-dim); margin-top: 3px; }
 .msg-attach video.msg-video {
   display: block; max-width: min(420px, 100%); max-height: 280px;
   border-radius: 8px; background: #000;
@@ -2245,6 +2289,22 @@ body.text-outline .session-item .s-meta { text-shadow: none; }
   position: absolute; top: 14px; right: 18px; width: 34px; height: 34px;
   border-radius: 50%; border: 1px solid var(--border); background: var(--bg-elev);
   color: var(--text); font-size: 16px; cursor: pointer;
+}
+.img-zoom-prev, .img-zoom-next {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 40px; height: 64px; border-radius: 8px;
+  border: 1px solid var(--border); background: rgba(17, 20, 26, .82);
+  color: var(--text); font-size: 22px; line-height: 1; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.img-zoom-prev { left: 14px; }
+.img-zoom-next { right: 14px; }
+.img-zoom-prev:hover, .img-zoom-next:hover { border-color: var(--accent); color: var(--accent); }
+.img-zoom-count {
+  position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+  padding: 4px 10px; border-radius: 999px; background: rgba(10, 12, 16, .78);
+  color: var(--text); font-size: 12px; max-width: 80vw; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
 }
 
 /* ── cropper ──────────────────────────────────────────────────────────────

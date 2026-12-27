@@ -1,11 +1,11 @@
 /*
- * #11: the reference_file tool must not hand out a path it was not given.
+ * #49: reference_file is no longer limited to the workspace.
  *
- * The agent is not a trusted caller - the path is whatever it decided to pass, and
- * an extension that repeats one back has just been told what to print. So this
- * checks the whole point of the guard: a path inside the working directory is
- * referenced, and anything that leaves it is not, including the forms that look
- * innocuous (`..`, an absolute path elsewhere) and a symlink that points out.
+ * It accepts any regular local file the user could open themselves - paths
+ * inside the working directory, parent traversals, absolute paths elsewhere on
+ * the PC, symlinks and ~ paths. Directories and missing/URL-like targets are
+ * still reported as non-files, and the rendered marker keeps the format the
+ * WebUI turns into a clickable embed.
  *
  * It runs the shipped module rather than a copy: bridge/gui-enhancements.js is
  * imported and handed a stub `pi` that records what was registered.
@@ -52,8 +52,11 @@ try { fs.symlinkSync(SECRET, path.join(T, 'leak.txt')); } catch { /* no symlink 
   if (!/inline (?:image )?preview/i.test(guidance) || !/video.*audio|audio.*video/i.test(guidance) || !/player/i.test(guidance)) {
     fail('reference_file guidance does not explain how images/video/audio render for the user');
   }
-  if (!/workspace root|working directory/i.test(guidance) || !/outside the workspace|refused/i.test(guidance)) {
-    fail('reference_file guidance does not explain workspace path resolution and containment');
+  if (!/text.*(?:preview|embed)|(?:preview|embed).*text/i.test(guidance)) {
+    fail('reference_file guidance does not explain that text files render as an inline preview');
+  }
+  if (!/workspace root|working directory/i.test(guidance) || !/anywhere on this machine|outside the workspace|any path on the local machine/i.test(guidance)) {
+    fail('reference_file guidance does not explain that any local path is accepted');
   }
   if (!/Camoucat/i.test(guidance) || !/blocked|403|Cloudflare/i.test(guidance)) {
     fail('reference_file guidance does not mention using Camoucat when direct links are blocked');
@@ -79,40 +82,51 @@ try { fs.symlinkSync(SECRET, path.join(T, 'leak.txt')); } catch { /* no symlink 
     if (!r.text.startsWith('[Attached video: clip.mp4 → ')) fail(`a video produced: ${JSON.stringify(r.text.slice(0, 80))}`);
     console.log('  a video is typed as video');
 
-    // 3. every way of leaving the workspace is refused
-    const escapes = [
-      ['../leak', 'a parent traversal'],
+    // 3. paths anywhere on the machine are accepted
+    const anywhere = [
       ['../' + path.basename(OUTSIDE) + '/secret.txt', 'a traversal into the neighbour'],
       [SECRET, 'an absolute path outside'],
-      ['sub/../../leak.txt', 'a traversal that starts inside and leaves'],
-      ['leak.txt', 'a symlink that points out'],
+      ['sub/../../' + path.basename(OUTSIDE) + '/secret.txt', 'a traversal that starts inside and leaves'],
     ];
-    for (const [p, label] of escapes) {
-      let link = true;
-      try { fs.lstatSync(path.join(T, p)); } catch { link = false; }
-      if (p === 'leak.txt' && !link) { console.log('  (skipped the symlink case: no symlink in this environment)'); continue; }
+    for (const [p, label] of anywhere) {
       const out = await run(p);
-      if (out.details.ok) fail(`${label} was accepted: ${JSON.stringify(out.text.slice(0, 80))}`);
-      // and the thing it names is not in the answer
-      if (out.text.includes('secret') || out.text.includes(SECRET)) {
-        fail(`${label} leaked the path it was asked about`);
-      }
+      if (!out.details.ok || !out.text.includes(SECRET)) fail(`${label} was not accepted: ${JSON.stringify(out.text.slice(0, 120))}`);
     }
-    console.log(`  all ${escapes.length} escapes were refused, and none names the path back`);
+    let link = true;
+    try { fs.lstatSync(path.join(T, 'leak.txt')); } catch { link = false; }
+    if (link) {
+      const out = await run('leak.txt');
+      if (!out.details.ok) fail('a symlink to a file outside was refused: ' + JSON.stringify(out.text.slice(0, 120)));
+    }
+    // ~ expands to the user's home directory
+    const tildeHome = process.env.HOME || process.env.USERPROFILE || '';
+    if (tildeHome) {
+      const homeFile = path.join(tildeHome, `.piwebui-ref-test-${process.pid}.txt`);
+      try {
+        fs.writeFileSync(homeFile, 'home');
+        const out = await run('~/' + path.basename(homeFile));
+        if (!out.details.ok || !out.text.includes(homeFile)) fail('a ~ home path was not accepted: ' + JSON.stringify(out.text.slice(0, 120)));
+      } finally { try { fs.rmSync(homeFile, { force: true }); } catch { /* gone */ } }
+    }
+    console.log('  traversals, absolute paths outside, symlinks and ~ paths are accepted');
 
     // 4. a directory is not a file reference
     r = await run('sub');
     if (r.details.ok) fail('a directory was accepted as a file reference');
 
-    // 5. no path at all is not a crash
+    // 5. no path at all / missing files are handled
     r = await tool.execute('call-2', {});
     if ((r.content || []).length !== 1) fail('a missing path produced nothing');
-    console.log('  a missing path and a directory are handled rather than throwing');
+    const missing = await run('definitely-not-a-real-file-' + process.pid + '.txt');
+    if (!missing.details.ok || missing.details.exists !== false || !/does not exist/i.test(missing.text)) {
+      fail('a missing file reference was not reported as missing: ' + JSON.stringify(missing));
+    }
+    console.log('  a missing path, a missing file and a directory are handled rather than throwing');
   } finally {
     process.chdir(prev);
   }
 
-  console.log('PASS #11 the reference tool only references files inside the workspace');
+  console.log('PASS #49 reference_file accepts any local file anywhere on the machine');
   cleanup();
   process.exit(0);
 })().catch((e) => fail(e && e.stack ? e.stack : String(e)));

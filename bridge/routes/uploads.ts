@@ -20,7 +20,54 @@ const UPLOAD_MIME: Record<string, any> = {
   '.heic': 'image/heic', '.heif': 'image/heif',
   '.txt': 'text/plain; charset=utf-8', '.md': 'text/markdown; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.csv': 'text/csv; charset=utf-8',
+  '.tsv': 'text/tab-separated-values; charset=utf-8',
+  '.js': 'text/plain; charset=utf-8', '.mjs': 'text/plain; charset=utf-8',
+  '.cjs': 'text/plain; charset=utf-8', '.jsx': 'text/plain; charset=utf-8',
+  '.ts': 'text/plain; charset=utf-8', '.tsx': 'text/plain; charset=utf-8',
+  '.py': 'text/plain; charset=utf-8', '.rb': 'text/plain; charset=utf-8',
+  '.go': 'text/plain; charset=utf-8', '.rs': 'text/plain; charset=utf-8',
+  '.c': 'text/plain; charset=utf-8', '.h': 'text/plain; charset=utf-8',
+  '.cc': 'text/plain; charset=utf-8', '.cpp': 'text/plain; charset=utf-8',
+  '.hpp': 'text/plain; charset=utf-8', '.java': 'text/plain; charset=utf-8',
+  '.kt': 'text/plain; charset=utf-8', '.swift': 'text/plain; charset=utf-8',
+  '.php': 'text/plain; charset=utf-8', '.sh': 'text/plain; charset=utf-8',
+  '.bash': 'text/plain; charset=utf-8', '.zsh': 'text/plain; charset=utf-8',
+  '.fish': 'text/plain; charset=utf-8', '.bat': 'text/plain; charset=utf-8',
+  '.cmd': 'text/plain; charset=utf-8', '.ps1': 'text/plain; charset=utf-8',
+  '.sql': 'text/plain; charset=utf-8', '.yml': 'text/plain; charset=utf-8',
+  '.yaml': 'text/plain; charset=utf-8', '.toml': 'text/plain; charset=utf-8',
+  '.ini': 'text/plain; charset=utf-8', '.cfg': 'text/plain; charset=utf-8',
+  '.conf': 'text/plain; charset=utf-8', '.env': 'text/plain; charset=utf-8',
+  '.log': 'text/plain; charset=utf-8', '.html': 'text/plain; charset=utf-8',
+  '.htm': 'text/plain; charset=utf-8', '.css': 'text/plain; charset=utf-8',
+  '.scss': 'text/plain; charset=utf-8', '.less': 'text/plain; charset=utf-8',
+  '.xml': 'text/plain; charset=utf-8', '.diff': 'text/plain; charset=utf-8',
+  '.patch': 'text/plain; charset=utf-8', '.gitignore': 'text/plain; charset=utf-8',
+  '.editorconfig': 'text/plain; charset=utf-8', '.lock': 'text/plain; charset=utf-8',
+  '.jsonl': 'text/plain; charset=utf-8', '.ndjson': 'text/plain; charset=utf-8',
+  '.markdown': 'text/plain; charset=utf-8', '.rst': 'text/plain; charset=utf-8',
+  '.lua': 'text/plain; charset=utf-8', '.pl': 'text/plain; charset=utf-8',
+  '.r': 'text/plain; charset=utf-8', '.dockerfile': 'text/plain; charset=utf-8',
 };
+
+/* reference_file can name any local file (#49), including source/log/config
+ * files whose extension is not in the media map. Detect text by known
+ * extension/name or by sniffing the first bytes so the transcript can embed a
+ * readable preview instead of a binary download; known binary types keep
+ * their real MIME. */
+const TEXT_REF_EXT = new Set([
+  '.txt', '.md', '.markdown', '.rst', '.log', '.csv', '.tsv', '.jsonl', '.ndjson',
+  '.yml', '.yaml', '.toml', '.ini', '.cfg', '.conf', '.env', '.properties',
+  '.html', '.htm', '.css', '.scss', '.sass', '.less',
+  '.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.mts', '.cts',
+  '.py', '.pyw', '.rb', '.php', '.go', '.rs', '.c', '.h', '.cc', '.cpp', '.cxx', '.hpp', '.hh',
+  '.java', '.kt', '.kts', '.scala', '.swift', '.cs', '.fs', '.vb',
+  '.lua', '.pl', '.r', '.sql', '.graphql', '.gql',
+  '.sh', '.bash', '.zsh', '.fish', '.bat', '.cmd', '.ps1',
+  '.diff', '.patch', '.dockerfile', '.gitignore', '.gitattributes', '.editorconfig', '.lock',
+]);
+const TEXT_REF_NAMES = new Set(['makefile', 'dockerfile', 'readme', 'license', 'copying', 'changelog', 'procfile', '.env', '.gitignore', '.editorconfig']);
+const TEXT_MIME_RE = /^(?:text\/|application\/(?:json|xml|javascript|x-javascript|x-sh|x-yaml|x-httpd-php|ecmascript))/i;
 
 export default function uploadRoutes(deps?: any) {
   const {
@@ -28,8 +75,30 @@ export default function uploadRoutes(deps?: any) {
     WORKSPACE_DIR,
     crypto,
     fs,
+    os,
     path,
   } = deps;
+
+  function referenceContentType(file: string, ext: string, fallback: string): string {
+    const known = UPLOAD_MIME[ext];
+    if (known) return TEXT_MIME_RE.test(known) ? known : fallback;
+    if (TEXT_REF_EXT.has(ext) || TEXT_REF_NAMES.has(path.basename(file).toLowerCase())) return 'text/plain; charset=utf-8';
+    try {
+      const fd = fs.openSync(file, 'r');
+      const buf = Buffer.alloc(4096);
+      let n = 0;
+      try { n = fs.readSync(fd, buf, 0, buf.length, 0); } finally { fs.closeSync(fd); }
+      if (!n) return 'text/plain; charset=utf-8';
+      let control = 0;
+      for (let i = 0; i < n; i++) {
+        const b = buf[i];
+        if (b === 0) return fallback;
+        if (b < 7 || (b > 13 && b < 32)) control++;
+      }
+      if (control > Math.max(2, n * 0.02)) return fallback;
+      return 'text/plain; charset=utf-8';
+    } catch { return fallback; }
+  }
 
   /* ── frames from a video (issue #72) ──────────────────────────────────
    * pi has no video content block, so the only way a vision model can see an
@@ -320,36 +389,33 @@ export default function uploadRoutes(deps?: any) {
     return;
   }
 
-  /* Serve a workspace reference (issue #11): the agent's reference_file tool can
-   * name any path inside the workspace, and the transcript embeds images, video
-   * and audio from that path. Containment is checked on realpaths against the
-   * workspace and upload roots; nothing outside is served. */
+  /* Serve any local file reference (issue #11, #49): reference_file can point
+   * anywhere on this machine, and the transcript embeds images, video and audio
+   * from that path. Paths are resolved against the workspace for relative
+   * compatibility, ~ expands to the user's home, and only regular files are
+   * served (directories and missing paths are refused). */
   if (req.url.startsWith('/api/reference-file')) {
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405).end(); return; }
     const q = new URL(req.url, 'http://x').searchParams;
     const wanted = String(q.get('path') || '');
-    const roots = [path.resolve(WORKSPACE_DIR), ...(UPLOAD_DIRS || []).map((d?: any) => path.resolve(d))];
-    const inside = (root?: any, p2?: any) => {
-      const rel = path.relative(root, p2);
-      return !!rel && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
-    };
-    let real: any = null;
-    if (wanted) {
-      const candidate = path.resolve(wanted);
-      for (const root of roots) {
-        let realRoot = root;
-        try { realRoot = fs.realpathSync(root); } catch { /* missing root */ }
-        try {
-          const realCand = fs.realpathSync(candidate);
-          if (inside(realRoot, realCand)) { real = realCand; break; }
-        } catch { /* not on disk */ }
-      }
+    let raw = wanted;
+    if (/^~($|[\\/])/.test(raw)) {
+      const home = (() => { try { return os.homedir(); } catch { return ''; } })();
+      if (home) raw = path.join(home, raw.slice(1).replace(/^[\\/]+/, ''));
     }
-    if (!real) { res.writeHead(403, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'not a served file' })); return; }
+    let real: any = null;
+    if (raw) {
+      try {
+        const candidate = path.resolve(WORKSPACE_DIR, raw);
+        real = fs.realpathSync(candidate);
+      } catch { /* not on disk */ }
+    }
+    if (!real) { res.writeHead(404, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'no such file' })); return; }
     let st: any = null;
     try { st = fs.statSync(real); } catch { /* gone */ }
     if (!st || !st.isFile()) { res.writeHead(404, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'no such file' })); return; }
-    res.setHeader('Content-Type', UPLOAD_MIME[path.extname(real).toLowerCase()] || 'application/octet-stream');
+    const ext = path.extname(real).toLowerCase();
+    res.setHeader('Content-Type', referenceContentType(real, ext, UPLOAD_MIME[ext] || 'application/octet-stream'));
     res.setHeader('Accept-Ranges', 'bytes');
     const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || '').trim());
     let start = 0, end = st.size - 1, partial = false;

@@ -107,7 +107,7 @@
       <div class="composer-row">
         <button id="btn-attach" class="btn icon" title="Attach image / PDF / audio / video">+</button>
         <input id="file-input" type="file" accept="image/*,application/pdf,audio/*,video/*,.pdf" multiple hidden>
-        <textarea id="input" rows="1" placeholder="Message the agent" autocomplete="off" spellcheck="true"></textarea>
+        <textarea id="input" rows="1" placeholder="Message pi" autocomplete="off" spellcheck="true"></textarea>
         <button id="btn-mic" class="btn icon" title="Voice to text">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
         </button>
@@ -487,6 +487,15 @@
       </div>
       <label></label>
       <p class="hint" data-note-help data-help-target="#label-default-model">The model a new chat starts on. "Same as the last used model" keeps whatever the picker is set to.</p>
+      <label id="label-pi-scoped-models">Scoped models</label>
+      <div id="set-pi-scoped-models" class="rate-row scoped-models-row">
+        <button id="btn-scoped-models" class="btn small" type="button" title="Choose which models appear in the model list">choose models…</button>
+        <span id="scoped-models-summary" class="hint scoped-models-summary"></span>
+        <button id="btn-scoped-disable-all" class="btn small" type="button" title="Hide every model from the picker">disable all</button>
+        <button id="btn-scoped-enable-all" class="btn small" type="button" title="Show every model in the picker">enable all</button>
+      </div>
+      <label></label>
+      <p class="hint" data-note-help data-help-target="#label-pi-scoped-models">Models unchecked here are hidden from the picker; a new model is visible by default.</p>
       <label id="set-label-pi-location">Pi location</label>
       <div class="rate-row">
         <select id="set-pi-source">
@@ -782,8 +791,8 @@
 
     <div class="prov-section" style="margin-top:12px">
       <h4 class="ext-head" id="ext-head-packages">Packages <span class="ext-count" id="ext-pkg-count"></span></h4>
-      <p class="hint" style="margin:2px 0 6px" data-note-help data-help-target="#ext-head-packages">Entries in <code>settings.json</code> → <code>packages</code>. Removing one is
-        immediate; adding one only lists it — pi fetches it the next time it starts.</p>
+      <p class="hint" style="margin:2px 0 6px" data-note-help data-help-target="#ext-head-packages">Entries in <code>settings.json</code> → <code>packages</code>. Disabling skips
+        the package without uninstalling it; removing also deletes its installed files under the agent dir. Adding one only lists it — pi fetches it the next time it starts.</p>
       <div id="ext-packages" class="prov-list"></div>
       <div class="rate-row prov-actions">
         <input id="ext-pkg-source" type="text" placeholder="npm:pi-something  ·  git:host/user/repo" autocomplete="off" spellcheck="false" style="flex:1">
@@ -868,6 +877,22 @@
   <div class="dialog-buttons">
     <button id="mcp-cancel" class="btn">Cancel</button>
     <button id="mcp-save" class="btn primary">Save</button>
+  </div>
+</dialog>
+
+<!-- Scoped models: choose which models appear in the picker (#56). -->
+<dialog id="scoped-models-dialog">
+  <h3>Scoped models</h3>
+  <p class="hint" style="margin-top:0">Uncheck models to hide them from the picker. A new model is enabled by default.</p>
+  <div class="scoped-dialog-tools">
+    <input id="scoped-models-search" type="search" placeholder="Search models…" autocomplete="off" spellcheck="false">
+    <button id="scoped-dialog-disable-all" class="btn small" type="button">disable all</button>
+    <button id="scoped-dialog-enable-all" class="btn small" type="button">enable all</button>
+  </div>
+  <div id="scoped-models-list" class="scoped-dialog-list"></div>
+  <div class="dialog-buttons">
+    <button id="scoped-models-cancel" class="btn" type="button">Cancel</button>
+    <button id="scoped-models-save" class="btn primary" type="button">Save</button>
   </div>
 </dialog>
 

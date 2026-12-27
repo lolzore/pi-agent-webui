@@ -1019,7 +1019,10 @@ export function prettySelect(sel?: any) {
   const open = (force?: any) => {
     const items = [...sel.options].map((o?: any) => ({
       label: (o.textContent || '').trim(),
-      hint: o.value && o.value !== o.textContent ? o.value : '',
+      // The default-model picker's values are internal "provider||id" keys;
+      // showing them as the row hint looked like the provider and model name
+      // were leaking into the label (issue #58). The option text is enough.
+      hint: sel.id === 'set-default-model' ? '' : (o.value && o.value !== o.textContent ? o.value : ''),
       active: o.value === sel.value,
       onPick: () => {
         sel.value = o.value;

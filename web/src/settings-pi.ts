@@ -4,7 +4,8 @@
  * settings-ui.js (issue #263). Loaded before settings-ui.js; the names stay
  * global.
  */
-import { api, avatarNode, avatarNodeFrom, playDoneSound, rpc, send, userAvatarWant } from '@/app';
+import { api, S, avatarNode, avatarNodeFrom, playDoneSound, rpc, send, userAvatarWant } from '@/app';
+import { refreshModels } from '@/model-menu';
 import { loadPiProviders } from '@/pi-panel';
 import { SET, saveSettings } from '@/settings-state';
 import { setLanAccess } from '@/settings-tools';
@@ -76,6 +77,156 @@ if ($('set-pi-block-images')) {
   $('set-pi-block-images').onchange = (e?: any) => savePiBlockImages(e.target.checked);
 }
 
+/* Issue #56: choose which models appear in the picker. The unchecked models
+ * are stored as exclusions, so a model discovered later is visible by default.
+ * The result is saved to pi's settings.json through /api/pi-config. */
+function scopedModelItems(): any[] {
+  return (S.models || []).filter((m?: any) => m && m.provider != null && m.id != null);
+}
+function scopedModelKey(m?: any) { return `${m.provider}||${m.id}`; }
+let scopedDialogDraft: Set<string> | null = null;
+
+export function renderPiScopedModels() {
+  const models = scopedModelItems();
+  const hidden = new Set(Array.isArray(S.scopedHiddenModels) ? S.scopedHiddenModels : []);
+  const visible = models.filter((m?: any) => !hidden.has(scopedModelKey(m))).length;
+  const hiddenCount = models.length - visible;
+  const summary = $('scoped-models-summary');
+  if (summary) {
+    summary.textContent = !models.length ? 'no models reported yet'
+      : hiddenCount === 0 ? `all ${models.length} model${models.length === 1 ? '' : 's'} visible`
+        : `${visible} of ${models.length} models visible · ${hiddenCount} hidden`;
+  }
+  const choose = $('btn-scoped-models');
+  const enable = $('btn-scoped-enable-all');
+  const disable = $('btn-scoped-disable-all');
+  if (choose) choose.disabled = !models.length;
+  if (enable) enable.disabled = !models.length || hiddenCount === 0;
+  if (disable) disable.disabled = !models.length || visible === 0;
+  if (scopedDialogDraft) syncScopedDialogButtons();
+}
+
+function syncScopedDialogButtons() {
+  const models = scopedModelItems();
+  const draft = scopedDialogDraft || new Set<string>();
+  const visible = models.filter((m?: any) => !draft.has(scopedModelKey(m))).length;
+  const enable = $('scoped-dialog-enable-all');
+  const disable = $('scoped-dialog-disable-all');
+  if (enable) enable.disabled = !models.length || visible === models.length;
+  if (disable) disable.disabled = !models.length || visible === 0;
+}
+
+function renderScopedModelsDialogList() {
+  const list = $('scoped-models-list');
+  if (!list) return;
+  const draft = scopedDialogDraft || new Set<string>();
+  const q = String($('scoped-models-search') && $('scoped-models-search').value || '').trim().toLowerCase();
+  const models = scopedModelItems().filter((m?: any) => {
+    if (!q) return true;
+    return `${m.label || ''} ${m.name || ''} ${m.id || ''} ${m.provider || ''}`.toLowerCase().includes(q);
+  });
+  list.replaceChildren();
+  if (!scopedModelItems().length) {
+    list.appendChild(el('div', 'prov-empty', 'no models reported yet — open the model picker once'));
+    syncScopedDialogButtons();
+    return;
+  }
+  if (!models.length) {
+    list.appendChild(el('div', 'prov-empty', 'no models match this search'));
+    syncScopedDialogButtons();
+    return;
+  }
+  for (const m of models) {
+    const key = scopedModelKey(m);
+    const row = el('label', 'scoped-dialog-row');
+    row.dataset.modelKey = key;
+    const cb = el('input');
+    cb.type = 'checkbox';
+    cb.checked = !draft.has(key);
+    cb.dataset.modelKey = key;
+    cb.onchange = () => {
+      if (!scopedDialogDraft) scopedDialogDraft = new Set();
+      if (cb.checked) scopedDialogDraft.delete(key); else scopedDialogDraft.add(key);
+      syncScopedDialogButtons();
+    };
+    row.append(cb, el('span', 'scoped-model-name', m.label || m.name || m.id));
+    row.append(el('span', 'scoped-model-provider', m.provider));
+    list.appendChild(row);
+  }
+  syncScopedDialogButtons();
+}
+
+async function saveScopedModels(hidden: string[]) {
+  const models = scopedModelItems();
+  const allKeys = models.map((m?: any) => scopedModelKey(m));
+  const hide = [...new Set(hidden)].filter((k?: any) => typeof k === 'string');
+  try {
+    const r: any = await fetch(api('/api/pi-config'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scopedModels: { hidden: hide, models: allKeys } }),
+    });
+    const d: any = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.error || `request failed (${r.status})`);
+    S.scopedHiddenModels = hide;
+    const visible = allKeys.filter((k?: any) => !hide.includes(k));
+    S.scopedSyncSig = `${hide.join('\n')}|${visible.join('\n')}`;
+    toast(hide.length ? `Scoped models saved — ${allKeys.length - hide.length} of ${allKeys.length} visible` : 'Scoped models cleared — all models are visible');
+    await refreshModels();
+    renderPiScopedModels();
+    return true;
+  } catch (err: any) {
+    toast(`Could not save scoped models: ${err.message}`, 'error');
+    renderPiScopedModels();
+    return false;
+  }
+}
+
+export function openScopedModelsDialog() {
+  const dlg = $('scoped-models-dialog');
+  if (!dlg) return;
+  if (!scopedModelItems().length) {
+    toast('No models reported yet — open the model picker once', 'warning');
+    return;
+  }
+  scopedDialogDraft = new Set(Array.isArray(S.scopedHiddenModels) ? S.scopedHiddenModels : []);
+  if ($('scoped-models-search')) $('scoped-models-search').value = '';
+  renderScopedModelsDialogList();
+  if (!dlg.open) dlg.showModal();
+  setTimeout(() => { if ($('scoped-models-search')) $('scoped-models-search').focus(); }, 30);
+}
+
+if ($('btn-scoped-models')) $('btn-scoped-models').onclick = openScopedModelsDialog;
+if ($('scoped-models-cancel')) $('scoped-models-cancel').onclick = () => $('scoped-models-dialog').close();
+if ($('scoped-models-dialog')) $('scoped-models-dialog').addEventListener('close', () => { scopedDialogDraft = null; });
+if ($('scoped-models-search')) $('scoped-models-search').oninput = renderScopedModelsDialogList;
+if ($('scoped-models-save')) $('scoped-models-save').onclick = async () => {
+  const btn = $('scoped-models-save');
+  if (btn) btn.disabled = true;
+  try {
+    const ok = await saveScopedModels([...(scopedDialogDraft || [])]);
+    if (ok) $('scoped-models-dialog').close();
+  } finally { if (btn) btn.disabled = false; }
+};
+if ($('scoped-dialog-enable-all')) $('scoped-dialog-enable-all').onclick = () => {
+  scopedDialogDraft = new Set();
+  renderScopedModelsDialogList();
+};
+if ($('scoped-dialog-disable-all')) $('scoped-dialog-disable-all').onclick = () => {
+  scopedDialogDraft = new Set(scopedModelItems().map((m?: any) => scopedModelKey(m)));
+  renderScopedModelsDialogList();
+};
+if ($('btn-scoped-enable-all')) $('btn-scoped-enable-all').onclick = async () => {
+  const btn = $('btn-scoped-enable-all');
+  if (btn) btn.disabled = true;
+  await saveScopedModels([]);
+};
+if ($('btn-scoped-disable-all')) $('btn-scoped-disable-all').onclick = async () => {
+  const btn = $('btn-scoped-disable-all');
+  if (btn) btn.disabled = true;
+  await saveScopedModels(scopedModelItems().map((m?: any) => scopedModelKey(m)));
+};
+
 export async function loadPiConfig() : Promise<any> {
   const box = $('set-pi-compaction');
   const slider = $('set-pi-compaction-threshold');
@@ -103,6 +254,9 @@ export async function loadPiConfig() : Promise<any> {
       httpBox.checked = d && d.httpIdleTimeoutMs === 0;
       httpBox.disabled = false;
     }
+    S.scopedHiddenModels = Array.isArray(d && d.scopedModels && d.scopedModels.hidden)
+      ? d.scopedModels.hidden.filter((x?: any) => typeof x === 'string') : [];
+    renderPiScopedModels();
   } catch {
     /* An old bridge has no /api/pi-config at all (issue #91): the checkbox
      * could neither read nor write, and a disabled control with no explanation
@@ -114,6 +268,10 @@ export async function loadPiConfig() : Promise<any> {
     if (slider) slider.disabled = true;
     if (imgBox) { imgBox.checked = false; imgBox.disabled = true; imgBox.title = ''; }
     if (httpBox) { httpBox.checked = false; httpBox.disabled = true; }
+    for (const id of ['btn-scoped-models', 'btn-scoped-enable-all', 'btn-scoped-disable-all']) {
+      const b = $(id); if (b) b.disabled = true;
+    }
+    if ($('scoped-models-summary')) $('scoped-models-summary').textContent = 'this bridge is running an older build — restart it to configure scoped models';
     setPiCompactionNote('this bridge is running an older build — restart it to use this setting');
   }
 }

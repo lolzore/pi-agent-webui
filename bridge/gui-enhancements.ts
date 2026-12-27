@@ -13,13 +13,13 @@
  * already writes when a person attaches something, so the WebUI's existing
  * reference rendering picks it up rather than needing a second format.
  *
- * Paths are the whole risk. The agent is not a trusted caller: a path is whatever
- * it decided to pass, so it is resolved and then required to sit inside the
- * agent's working directory. Nothing outside is reported, not even as a refusal
- * naming the path - echoing an arbitrary string back into a transcript is how a
- * prompt injection gets a foothold.
+ * Unlike the old workspace-only guard, reference_file may point at any local
+ * file the reader could open themselves - absolute paths, ~ paths, or relative
+ * paths from the working directory. Directories are refused; the bridge's
+ * reference-file route serves any regular local file with Range support.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 /* pi's extension API, as far as this extension uses it. Declared here rather
@@ -31,86 +31,19 @@ interface ExtensionApi {
 
 const TOOL_NAME = 'reference_file';
 
-/* Resolve `candidate` and require it to be inside `root`. Returns null when it is
- * not, which covers `..`, an absolute path elsewhere, and a symlink out - the
- * last only if `realpath` can see it, so a missing file is judged on its stated
- * path and an existing one on where it actually lands. */
-function insideRoot(root: string, candidate: string, depth = 0): string | null {
-  /* A chain of links can only be followed so far. Each step resolves one link, so
-   * a loop of them - link to link to link - would otherwise recurse until the
-   * stack gave out, inside a tool call. Ten is more than any real tree needs. */
-  if (depth > 10) return null;
-  const resolved = path.resolve(root, candidate);
-  const rel = path.relative(root, resolved);
-  // "" means the root itself, which is not a file reference; ".." and any leading
-  // separator mean it escaped.
-  if (!rel || rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) return null;
-  try {
-    const real = fs.realpathSync(resolved);
-    const realRoot = fs.realpathSync(root);
-    const rrel = path.relative(realRoot, real);
-    if (!rrel || rrel === '..' || rrel.startsWith('..' + path.sep) || path.isAbsolute(rrel)) return null;
-  } catch {
-    /* Two very different things land here, and treating them alike is how a
-     * dangling symlink escapes.
-     *
-     * A file that was never created is fine to accept: a reference to something
-     * that is not there yet is still a reference, and there is nowhere it could
-     * have gone.
-     *
-     * A symlink whose target does not exist is not. realpath cannot resolve where
-     * it aims, so without reading the link the check passes on the strength of a
-     * path that merely looks contained - and it is the one case a guard like this
-     * can least recover from later, because by the time the target is created the
-     * reference is already in the transcript. Read the link and judge its aim.
-     *
-     * The same fallback lives in bridge/routes/reveal.ts; the two are kept in step
-     * deliberately rather than shared, because one runs in the bridge process and
-     * the other in the extension's. */
-    let realRoot2: string;
-    try { realRoot2 = fs.realpathSync(root); } catch { return null; }
-
-    /* First, the directory the file is named in. realpath failed on the whole path
-     * for one of two reasons, and reading only the final component misses the more
-     * common one: `linkdir/secret.txt` where linkdir is itself a link out. The file
-     * is not there, readlink on the full path says nothing, and the lexical check
-     * above passed because the string looks contained - but the directory it is
-     * named in resolves somewhere else entirely. Walking up to the nearest ancestor
-     * that does exist and resolving THAT catches it, and it catches links at any
-     * depth rather than only the last component. */
-    let probeDir = path.dirname(resolved);
-    let realDir = '';
-    for (;;) {
-      try { realDir = fs.realpathSync(probeDir); break; } catch { /* keep walking up */ }
-      const parent = path.dirname(probeDir);
-      if (parent === probeDir) break;     // the filesystem root: nothing further
-      probeDir = parent;
-    }
-    if (realDir) {
-      const drel = path.relative(realRoot2, realDir);
-      /* Only an escape counts here. The empty string is NOT one: a file named
-       * directly in the workspace has the workspace as its directory, and rejecting
-       * that would refuse every reference to a top-level file. The check above
-       * rejects "" because the *root itself* is not a file reference; a directory
-       * is a different question. */
-      if (drel === '..' || drel.startsWith('..' + path.sep) || path.isAbsolute(drel)) return null;
-    }
-
-    /* Then the final component, which is the case the review named: a link whose
-     * target does not exist yet. realpath cannot say where it aims, so read it and
-     * judge the aim. A path with no link in it lands here with nothing to read and
-     * is accepted - a reference to a file that is not there is still a reference,
-     * and there is nowhere it could have gone.
-     *
-     * The same fallback lives in bridge/routes/reveal.ts; the two are kept in step
-     * deliberately rather than shared, because one runs in the bridge process and
-     * the other in the extension's. */
-    let aimed = '';
-    try { aimed = fs.readlinkSync(resolved); } catch { aimed = ''; }
-    if (!aimed) return resolved;          // genuinely absent: nothing to check
-    if (!insideRoot(realRoot2, path.resolve(path.dirname(resolved), aimed), depth + 1)) return null;
+/* Resolve a path the reader asked to see. Reference_file is intentionally not
+ * confined to the workspace: the agent can point at any file on this machine,
+ * and the WebUI bridge serves any regular local file through the same reference
+ * route. `~` expands to the user's home so model-written paths feel natural;
+ * relative paths resolve from the agent's working directory. */
+function resolveReferencePath(candidate: string): string {
+  let raw = String(candidate || '').trim();
+  if (/^~($|[\\/])/.test(raw)) {
+    let home = '';
+    try { home = os.homedir(); } catch { /* no home */ }
+    if (home) raw = path.join(home, raw.slice(1).replace(/^[\\/]+/, ''));
   }
-  return resolved;
+  return path.resolve(raw);
 }
 
 export default function guiEnhancements(pi: ExtensionApi) {
@@ -121,23 +54,26 @@ export default function guiEnhancements(pi: ExtensionApi) {
     name: TOOL_NAME,
     label: 'Reference a file',
     description:
-      'Render a local workspace file for the user directly in the chat instead of printing a raw path. ' +
-      'Images show as an inline preview (click to zoom), videos and audio as embedded players, and ' +
-      'PDFs/other files as clickable links (right-click the rendered reference for "show in folder"). ' +
-      `Paths are resolved relative to the current working directory${where}; pass a relative path such ` +
-      'as "assets/logo.png" or an absolute path inside that workspace. Files outside the workspace ' +
-      'are refused. This tool does not read the file for you (use read for its contents) and does ' +
-      'not fetch URLs; call it once per file, with an optional one-line caption in note.',
-    promptSnippet: 'reference_file(path, note?) - render a workspace image/video/audio/PDF/file for the user in the chat',
+      'Render a local file from anywhere on this machine for the user directly in the chat instead of ' +
+      'printing a raw path. Images show as an inline preview (click to zoom; multiple images form a ' +
+      'side-by-side gallery with previous/next arrows), videos and audio as embedded players, text/code ' +
+      'files as an inline text preview, and PDFs/other binary files as clickable links (right-click the ' +
+      'rendered reference for "show in folder"). ' +
+      `Paths may be absolute, start with ~, or be relative to the current working directory${where}; ` +
+      'any readable regular file on this machine is accepted, including files outside the workspace. ' +
+      'This tool does not read the file for you (use read for its contents) and does not fetch URLs; ' +
+      'call it once per file, with an optional one-line caption in note.',
+    promptSnippet: 'reference_file(path, note?) - render a local image/video/audio/PDF/file anywhere on this machine for the user',
     promptGuidelines: [
-      'Use reference_file to show the user any local image, video, audio, PDF, or other file from the ' +
-      'workspace instead of writing its path as plain text: the WebUI renders an inline image preview, ' +
-      'an embedded video/audio player, or a clickable file link under your reply (grouped with multiple ' +
-      'references from the same turn).',
-      `reference_file paths are resolved relative to the workspace root${where}; use a relative path ` +
-      'like "assets/logo.png" or an absolute path inside that folder. Paths outside the workspace are ' +
-      'refused — do not try to reference files elsewhere on the PC with this tool; ask the user to ' +
-      'attach or copy such a file into the workspace instead.',
+      'Use reference_file to show the user any local image, video, audio, text, PDF, or other file ' +
+      'anywhere on this machine instead of writing its path as plain text: the WebUI renders an inline ' +
+      'image preview (multiple images sit side by side and open in a gallery with arrows), an embedded ' +
+      'video/audio player, an inline text/code preview, or a clickable file link under your reply ' +
+      '(grouped with multiple references from the same turn).',
+      `reference_file accepts any path on the local machine: absolute paths (including outside the ' +
+      'workspace), ~ paths, or paths relative to the current working directory${where}. Use it for ' +
+      'files in the workspace or anywhere else on the PC; directories and URL targets are not files ' +
+      '(a missing file is reported as missing).`,
       'Verify the file exists and is a file (not a directory) before calling reference_file. It only ' +
       'renders the file for the user; it does not read the contents into your context, so use read when ' +
       'you need to inspect them. Put a short explanatory caption in note when the reference needs context.',
@@ -152,7 +88,7 @@ export default function guiEnhancements(pi: ExtensionApi) {
       properties: {
         path: {
           type: 'string',
-          description: `File to show the user, relative to the workspace root${where} (or an absolute path inside it). Images render inline, video/audio as players, other files as links.`,
+          description: `File to show the user: absolute path anywhere on this machine, ~ path, or path relative to the working directory${where}. Images render inline, video/audio as players, text/code files as inline previews, other files as links.`,
         },
         note: { type: 'string', description: 'Optional one-line caption shown under the rendered reference' },
       },
@@ -163,15 +99,7 @@ export default function guiEnhancements(pi: ExtensionApi) {
       if (!wanted) {
         return { content: [{ type: 'text', text: 'No path given.' }], details: { tool: TOOL_NAME, ok: false } };
       }
-      const root = process.cwd();
-      const resolved = insideRoot(root, wanted);
-      if (!resolved) {
-        /* Deliberately does not name the path back. */
-        return {
-          content: [{ type: 'text', text: 'That path is outside the working directory, so it cannot be referenced.' }],
-          details: { tool: TOOL_NAME, ok: false, rejected: 'outside-workspace' },
-        };
-      }
+      const resolved = resolveReferencePath(wanted);
       const exists = fs.existsSync(resolved);
       let isFile = false;
       try { isFile = exists && fs.statSync(resolved).isFile(); } catch { /* vanished */ }

@@ -1030,7 +1030,7 @@ async function forkBranchAt(entryId?: any) {
  * semantics): rewrite that one session entry, keep the whole conversation tail
  * and the same session file, do not switch pi to a branch, and never send a user
  * prompt or re-run the agent. A `.before-edit` copy keeps the previous file. */
-async function editMessageAt(entryId?: any, text?: any) {
+async function editMessageAt(entryId?: any, text?: any, thinking?: any) {
   const target = String(entryId || '');
   if (!target) throw new Error('no message was given to edit');
   if (agentStatus.busy || agentStatus.compacting || agentStatus.resuming) {
@@ -1045,7 +1045,9 @@ async function editMessageAt(entryId?: any, text?: any) {
     sessionFile = st && st.sessionFile;
   }
   if (!sessionFile || !/\.jsonl$/i.test(String(sessionFile))) throw new Error('the agent is not in a saved session yet');
-  const res: any = editMessageInPlace(sessionFile, target, String(text == null ? '' : text), { fs, path });
+  const opts: any = { fs, path };
+  if (Array.isArray(thinking)) opts.thinking = thinking.map((v?: any) => String(v == null ? '' : v));
+  const res: any = editMessageInPlace(sessionFile, target, String(text == null ? '' : text), opts);
   agentStatus.sessionFile = res.path;
   return { sessionFile: res.path, entryId: target, edited: true, inPlace: true, backup: res.backup };
 }
@@ -1169,7 +1171,7 @@ wss.on('connection', (ws?: any) => {
     }
     if (msg.type === 'edit_message_at') {
       const clientId = msg.id;
-      editMessageAt(msg.entryId, msg.text).then((data?: any) => {
+      editMessageAt(msg.entryId, msg.text, msg.thinking).then((data?: any) => {
         wsSend(ws, { bridge: 'rpc', payload: { type: 'response', id: clientId, command: 'edit_message_at', success: true, data } });
         broadcast({ bridge: 'session_edited', path: data && data.sessionFile ? data.sessionFile : null }, ws);
       }).catch((e?: any) => {

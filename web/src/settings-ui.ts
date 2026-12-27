@@ -215,6 +215,13 @@ export function applySettings() {
   // looking at"), so guard it: a page without it must not break every setting.
   const nameEl = $('instance-name') || $('agent-title');
   if (nameEl) nameEl.textContent = displayAgentName() || 'pi agent';
+  // The composer invites the reader to write to whoever the agent currently is
+  // (local name or the remote instance's own name), instead of a generic label.
+  const composerInput = $('input');
+  if (composerInput) {
+    const prompt = `Message ${displayAgentName() || 'pi'}`;
+    if (composerInput.placeholder !== prompt) composerInput.placeholder = prompt;
+  }
   updateDocumentTitle();
   if (SET.streamerMode) ensureStreamerIdentity();
   const tts = $('btn-tts');

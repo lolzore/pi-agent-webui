@@ -38,8 +38,9 @@ function llamaServerCandidates() {
   }
   // This machine's own instances: a handful of common llama.cpp ports is cheap to
   // probe (a few addresses) and finds a second instance running locally beside the
-  // one pi is already pointed at, even on a non-default port. The LAN sweep stays
-  // on 8080/8081 - scanning a /24 on five ports would take minutes.
+  // one pi is already pointed at, even on a non-default port. llama.cpp's current
+  // default is 9931 (the old 8080/8081 remain as fallbacks); the LAN sweep stays on
+  // those primary ports - scanning a /24 on every port would take minutes.
   for (const port of LOCAL_LLAMA_PORTS) {
     urls.push(`http://127.0.0.1:${port}`);
     urls.push(`http://localhost:${port}`);
@@ -472,7 +473,7 @@ function isLocalLlamaAddress(url?: any) {
   } catch { return false; }
 }
 
-const LOCAL_LLAMA_PORTS: any[] = [8080, 8081, 8090, 8000, 1234];   // llama.cpp, plus the usual app defaults
+const LOCAL_LLAMA_PORTS: any[] = [9931, 8080, 8081, 8090, 8000, 1234];   // llama.cpp (9931 since the port change), plus the old/usual app defaults
 
 /* The URLs pi will actually talk to: the extension's own `llamaSettings.servers`
  * list, or the older single `llamaServerUrl`. Reading both is what lets the UI say
@@ -658,7 +659,7 @@ function localIPv4s(forSweep?: any) {
  * background: the first request answers with the fast candidates only, and the
  * sweep's findings appear on the next poll (the UI already retries). */
 const LLAMA_LAN_TTL = 5 * 60 * 1000;
-const LLAMA_LAN_PORTS: any[] = [8080, 8081];
+const LLAMA_LAN_PORTS: any[] = [9931, 8080, 8081];
 let llamaLan: Record<string, any> = { at: 0, urls: [], scanning: false };
 
 function subnetHosts() {

@@ -54,5 +54,21 @@ function fakeChild() {
   if (!/spawn ENOENT/.test(message)) fail('the real spawn error is missing from the message: ' + message);
   if (ms > 5000) fail(`it took ${ms} ms to fail; the 30 s deadline was still in play`);
   console.log('  a spawn error rejects at once with the real error (' + ms + ' ms)');
-  console.log('PASS #241 electron bridge spawn failure is reported, not timed out');
+
+  /* #52: the packaged app's bridge is copied without node_modules unless the
+   * builder is told explicitly. Its ESM server.js imports `ws`, so AppImage,
+   * .deb and the Windows portable all crashed before listening when ws was left
+   * behind. Keep the packaging config shipping bridge/node_modules/ws. */
+  const pkgPath = path.join(__dirname, '..', 'pi-electron', 'package.json');
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+  const extra = (pkg.build && pkg.build.extraResources) || [];
+  const hasWsDir = extra.some((e) => String(e.from || '').replace(/\\/g, '/').endsWith('bridge/node_modules/ws')
+    && String(e.to || '').replace(/\\/g, '/') === 'app-bridge/bridge/node_modules/ws');
+  const hasWsFile = extra.some((e) => String(e.from || '').endsWith('../bridge')
+    && Array.isArray(e.filter) && e.filter.includes('node_modules/ws/**'));
+  if (!hasWsDir && !hasWsFile) fail('pi-electron extraResources does not copy bridge/node_modules/ws into app-bridge/bridge/node_modules/ws');
+  const wsFiles = fs.existsSync(path.join(__dirname, '..', 'bridge', 'node_modules', 'ws', 'package.json'));
+  if (!wsFiles) fail('bridge/node_modules/ws is not installed for packaging');
+  console.log('  packaged bridge resources include bridge/node_modules/ws');
+  console.log('PASS #241/#52 electron bridge spawn failure is reported, and ws ships in packaged resources');
 })().catch((e) => fail(e && e.stack ? e.stack : String(e)));

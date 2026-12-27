@@ -6,8 +6,8 @@
  */
 import { setForkInFlight, setForkSessionKey } from '@/app';
 import { input } from '@/dom';
-import { S, applyState, chat, ensureForkTree, ensureForkable, makeMsgShell, measureJumpTopDock, messageBlock, pinSoon, refreshStats, resetCtxHighWater, restoreReading, rpc, scrollBottom, setCtxRing, transcriptHost } from '@/app';
-import { clearAttachments, renderAttachments } from '@/attachments';
+import { S, api, applyState, chat, ensureForkTree, ensureForkable, makeMsgShell, measureJumpTopDock, messageBlock, pinSoon, refreshStats, resetCtxHighWater, restoreReading, rpc, scrollBottom, setCtxRing, transcriptHost } from '@/app';
+import { clearAttachments, readAsDataUrl, renderAttachments } from '@/attachments';
 import { hideComposerPreview, refreshComposerPreview, setComposerPreviewChangeHandler } from '@/composer-preview';
 import { startRunClock } from '@/clock';
 import { renderQueue } from '@/goals';
@@ -20,7 +20,7 @@ import { allCommands, closeSlashMenu, skillAwareCommand, updateSlashMenu } from 
 import { openStatistics } from '@/statistics';
 import { noteTerminalEnd, noteTerminalStart } from '@/terminals';
 import { toast } from '@/toasts';
-import { refreshMessages, renderUserMessage } from '@/transcript';
+import { refreshMessages, renderUserMessage, splitAttachmentRefs } from '@/transcript';
 import { $, el, timeStr } from '@/util';
 import { setAutoTts } from '@/voice';
 
@@ -82,7 +82,7 @@ let commandNoticeTimer: any = null;
 export async function sendCurrent() : Promise<any> {
   const text = input.value.trim();
   if (S.editMode) {
-    if (!text) return;
+    if (!text && !(S.attachments || []).length) return;
     finishEdit(text);
     return;
   }
@@ -568,8 +568,39 @@ export async function stopAgent() : Promise<any> {
 
 /* ───────────────────────── edit & resend (fork) ───────────────────────── */
 
+/* Rebuild composer attachments from a sent user message: image blocks (which
+ * may be externalised to /api/session-image after a reload) plus the
+ * "[Attached …: name → path]" lines the original send appended for files. */
+async function attachmentsFromMessage(msg?: any) : Promise<{ text: string; attachments: any[] }> {
+  const { text, images } = messageBlock(msg && msg.content);
+  const { refs, body } = splitAttachmentRefs(text);
+  const attachments: any[] = [];
+  for (const block of images || []) {
+    let data = block && typeof block.data === 'string' ? block.data : '';
+    let mimeType = (block && block.mimeType) || 'image/png';
+    if (!data && block && block.src) {
+      try {
+        const src = String(block.src);
+        const r: any = await fetch(src.startsWith('/api/') ? api(src) : src);
+        if (r && r.ok) {
+          const blob: any = await r.blob();
+          mimeType = block.mimeType || blob.type || mimeType;
+          const dataUrl: any = await readAsDataUrl(blob);
+          data = String(dataUrl).split(',')[1] || '';
+        }
+      } catch { /* image gone: edit the text without it */ }
+    }
+    if (data) attachments.push({ type: 'image', data, mimeType, name: (block && block.name) || 'image' });
+  }
+  for (const ref of refs || []) {
+    attachments.push({ type: 'file', kind: ref.kind, name: ref.name, path: ref.path });
+  }
+  return { text: body, attachments };
+}
+
 export async function startEdit(msg?: any, forkIdx?: any) : Promise<any> {
-  const { text } = messageBlock(msg.content);
+  const rawText = messageBlock(msg && msg.content).text;
+  const restored = await attachmentsFromMessage(msg);
   /* The active-branch ids are what makes the fork land on the turn you clicked,
    * and they are only fetched here (see ensureForkTree) - a fork is a
    * deliberate act. If it cannot be had, the cheap list is used. */
@@ -578,18 +609,22 @@ export async function startEdit(msg?: any, forkIdx?: any) : Promise<any> {
   const idx = parseInt(forkIdx, 10);
   let f: any = null;
   for (const list of lists) {
-    if (!f && list[idx] && list[idx].text === text) f = list[idx];
+    if (!f && list[idx] && list[idx].text === rawText) f = list[idx];
   }
   if (!f) {
-    for (const list of lists) { if (!f) f = list.find((x?: any) => x.text === text); }
+    for (const list of lists) { if (!f) f = list.find((x?: any) => x.text === rawText); }
   }
   // still nothing: take the row's place in the conversation rather than refusing
   if (!f) {
     for (const list of lists) { if (!f && list[idx]) f = list[idx]; }
   }
   if (!f) { toast('Cannot locate a fork point for this message', 'error'); return; }
-  S.editMode = { entryId: f.entryId, originalText: text };
-  input.value = text;
+  const priorText = input.value;
+  const priorAttachments = (S.attachments || []).slice();
+  S.editMode = { entryId: f.entryId, originalText: restored.text || rawText, priorText, priorAttachments };
+  input.value = restored.text;
+  S.attachments = restored.attachments;
+  renderAttachments();
   autoSize();
   refreshComposerPreview();
   updateEditBanner();
@@ -653,6 +688,20 @@ export async function startAssistantEdit(msg?: any, row?: any) : Promise<any> {
 
   const originalNodes = [...bubble.childNodes];
   const editor = el('div', 'inline-edit');
+  const thinkingBlocks = (Array.isArray(msg && msg.content) ? msg.content : [])
+    .filter((b?: any) => b && b.type === 'thinking');
+  const thinkingAreas: any[] = [];
+  thinkingBlocks.forEach((block?: any, i?: any) => {
+    const label = el('label', 'inline-edit-label', thinkingBlocks.length > 1 ? `thinking ${i + 1}` : 'thinking');
+    const ta = el('textarea', 'inline-edit-thinking');
+    ta.value = String((block && block.thinking) || '');
+    ta.rows = Math.max(2, Math.min(12, ta.value.split('\n').length + 1));
+    ta.setAttribute('aria-label', 'Edit agent thinking');
+    ta.spellcheck = true;
+    label.appendChild(ta);
+    editor.appendChild(label);
+    thinkingAreas.push(ta);
+  });
   const area = el('textarea', 'inline-edit-text');
   area.value = text;
   area.rows = Math.max(3, Math.min(20, text.split('\n').length + 1));
@@ -665,11 +714,17 @@ export async function startAssistantEdit(msg?: any, row?: any) : Promise<any> {
   const cancel = el('button', 'btn small inline-edit-cancel', 'cancel');
   cancel.type = 'button';
   actions.append(save, cancel);
-  editor.append(area, actions);
+  if (thinkingAreas.length) {
+    const responseLabel = el('label', 'inline-edit-label', 'response');
+    responseLabel.appendChild(area);
+    editor.append(responseLabel, actions);
+  } else {
+    editor.append(area, actions);
+  }
   bubble.replaceChildren(editor);
   targetRow.classList.add('inline-editing');
   targetRow.querySelectorAll('.msg-tools button').forEach((b: any) => { b.disabled = true; });
-  activeInlineEdit = { entryId: hit.entryId, originalText: text, row: targetRow, bubble, originalNodes, area, save };
+  activeInlineEdit = { entryId: hit.entryId, originalText: text, row: targetRow, bubble, originalNodes, area, thinkingAreas, save };
   save.onclick = () => { finishAssistantInlineEdit().catch(() => {}); };
   cancel.onclick = () => cancelAssistantInlineEdit();
   area.addEventListener('keydown', (e?: any) => {
@@ -684,10 +739,14 @@ export async function finishAssistantInlineEdit(newText?: any) : Promise<any> {
   const edit = activeInlineEdit;
   if (!edit) return;
   const value = newText !== undefined ? String(newText) : String(edit.area.value || '');
-  if (!value.trim()) { toast('The response cannot be empty', 'warning'); return; }
+  const thinkingValues = Array.isArray(edit.thinkingAreas) ? edit.thinkingAreas.map((a?: any) => String(a.value || '')) : [];
+  const hasThinking = thinkingValues.length > 0;
+  if (!value.trim() && !thinkingValues.some((v?: any) => v.trim())) { toast('The response cannot be empty', 'warning'); return; }
   edit.save.disabled = true;
   try {
-    const res: any = await rpc({ type: 'edit_message_at', entryId: edit.entryId, text: value });
+    const payload: Record<string, any> = { type: 'edit_message_at', entryId: edit.entryId, text: value };
+    if (hasThinking) payload.thinking = thinkingValues;
+    const res: any = await rpc(payload);
     // Stored-text-only edit: the session file is the same, the tail is intact,
     // no prompt is sent and pi is not switched/re-run.
     if (res && res.sessionFile && S.state && res.sessionFile !== S.state.sessionFile) {
@@ -720,10 +779,14 @@ export function updateEditBanner() {
 }
 
 $('btn-cancel-edit').onclick = () => {
+  const edit = S.editMode;
   S.editMode = null;
-  input.value = '';
+  input.value = edit && typeof edit.priorText === 'string' ? edit.priorText : '';
+  if (edit && Array.isArray(edit.priorAttachments)) S.attachments = edit.priorAttachments.slice();
+  else clearAttachments();
+  renderAttachments();
   autoSize();
-  hideComposerPreview();
+  refreshComposerPreview();
   updateEditBanner();
 };
 
